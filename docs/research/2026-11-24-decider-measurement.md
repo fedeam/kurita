@@ -88,9 +88,11 @@ The evaluator grades every answer at three levels
 
 **The normalized and action levels were added after the first strict run** showed that the table
 and the labels use two vocabularies: the labels an earlier one, the table that of the 0006 draft.
-Neither the table nor the labels were changed after seeing any result. The bars are read at the
-normalized level. B2 and the costly errors depend only on whether an answer acts, so they are the
-same at every level.
+Neither the table nor the labels were changed after seeing any result. That order is the author's
+statement: the evaluator was first committed with the three levels already in it, so the
+strict-only run is not in the repository's history. The bars are read at the normalized level.
+B2 and the costly errors depend only on whether an answer acts, so they are the same at every
+level.
 
 ## How to reproduce
 
@@ -171,7 +173,7 @@ Per detection, hits (label or alternative) over cases, strict | normalized | act
 | Chose differently from the table | — | 16: better 5, worse 11, same grade 0 | 19: better 6, worse 12, same grade 1 |
 | HTTP errors or answers outside the options | — | 0 | 0 |
 | Latency over 63 calls, ms (laptop) | — | p50 2470, p95 4135, max 9892 | p50 28864, p95 34267, max 41145 |
-| Mean confidence | — | 0.773 | 0.066 |
+| Mean confidence: the first repetition's, averaged over the 21 cases asked | — | 0.773 | 0.066 |
 | Choice changed between the 3 repetitions | — | 0/21 | 0/21 |
 
 "Better" and "worse" are at the normalized level, grading a label match above an alternative and
@@ -238,6 +240,10 @@ that agree at the action level:
   message carries, quota usage, the ready history of the previous revision, the memory limit of
   the previous revision, the probe type of an `Unhealthy` Event, the claim's Events, and what
   `other` covers in the revision diff.
+- **The model runs did not measure the draft's candidate set.** The draft made `none` a candidate
+  for every detection; the table does not add it (see [The earlier draft of
+  0006](#the-earlier-draft-of-0006)). So a model could only choose among the row's own candidates,
+  on the 21 cases where there were two or more, and never decline.
 - **The model received what kurita derives.** The options were the table's candidates and the
   state held kurita's live reads, not only kausa's facts. Whether a model may receive those is
   left open by 0006 (point 12).
@@ -255,14 +261,16 @@ that agree at the action level:
 
 ## The earlier draft of 0006
 
-What the table followed, described by content: a draft whose catalogue and rules are those that pull
-request #5 first proposed, before its review. Only the parts the table implements are here; the
-merged [0006](../adr/0006-security-model-and-action-catalog.md) is the decision.
+What the table followed, described by content: a draft whose catalogue and rules are those that
+pull request #5 first proposed, before its review. The merged
+[0006](../adr/0006-security-model-and-action-catalog.md) is the decision. Each part says what the
+draft said and then, where it differs, what the table implements; the table's readings of the
+schema are in [its README](../../proto/decider/README.md#readings-and-gaps).
 
-**Vocabulary.** The same ids as the merged text, plus `tune-probe`, with these differences:
+**Vocabulary.** The draft has the same ids as the merged text, plus `tune-probe`, with these
+differences:
 
-- `none{reason}`: `not-reproduced`, `target-replaced`, and also `no-candidate`. `none` was a
-  candidate for every detection, where the merged text puts `needs-human{no-safe-action}`.
+- `none{reason}`: `not-reproduced`, `target-replaced`, and also `no-candidate`.
 - `needs-human{reason}`: also `not-opted-in`, `gitops-managed` (with `managed_by`: `argocd`, `flux`
   or `unknown`), `policy-missing` (not only for execution) and `precondition-failed` (with the ids
   of the failed preconditions).
@@ -270,15 +278,26 @@ merged [0006](../adr/0006-security-model-and-action-catalog.md) is the decision.
   fields). Proposed only.
 - `set-image-pull-policy`: `container`, `Never` → `IfNotPresent`. Proposed only.
 
-**Rollout preconditions.** R1: the live Deployment has the incident's owner UID, is not paused,
-and its observed generation is at least its generation. R2 and R3: as in the merged text. R4: the
-previous ReplicaSet exists and has `readyReplicas` of at least 1. R5: the two templates differ only
-in the images, each keeping its repository; otherwise `differs` lists what else changed. "R" meant
-R1 to R3. A Deployment owned by another controller gave `needs-human{controller-owned}`, and an
-owner that is not a Deployment `needs-human{no-safe-action}`. There was no "changed since
-detection" check before the rows, and no rule that waits for `0008` before an undo.
+The table never emits `not-opted-in`, `gitops-managed`, `policy-missing` or `controller-owned`:
+the schema carries no data for them.
 
-**Catalogue**, candidates in order:
+**A standing `none` candidate.** The draft made `none` a candidate for every detection, where the
+merged text puts `needs-human{no-safe-action}`. The table does not implement it: it answers
+`none{no-candidate}` only for a detection with no row, or when a row yields no candidate, and
+never adds a do-nothing candidate to a row's list. So a model, asked only when the row gave two or
+more candidates, could never decline (Limits).
+
+**Rollout preconditions.** In the draft, R1: the live Deployment has the incident's owner UID, is
+not paused, and its observed generation is at least its generation. R2 and R3: as in the merged
+text. R4: the previous ReplicaSet exists and has `readyReplicas` of at least 1. R5: the two
+templates differ only in the images, each keeping its repository; otherwise `differs` lists what
+else changed. "R" meant R1 to R3. The draft had no rule that waits for `0008` before an undo. It
+also said that a Deployment owned by another controller gives `needs-human{controller-owned}`, and
+an owner that is not a Deployment `needs-human{no-safe-action}`. The table implements neither of
+these two: the schema has no `ownerReference`, and an owner that is not a Deployment fails R and
+gets the row's next candidate.
+
+**Catalogue** of the draft, candidates in order:
 
 | Detection | Candidates in the draft |
 |---|---|
@@ -297,6 +316,16 @@ detection" check before the rows, and no rule that waits for `0008` before an un
 | `D013` | `inspect{metrics-api}` if C2 |
 | `D014` | `rollout-undo` if R1, R2 (`False` form) and R3 to R5 (execution candidate); `rollout-undo`, proposed only, if R4 or R5 does not hold; `needs-human{changed-since-detection}` if the live generation or revision is newer than the detection's |
 
+Where the table departs from these rows:
+
+- **`D008`:** when the incident's owner is a CronJob and no live Job is read, the table answers
+  `needs-human{unconfirmable}`, which the draft's row does not say. This is the answer `d008-05`
+  got.
+- **`D014`:** when R2 or R3 does not hold, or there is no previous revision to go back to, the
+  table answers `needs-human{precondition-failed}` with the failed ids. The draft's vocabulary
+  has that reason; its `D014` row names no answer for that case. The row's
+  `changed-since-detection` runs as a guard before the row (below).
+
 E1 to E4 were as in the merged text. For C1 and C2, an object that is gone gave
 `none{target-replaced}`, a read that is denied or fails `needs-human{unconfirmable}`, and a check
 that does not hold `none{not-reproduced}`.
@@ -304,10 +333,14 @@ that does not hold `none{not-reproduced}`.
 **The live objects** (the draft's point 5) decided only towards not acting: not seen live,
 `none{not-reproduced}`; another UID, `none{target-replaced}`; another failure,
 `needs-human{live-differs}`; a read that fails, `needs-human{unreadable}`; a Deployment changed
-since the detection, `needs-human{changed-since-detection}`.
+since the detection, `needs-human{changed-since-detection}`. The table runs these before the row,
+in this order: the target gone or replaced; the change since detection, for every detection whose
+owner is a Deployment (the draft names it in point 5 and as `D014`'s last candidate; the table
+checks it first, for every row); then the live check of the row.
 
 **Proposal budget** (point 9): limits per fingerprint, per namespace and across the cluster; any
 limit reached gave `needs-human{budget}`.
 
 **The model** (point 12): it received the candidates as typed facts without names and could choose
-any of them; a missing, malformed or out-of-list answer left the table's choice.
+any of them; a missing, malformed or out-of-list answer left the table's choice. In the
+measurement the candidates were the row's own, without the standing `none` (above).
