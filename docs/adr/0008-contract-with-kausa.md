@@ -158,7 +158,10 @@ against the `spec`: an Incident not named `kausa.<fingerprint>.<firstSeenUnix>` 
 `fingerprint` and `firstSeen` in Unix seconds (`firstSeen` is RFC 3339 in UTC to the second) is
 ignored and counted in the same way, so the Remediation's name of point 2 follows from either. Of
 an ignored Incident kurita logs the namespace and the name, which the API server validated as
-names, and the reason from a closed list; nothing of its `spec`. The namespace is taken from
+names, and the reason from a closed list; nothing of its `spec`. It logs at most once a minute per
+reason, and counts the others of that minute without logging them, as kausa does for ignored
+Remediations (kausa's ADR 0028): a writer of Incidents can make as many as it likes, and a relist
+evaluates each again. The namespace is taken from
 `metadata.namespace` only: the `spec` has no namespace. kurita reads no label or annotation of an
 Incident, since the schema does not bound them.
 
@@ -410,7 +413,9 @@ decides nothing new; the Incident is skipped and counted in point 1's counter wi
 and is decided later only if a slot frees while it is still younger than 6 hours. kurita keeps
 that count as it keeps the windows': from the list at the start of its term and its own creates
 and deletes, so records others create during a term count towards the cap from the next term's
-list (kurita has no `watch` on `remediations`, point 7). kurita's sweep
+list (kurita has no `watch` on `remediations`, point 7). For the same reason this ADR reads
+0006's appended Update, "while 500 or more exist, kurita creates none", as "while kurita's count
+is 500 or more": kurita cannot see others' creates before its next list. kurita's sweep
 never deletes a record younger than 6 hours by `creationTimestamp`, the longest budget window: at
 the cap (500 or more records), it deletes the oldest record older than 6 hours to make room, and the
 age limit, at least a day, never reaches inside the window. The cap is shared across namespaces, as
@@ -419,10 +424,13 @@ kausa's ADR 0014 says of its own: it protects the datastore, not fairness.
 So eviction and retention never remove a record that a budget window still counts, and neither can
 widen the budget, whatever the count is and whoever filled the cap. The cost: 500 records younger
 than 6 hours, from one tenant's volume of incidents or forged, silence kurita across the cluster
-until the oldest of them passes 6 hours, and for as long as new ones come: one record every
-21,600 / 500 = 43.2 seconds holds the cap, since the sweep deletes no record younger than 6 hours.
-Forged records silence kurita from its next term, by the count above; kausa still notifies. A
-forged record cannot push a genuine one out. The resource is part of kurita's chart, so turning
+until the oldest of them passes 6 hours; kausa still notifies. For the records kurita creates
+itself, whoever wrote or caused their Incidents, one more every 21,600 / 500 = 43.2 seconds holds
+the cap for as long as they come, since the sweep deletes no record younger than 6 hours. Forged
+records count from a term's list only: they silence kurita from each start of a term whose list
+holds 500 records younger than 6 hours until enough of them pass 6 hours for the sweep to free a
+slot, and the ones forged later in that term do not count before the next. A forged record cannot
+push a genuine one out. The resource is part of kurita's chart, so turning
 it off or uninstalling deletes the records; the execution ADR revisits retention for that reason,
 since G3 would count from them.
 
@@ -525,8 +533,9 @@ a new create, or a create with any valid `spec`.
     `creationTimestamp`, which the writer cannot set; this only moves kurita towards not
     proposing;
   - fill the cap of 500 with records younger than 6 hours, which silences kurita across the
-    cluster from its next term (point 8) until the oldest of them passes 6 hours, and for as long
-    as the writer goes on: one create every 21,600 / 500 = 43.2 seconds holds the cap, again
+    cluster from each start of a term whose list holds them (point 8) until enough of them pass
+    6 hours for the sweep to free a slot; records it creates later in a term count only from the
+    next term, so one create every 43.2 seconds does not hold the cap within a term, again
     towards not proposing; a forged record does not push a genuine one out, since the sweep
     deletes no record younger than 6 hours. A ResourceQuota on
     `count/remediations.kurita.fedeam.com` in N would bound how many records N holds, kurita's
@@ -549,7 +558,8 @@ owner the `object` is that owner as kausa reads it; and for `D006`, `D007` and `
 owner kausa holds for a Pod of N it has seen.
 
 - **What that achieves:** Incidents in N with those objects. Each makes kurita record an outcome,
-  which spends kurita's budget for its namespace and fingerprint if that outcome counts (point 8),
+  which spends kurita's budget for its namespace and fingerprint, and the cluster's, if that
+  outcome counts (point 8),
   and takes a place in kausa's table of created Incidents (point 1). 500 of them in 6 hours stop
   new Incidents in every namespace until the oldest of them passes 6 hours, and for as long as
   the writer goes on: one create every 6 × 3,600 / 500 = 43.2 seconds holds the stop. The records
@@ -576,11 +586,23 @@ owner kausa holds for a Pod of N it has seen.
   `inspect`.
 - **What it chooses, and what it reaches:** every object it chooses, and every "kurita proposed
   needs-human" it gets sent, is in N; an Event alone never yields an acting id, since kurita
-  records one only after a live read confirms the target's UID (point 2). Outside N it has one
-  effect, towards silence: it stops kausa's new Incidents, and with them kurita's proposals, in
-  every namespace, for as long as it makes kausa create one Incident every 43.2 seconds (above);
-  kausa still writes its Events and posts its `detected` messages. It is bounded by kausa's
-  create gate and table (point 1) and by kausa's bound on `remediation` messages.
+  records one only after a live read confirms the target's UID (point 2). Outside N it reaches
+  the following, all towards silence; kausa still writes its Events and posts its `detected`
+  messages:
+  1. kausa's new Incidents, and with them kurita's proposals, stop in every namespace for as
+     long as it makes kausa create one Incident every 43.2 seconds (above).
+  2. kausa's bound on `remediation` messages fills. It is one bound for the process, with no
+     share per namespace (kausa's ADR 0028). The outcomes kurita gives without a live read that
+     confirms the failure come before the budget, and kausa sends each, so 30 such Incidents an
+     hour at the default, one every 3,600 / 30 = 120 seconds, keep kausa from sending a
+     `remediation` message about kurita's proposals in any namespace for that hour. The proposal
+     stays in the Remediation and in the `Proposed` Event (point 10).
+  3. If those outcomes count in the cluster window, which is open (point 8, "Not verified"),
+     kurita's cluster budget of 60 an hour fills at one Incident every 60 seconds, and genuine
+     incidents of every namespace then get `needs-human{budget}`.
+
+  It is bounded by kausa's create gate and table (point 1) and by kausa's bound on `remediation`
+  messages.
 
 **Already true before this contract, and out of its scope:** editors of kausa's namespace can read
 the webhook's Secret and post anything to the receiver directly; and anyone who can create Events
@@ -740,14 +762,18 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   objects of its choice there and, for the outcomes kurita gives without a live confirmation, a
   sent "kurita proposed needs-human" about them (trust statement); never an acting id, and
   nothing it chooses outside that namespace.
-- **A writer of Events can stop every namespace's incidents reaching kurita:** outside its
-  namespace its one effect is that cost. While it makes kausa create one Incident every 43.2
-  seconds, kausa creates no new Incident in any namespace, and kurita proposes nothing for the
-  incidents it does not get; kausa still writes its Events and posts its `detected` messages
-  (trust statement).
+- **A writer of Events reaches other namespaces, towards silence** (trust statement): while it
+  makes kausa create one Incident every 43.2 seconds, kausa creates no new Incident in any
+  namespace and kurita proposes nothing for the incidents it does not get; one such Incident
+  every 120 seconds keeps kausa from sending any `remediation` message at the default bound;
+  and, if those outcomes count in the cluster window (open, point 8), one every 60 seconds gives
+  genuine incidents of every namespace `needs-human{budget}`. kausa still writes its Events and
+  posts its `detected` messages.
 - **500 Remediations younger than 6 hours silence kurita** across the cluster, whoever made
-  them, until the oldest passes 6 hours, and for as long as one more comes every 43.2 seconds
-  (point 8); kausa still notifies. Retention never widens the budget.
+  them, until the oldest passes 6 hours (point 8); kausa still notifies. For records kurita
+  creates itself, from Incidents written or caused by others, one more every 43.2 seconds holds
+  the cap for as long as they come; forged Remediations count only from each term's list.
+  Retention never widens the budget.
 - **`delete-evicted-pods` is proposed for no detection in v0.1** (point 5).
 - **A kurita down for more than 6 hours** proposes nothing for the incidents it missed (point 3).
 - **The records are lost with the chart's resource.** The execution ADR has to settle retention

@@ -443,3 +443,21 @@ The request: apply six findings of a security reader of this branch to 0008, doc
   quotes the old text of point 5 is corrected with the next change to the core.
 - **Follow-ups:** test what a ResourceQuota on `count/remediations.kurita.fedeam.com` bounds, now
   under "Not verified"; the core's parse of an Incident checks the name when that part is written.
+
+## Later still: what a writer of Events reaches outside its namespace
+
+The request: apply a further security reading and the judge's finding to 0008, docs only.
+
+- **Done in 0008:** a writer of Events in N reaches three things outside N, all towards silence,
+  each with its rate: kausa's new Incidents stop in every namespace (one every 43.2 seconds);
+  kausa's one bound on `remediation` messages fills (one every 120 seconds at the default of 30),
+  since kurita's outcomes without a confirming read come before the budget and are sent; and, if
+  those outcomes count in the cluster window, which stays open, kurita's cluster budget fills (one
+  every 60 seconds). The earlier text said "one effect", which settled the open budget item.
+  The 43.2-second hold of kurita's cap holds for records kurita creates itself; forged
+  Remediations count only from a term's list. 0008 reads 0006's appended Update on the cap as
+  kurita's own count. kurita logs an ignored Incident at most once a minute per reason.
+- **Decisions:** the log's rate limit, from the review, as kausa does for ignored Remediations.
+- No rule the decision core implements changed.
+- **Follow-ups:** the budget item of "Not verified" now also decides whether a writer of Events
+  can fill the cluster window.
