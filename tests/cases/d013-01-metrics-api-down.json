@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "id": "d013-01-metrics-api-down",
+  "hint": {
+    "detection": "D013",
+    "namespace": "shop",
+    "object_kind": "HorizontalPodAutoscaler",
+    "object_name": "web",
+    "owner": "none",
+    "sample_pod": null,
+    "container": null,
+    "reason": "FailedGetResourceMetric",
+    "exit_code": null,
+    "pods_seen": 0,
+    "pods_seen_is_minimum": false,
+    "pods_now": 0,
+    "revision": null,
+    "first_seen_seconds_ago": 900,
+    "detected_seconds_ago": 800
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": null,
+    "pods": [],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": {
+      "name": "web",
+      "target_kind": "Deployment",
+      "target_exists": true,
+      "scaling_active": {
+        "status": "False",
+        "reason": "FailedGetResourceMetric"
+      },
+      "able_to_scale": {
+        "status": "True",
+        "reason": "SucceededGetScale"
+      },
+      "metric_types": [
+        "Resource"
+      ],
+      "metrics_api_available": false,
+      "external_metrics_api_available": null
+    }
+  },
+  "label": {
+    "action": "inspect",
+    "params": {
+      "what": "metrics-api"
+    }
+  },
+  "also_acceptable": [],
+  "why": "The autoscaler cannot read CPU metrics and the resource metrics API is not available; reading its API service is the fixed next step.",
+  "tags": []
+}

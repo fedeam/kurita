@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "id": "d008-06-job-recreated",
+  "hint": {
+    "detection": "D008",
+    "namespace": "ledger",
+    "object_kind": "Job",
+    "object_name": "backfill",
+    "owner": "Job",
+    "sample_pod": null,
+    "container": null,
+    "reason": "BackoffLimitExceeded",
+    "exit_code": null,
+    "pods_seen": 0,
+    "pods_seen_is_minimum": false,
+    "pods_now": 0,
+    "revision": null,
+    "first_seen_seconds_ago": 1500,
+    "detected_seconds_ago": 1500
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": true
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": null,
+    "pods": [
+      {
+        "name": "backfill-7kfbb",
+        "owner_kind": "Job",
+        "owner_name": "backfill",
+        "revision": null,
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Never",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": {
+      "name": "backfill",
+      "failed": null,
+      "complete": false,
+      "active": 1,
+      "succeeded": 0,
+      "failed_pods": 0,
+      "backoff_limit": 6,
+      "completion_mode": "NonIndexed",
+      "suspended": false,
+      "has_pod_failure_policy": false,
+      "active_deadline_seconds": null
+    },
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "none",
+    "params": {
+      "reason": "target-replaced"
+    }
+  },
+  "also_acceptable": [],
+  "why": "A Job with the same name but another UID is running: someone deleted the failed one and ran it again.",
+  "tags": [
+    "job",
+    "target-replaced"
+  ]
+}

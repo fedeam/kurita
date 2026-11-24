@@ -1,0 +1,187 @@
+{
+  "schema_version": 1,
+  "id": "d009-08-evicted-pods-already-deleted",
+  "hint": {
+    "detection": "D009",
+    "namespace": "notify",
+    "object_kind": "Deployment",
+    "object_name": "feed",
+    "owner": "Deployment",
+    "sample_pod": "feed-wq8zzzjjfm-tkcmg",
+    "container": null,
+    "reason": "Evicted",
+    "exit_code": null,
+    "pods_seen": 2,
+    "pods_seen_is_minimum": false,
+    "pods_now": 5,
+    "revision": null,
+    "first_seen_seconds_ago": 550,
+    "detected_seconds_ago": 480
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "feed",
+      "generation": 5,
+      "observed_generation": 5,
+      "progressing": {
+        "status": "True",
+        "reason": "NewReplicaSetAvailable"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 3,
+        "ready": 3,
+        "available": 3,
+        "updated": 3
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 5,
+      "revision_changed_seconds_ago": 604800,
+      "current_replicaset": "feed-wq8zzzjjfm",
+      "previous_revision": 4,
+      "previous_replicaset": "feed-sbqq5mjrf9",
+      "previous_replicaset_ready": 0,
+      "template_diff": [
+        "image"
+      ],
+      "image_repository_same": true
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "feed-wq8zzzjjfm-l2vn9",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "feed-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "feed-wq8zzzjjfm-m6f29",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "feed-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "feed-wq8zzzjjfm-n9wfn",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "feed-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-c",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "none",
+    "params": {
+      "reason": "not-reproduced"
+    }
+  },
+  "also_acceptable": [],
+  "why": "No Pod of the Deployment is in phase Failed any more: someone, or a Pod garbage collector, removed the evicted ones.",
+  "tags": [
+    "hint-contradicted",
+    "stale"
+  ]
+}

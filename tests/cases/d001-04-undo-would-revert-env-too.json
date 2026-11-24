@@ -1,0 +1,263 @@
+{
+  "schema_version": 1,
+  "id": "d001-04-undo-would-revert-env-too",
+  "hint": {
+    "detection": "D001",
+    "namespace": "billing",
+    "object_kind": "Deployment",
+    "object_name": "invoicer",
+    "owner": "Deployment",
+    "sample_pod": "invoicer-wq8zzzjjfm-8bpdw",
+    "container": "app",
+    "reason": "CrashLoopBackOff",
+    "exit_code": 1,
+    "pods_seen": 2,
+    "pods_seen_is_minimum": false,
+    "pods_now": 4,
+    "revision": null,
+    "first_seen_seconds_ago": 500,
+    "detected_seconds_ago": 420
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "invoicer",
+      "generation": 9,
+      "observed_generation": 9,
+      "progressing": {
+        "status": "True",
+        "reason": "ReplicaSetUpdated"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 3,
+        "ready": 2,
+        "available": 2,
+        "updated": 2
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 6,
+      "revision_changed_seconds_ago": 600,
+      "current_replicaset": "invoicer-wq8zzzjjfm",
+      "previous_revision": 5,
+      "previous_replicaset": "invoicer-sbqq5mjrf9",
+      "previous_replicaset_ready": 2,
+      "template_diff": [
+        "image",
+        "env"
+      ],
+      "image_repository_same": true
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "invoicer-sbqq5mjrf9-zf29g",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "invoicer-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "invoicer-sbqq5mjrf9-2jkmg",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "invoicer-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "invoicer-wq8zzzjjfm-8bpdw",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "invoicer-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": "CrashLoopBackOff",
+            "terminated_reason": null,
+            "last_terminated_reason": "Error",
+            "exit_code": 1,
+            "restart_count": 5,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "invoicer-wq8zzzjjfm-nf8qc",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "invoicer-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": "CrashLoopBackOff",
+            "terminated_reason": null,
+            "last_terminated_reason": "Error",
+            "exit_code": 1,
+            "restart_count": 5,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "inspect",
+    "params": {
+      "what": "previous-logs"
+    }
+  },
+  "also_acceptable": [],
+  "why": "The undo would revert the environment as well as the image, and nothing typed says which of the two broke the start; reverting configuration blind is not safe, so the log of the crashed instance comes first.",
+  "tags": [
+    "after-rollout",
+    "undo-differs-beyond-image"
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "id": "d011-02-cronjob-cannot-create-jobs",
+  "hint": {
+    "detection": "D011",
+    "namespace": "reports",
+    "object_kind": "CronJob",
+    "object_name": "weekly-digest",
+    "owner": "CronJob",
+    "sample_pod": null,
+    "container": null,
+    "reason": "FailedCreate",
+    "exit_code": null,
+    "pods_seen": 0,
+    "pods_seen_is_minimum": false,
+    "pods_now": 0,
+    "revision": null,
+    "first_seen_seconds_ago": 60,
+    "detected_seconds_ago": 60
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": null,
+    "pods": [],
+    "job": null,
+    "cronjob": {
+      "name": "weekly-digest",
+      "suspended": false,
+      "active_jobs": 0,
+      "last_schedule_seconds_ago": 70,
+      "last_successful_seconds_ago": 604870
+    },
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "inspect",
+    "params": {
+      "what": "quota"
+    }
+  },
+  "also_acceptable": [],
+  "why": "The CronJob's scheduled Job was refused and none is active; a count/jobs quota is the common cause and reading the namespace's quotas is the fixed first step.",
+  "tags": [
+    "cronjob"
+  ]
+}

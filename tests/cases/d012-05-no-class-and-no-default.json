@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "id": "d012-05-no-class-and-no-default",
+  "hint": {
+    "detection": "D012",
+    "namespace": "billing",
+    "object_kind": "PersistentVolumeClaim",
+    "object_name": "archive",
+    "owner": "none",
+    "sample_pod": null,
+    "container": null,
+    "reason": "ProvisioningFailed",
+    "exit_code": null,
+    "pods_seen": 0,
+    "pods_seen_is_minimum": false,
+    "pods_now": 0,
+    "revision": null,
+    "first_seen_seconds_ago": 800,
+    "detected_seconds_ago": 700
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": null,
+    "pods": [],
+    "job": null,
+    "cronjob": null,
+    "claim": {
+      "name": "archive",
+      "phase": "Pending",
+      "storage_class_set": false,
+      "storage_class_exists": null,
+      "default_storage_class_exists": false
+    },
+    "autoscaler": null
+  },
+  "label": {
+    "action": "inspect",
+    "params": {
+      "what": "storage-class"
+    }
+  },
+  "also_acceptable": [],
+  "why": "The claim names no class and the cluster has no default one; the class listing shows what could be named or made default.",
+  "tags": []
+}

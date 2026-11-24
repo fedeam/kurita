@@ -1,0 +1,187 @@
+{
+  "schema_version": 1,
+  "id": "d010-04-other-field-changed",
+  "hint": {
+    "detection": "D010",
+    "namespace": "search",
+    "object_kind": "Deployment",
+    "object_name": "sandboxed-runner",
+    "owner": "Deployment",
+    "sample_pod": "sandboxed-runner-wq8zzzjjfm-rr64m",
+    "container": null,
+    "reason": "FailedCreatePodSandBox",
+    "exit_code": null,
+    "pods_seen": 1,
+    "pods_seen_is_minimum": false,
+    "pods_now": 3,
+    "revision": null,
+    "first_seen_seconds_ago": 550,
+    "detected_seconds_ago": 350
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "sandboxed-runner",
+      "generation": 7,
+      "observed_generation": 7,
+      "progressing": {
+        "status": "True",
+        "reason": "ReplicaSetUpdated"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 2,
+        "ready": 2,
+        "available": 2,
+        "updated": 1
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 5,
+      "revision_changed_seconds_ago": 600,
+      "current_replicaset": "sandboxed-runner-wq8zzzjjfm",
+      "previous_revision": 4,
+      "previous_replicaset": "sandboxed-runner-sbqq5mjrf9",
+      "previous_replicaset_ready": 2,
+      "template_diff": [
+        "other"
+      ],
+      "image_repository_same": null
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "sandboxed-runner-sbqq5mjrf9-6vvxq",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "sandboxed-runner-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "sandboxed-runner-sbqq5mjrf9-lzfc6",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "sandboxed-runner-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "sandboxed-runner-wq8zzzjjfm-rr64m",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "sandboxed-runner-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Pending",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": "ContainerCreating",
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "inspect",
+    "params": {
+      "what": "pod-events"
+    }
+  },
+  "also_acceptable": [],
+  "why": "The revision changed a field outside the typed set (a runtime class, a security setting or anything else), so what an undo would revert is unknown; the event says what the runtime refused.",
+  "tags": [
+    "after-rollout",
+    "undo-differs-beyond-image"
+  ]
+}

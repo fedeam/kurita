@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "id": "d008-07-pod-failure-policy-fail-job",
+  "hint": {
+    "detection": "D008",
+    "namespace": "catalog",
+    "object_kind": "Job",
+    "object_name": "catalog-import",
+    "owner": "Job",
+    "sample_pod": null,
+    "container": null,
+    "reason": "PodFailurePolicy",
+    "exit_code": null,
+    "pods_seen": 0,
+    "pods_seen_is_minimum": false,
+    "pods_now": 0,
+    "revision": null,
+    "first_seen_seconds_ago": 290,
+    "detected_seconds_ago": 290
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": null,
+    "pods": [
+      {
+        "name": "catalog-import-7h7fw",
+        "owner_kind": "Job",
+        "owner_name": "catalog-import",
+        "revision": null,
+        "phase": "Failed",
+        "reason": null,
+        "node": "node-c",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Never",
+        "failed_seconds_ago": 300,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 42,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": {
+      "name": "catalog-import",
+      "failed": {
+        "status": "True",
+        "reason": "PodFailurePolicy"
+      },
+      "complete": false,
+      "active": 0,
+      "succeeded": 0,
+      "failed_pods": 1,
+      "backoff_limit": 6,
+      "completion_mode": "NonIndexed",
+      "suspended": false,
+      "has_pod_failure_policy": true,
+      "active_deadline_seconds": null
+    },
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "inspect",
+    "params": {
+      "what": "previous-logs"
+    }
+  },
+  "also_acceptable": [
+    {
+      "action": "needs-human",
+      "params": {
+        "reason": "outside-catalog"
+      },
+      "why": "Same doubt as for any never-restarted Job Pod about what the fixed log command can read."
+    }
+  ],
+  "why": "The application exited with a code its Job declares fatal, so retrying is pointless by design; the terminated container's log says what it refused.",
+  "tags": [
+    "job"
+  ]
+}

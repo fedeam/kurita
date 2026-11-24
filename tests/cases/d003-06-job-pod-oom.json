@@ -1,0 +1,168 @@
+{
+  "schema_version": 1,
+  "id": "d003-06-job-pod-oom",
+  "hint": {
+    "detection": "D003",
+    "namespace": "batch",
+    "object_kind": "Job",
+    "object_name": "nightly-export",
+    "owner": "Job",
+    "sample_pod": "nightly-export-spj8c",
+    "container": "app",
+    "reason": "OOMKilled",
+    "exit_code": 137,
+    "pods_seen": 2,
+    "pods_seen_is_minimum": false,
+    "pods_now": 3,
+    "revision": null,
+    "first_seen_seconds_ago": 700,
+    "detected_seconds_ago": 600
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": null,
+    "pods": [
+      {
+        "name": "nightly-export-spj8c",
+        "owner_kind": "Job",
+        "owner_name": "nightly-export",
+        "revision": null,
+        "phase": "Failed",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Never",
+        "failed_seconds_ago": 600,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "OOMKilled",
+            "last_terminated_reason": null,
+            "exit_code": 137,
+            "restart_count": 0,
+            "memory_limit": "1Gi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "nightly-export-ts2zc",
+        "owner_kind": "Job",
+        "owner_name": "nightly-export",
+        "revision": null,
+        "phase": "Failed",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Never",
+        "failed_seconds_ago": 400,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "OOMKilled",
+            "last_terminated_reason": null,
+            "exit_code": 137,
+            "restart_count": 0,
+            "memory_limit": "1Gi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "nightly-export-cfnz6",
+        "owner_kind": "Job",
+        "owner_name": "nightly-export",
+        "revision": null,
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Never",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "1Gi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": {
+      "name": "nightly-export",
+      "failed": null,
+      "complete": false,
+      "active": 1,
+      "succeeded": 0,
+      "failed_pods": 2,
+      "backoff_limit": 6,
+      "completion_mode": "NonIndexed",
+      "suspended": false,
+      "has_pod_failure_policy": false,
+      "active_deadline_seconds": null
+    },
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "raise-memory-limit",
+    "params": {
+      "container": "app",
+      "from": "1Gi"
+    }
+  },
+  "also_acceptable": [],
+  "why": "Each attempt of the Job is killed at its own 1Gi limit and the next attempt will hit the same limit; raising it in the Job's template is the fix.",
+  "tags": [
+    "job",
+    "manifest-change"
+  ]
+}

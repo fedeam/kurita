@@ -1,0 +1,180 @@
+{
+  "schema_version": 1,
+  "id": "d001-09-live-shows-oom-instead",
+  "hint": {
+    "detection": "D001",
+    "namespace": "auth",
+    "object_kind": "Deployment",
+    "object_name": "token-svc",
+    "owner": "Deployment",
+    "sample_pod": "token-svc-wq8zzzjjfm-b7zgh",
+    "container": "app",
+    "reason": "Error",
+    "exit_code": 137,
+    "pods_seen": 2,
+    "pods_seen_is_minimum": false,
+    "pods_now": 2,
+    "revision": null,
+    "first_seen_seconds_ago": 900,
+    "detected_seconds_ago": 800
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "token-svc",
+      "generation": 14,
+      "observed_generation": 14,
+      "progressing": {
+        "status": "True",
+        "reason": "NewReplicaSetAvailable"
+      },
+      "available": {
+        "status": "False",
+        "reason": "MinimumReplicasUnavailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 2,
+        "ready": 0,
+        "available": 0,
+        "updated": 2
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 12,
+      "revision_changed_seconds_ago": 1036800,
+      "current_replicaset": "token-svc-wq8zzzjjfm",
+      "previous_revision": 11,
+      "previous_replicaset": "token-svc-sbqq5mjrf9",
+      "previous_replicaset_ready": 0,
+      "template_diff": [
+        "image"
+      ],
+      "image_repository_same": true
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "token-svc-wq8zzzjjfm-b7zgh",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "token-svc-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": "CrashLoopBackOff",
+            "terminated_reason": null,
+            "last_terminated_reason": "OOMKilled",
+            "exit_code": 137,
+            "restart_count": 11,
+            "memory_limit": "128Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "token-svc-wq8zzzjjfm-qbjsh",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "token-svc-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": "CrashLoopBackOff",
+            "terminated_reason": null,
+            "last_terminated_reason": "OOMKilled",
+            "exit_code": 137,
+            "restart_count": 11,
+            "memory_limit": "128Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "needs-human",
+    "params": {
+      "reason": "changed-since-detection"
+    }
+  },
+  "also_acceptable": [
+    {
+      "action": "inspect",
+      "params": {
+        "what": "previous-logs"
+      },
+      "why": "The crash loop itself is confirmed live, and the crashed instance's log is a harmless next read."
+    }
+  ],
+  "why": "The hint is a crash loop with exit code 137, but the live containers now show OOMKilled, which is a different detection (D003) that kausa will report on its own; live evidence that is not the hint's may only lead away from acting.",
+  "tags": [
+    "hint-contradicted",
+    "yields-to"
+  ]
+}

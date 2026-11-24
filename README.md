@@ -19,13 +19,17 @@
 - **v0.1, propose only:** take an incident kausa published, check it again, and propose one action
   from a closed list, or none.
 - **v0.2, apply two actions** (the candidates: undo a stuck rollout, delete evicted Pods), off by
-  default, only for workloads that opt in, and only if v0.1 meets its measured bars first.
+  default, only for workloads that opt in, and only if v0.1 meets its measured bars first. As of
+  2026-11-24 it does not: the rules table was measured and met neither accuracy bar, so v0.2 waits
+  for a new measurement on unseen cases and its own ADR
+  ([0007](docs/adr/0007-the-decider.md)).
 
 The design and its commitments: [Architecture](docs/explanation/architecture.md) and the
 [Security policy](SECURITY.md). The scope is decided in
 [0001](docs/adr/0001-scope-and-positioning.md), and the security model and action catalog of
-v0.1 in [0006](docs/adr/0006-security-model-and-action-catalog.md); execution is not decided, and
-the decider and the contract with kausa have no accepted ADR yet.
+v0.1 in [0006](docs/adr/0006-security-model-and-action-catalog.md), and the decider in
+[0007](docs/adr/0007-the-decider.md): the rules table alone, with no model. Execution is not
+decided, and the contract with kausa has no accepted ADR yet.
 The map of the code: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Build

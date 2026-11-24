@@ -1,0 +1,202 @@
+{
+  "schema_version": 1,
+  "id": "d002-03-never-pull-after-rollout",
+  "hint": {
+    "detection": "D002",
+    "namespace": "catalog",
+    "object_kind": "Deployment",
+    "object_name": "search-ui",
+    "owner": "Deployment",
+    "sample_pod": "search-ui-wq8zzzjjfm-ptvn7",
+    "container": "ui",
+    "reason": "ErrImageNeverPull",
+    "exit_code": null,
+    "pods_seen": 1,
+    "pods_seen_is_minimum": false,
+    "pods_now": 3,
+    "revision": null,
+    "first_seen_seconds_ago": 420,
+    "detected_seconds_ago": 340
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "search-ui",
+      "generation": 9,
+      "observed_generation": 9,
+      "progressing": {
+        "status": "True",
+        "reason": "ReplicaSetUpdated"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 2,
+        "ready": 2,
+        "available": 2,
+        "updated": 1
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 7,
+      "revision_changed_seconds_ago": 500,
+      "current_replicaset": "search-ui-wq8zzzjjfm",
+      "previous_revision": 6,
+      "previous_replicaset": "search-ui-sbqq5mjrf9",
+      "previous_replicaset_ready": 2,
+      "template_diff": [
+        "image"
+      ],
+      "image_repository_same": true
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "search-ui-sbqq5mjrf9-hdm6b",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "search-ui-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "ui",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "Never",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "search-ui-sbqq5mjrf9-jh6wp",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "search-ui-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "ui",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "Never",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "search-ui-wq8zzzjjfm-ptvn7",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "search-ui-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Pending",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "ui",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": "ErrImageNeverPull",
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "Never",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "rollout-undo",
+    "params": {
+      "deployment": "search-ui",
+      "from_revision": 7,
+      "to_revision": 6,
+      "differs": [
+        "image"
+      ]
+    }
+  },
+  "also_acceptable": [
+    {
+      "action": "set-image-pull-policy",
+      "params": {
+        "container": "ui",
+        "from": "Never",
+        "to": "IfNotPresent"
+      },
+      "why": "Letting the node pull the new tag would also clear the error if the tag exists in a registry; nothing typed says whether it does."
+    }
+  ],
+  "why": "Pull policy Never worked for revision 6 on the same nodes; the new image tag is what is missing, so going back to the image the nodes have is the direct fix.",
+  "tags": [
+    "after-rollout",
+    "ambiguous"
+  ]
+}

@@ -1,0 +1,226 @@
+{
+  "schema_version": 1,
+  "id": "d001-08-failing-pods-are-the-old-revision",
+  "hint": {
+    "detection": "D001",
+    "namespace": "notify",
+    "object_kind": "Deployment",
+    "object_name": "mailer",
+    "owner": "Deployment",
+    "sample_pod": "mailer-sbqq5mjrf9-25dw2",
+    "container": "app",
+    "reason": "CrashLoopBackOff",
+    "exit_code": 1,
+    "pods_seen": 3,
+    "pods_seen_is_minimum": false,
+    "pods_now": 3,
+    "revision": null,
+    "first_seen_seconds_ago": 700,
+    "detected_seconds_ago": 600
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "mailer",
+      "generation": 10,
+      "observed_generation": 10,
+      "progressing": {
+        "status": "True",
+        "reason": "ReplicaSetUpdated"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 3,
+        "ready": 2,
+        "available": 2,
+        "updated": 2
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 5,
+      "revision_changed_seconds_ago": 120,
+      "current_replicaset": "mailer-wq8zzzjjfm",
+      "previous_revision": 4,
+      "previous_replicaset": "mailer-sbqq5mjrf9",
+      "previous_replicaset_ready": 0,
+      "template_diff": [
+        "image"
+      ],
+      "image_repository_same": true
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "mailer-sbqq5mjrf9-25dw2",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "mailer-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": "CrashLoopBackOff",
+            "terminated_reason": null,
+            "last_terminated_reason": "Error",
+            "exit_code": 1,
+            "restart_count": 14,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "mailer-wq8zzzjjfm-nlm2j",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "mailer-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "mailer-wq8zzzjjfm-p56fj",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "mailer-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "needs-human",
+    "params": {
+      "reason": "changed-since-detection"
+    }
+  },
+  "also_acceptable": [
+    {
+      "action": "none",
+      "params": {
+        "reason": "no-candidate"
+      },
+      "why": "The live state shows a fix already rolling out; proposing nothing is also defensible."
+    }
+  ],
+  "why": "Revision 5 started after the detection and its Pods are ready; the crashing Pod belongs to revision 4, so an undo would bring back the failing version. The rollout in flight is someone's fix.",
+  "tags": [
+    "after-rollout",
+    "changed-since-detection",
+    "old-revision-failing"
+  ]
+}

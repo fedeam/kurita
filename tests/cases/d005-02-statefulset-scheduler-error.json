@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "id": "d005-02-statefulset-scheduler-error",
+  "hint": {
+    "detection": "D005",
+    "namespace": "ledger",
+    "object_kind": "StatefulSet",
+    "object_name": "archive",
+    "owner": "StatefulSet",
+    "sample_pod": "archive-1",
+    "container": null,
+    "reason": "SchedulerError",
+    "exit_code": null,
+    "pods_seen": 1,
+    "pods_seen_is_minimum": false,
+    "pods_now": 2,
+    "revision": null,
+    "first_seen_seconds_ago": 1700,
+    "detected_seconds_ago": 1600
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": {
+      "kind": "StatefulSet",
+      "name": "archive",
+      "desired": 2,
+      "ready": 1,
+      "updated": 2
+    },
+    "pods": [
+      {
+        "name": "archive-0",
+        "owner_kind": "StatefulSet",
+        "owner_name": "archive",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "archive-1",
+        "owner_kind": "StatefulSet",
+        "owner_name": "archive",
+        "revision": "current",
+        "phase": "Pending",
+        "reason": null,
+        "node": null,
+        "scheduled": {
+          "status": "False",
+          "reason": "SchedulerError"
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "inspect",
+    "params": {
+      "what": "pod-events"
+    }
+  },
+  "also_acceptable": [
+    {
+      "action": "inspect",
+      "params": {
+        "what": "storage-class"
+      },
+      "why": "A claim the binder cannot satisfy usually comes from the storage class (binding mode, access modes), so reading the classes is also a good first step."
+    }
+  ],
+  "why": "SchedulerError means a scheduler plugin failed for the Pod, typically volume binding; the scheduler's event says which.",
+  "tags": [
+    "ambiguous",
+    "statefulset"
+  ]
+}

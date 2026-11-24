@@ -21,6 +21,8 @@ exits; there is no controller yet, so there is no flow to draw.
 | `.github/workflows/` | `ci.yml` (the `ci` target and the image, per pull request), `pr-title.yml` (the Conventional Commits title), `scorecard.yml` (OpenSSF Scorecard, once public) | CI changes |
 | `.gitea/workflows/ci.yml` | The same `ci` target and the arm64 image on Gitea Actions, for `main` after each sync and weekly | CI changes |
 | `LICENSE-MIT`, `LICENSE-APACHE`, `LICENSES/` | The two licenses, and their copies under SPDX names | Never, except to fix a copy |
+| `proto/` | A measurement prototype, not the product, in Python: the rules table measured for [0007](docs/adr/0007-the-decider.md), which follows an earlier draft of ADR 0006 (`proto/decider/`), and the evaluator that grades a decider against the cases (`proto/measure/`). Nothing in the build reads it | Only comments and READMEs: the measured table stays as it was measured ([Measurement of the decider](docs/research/2026-11-24-decider-measurement.md)) |
+| `tests/cases/` | The 104 labelled cases of that measurement, frozen, and `validate.py`, which checks their form. Nothing in the build reads them | Never: the cases are spent (0007 point 6); a new measurement uses a new set |
 
 ## Invariants
 

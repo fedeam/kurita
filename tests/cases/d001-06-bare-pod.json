@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "id": "d001-06-bare-pod",
+  "hint": {
+    "detection": "D001",
+    "namespace": "inventory",
+    "object_kind": "Pod",
+    "object_name": "migrate-once",
+    "owner": "none",
+    "sample_pod": "migrate-once",
+    "container": "app",
+    "reason": "CrashLoopBackOff",
+    "exit_code": 1,
+    "pods_seen": 1,
+    "pods_seen_is_minimum": false,
+    "pods_now": 1,
+    "revision": null,
+    "first_seen_seconds_ago": 1500,
+    "detected_seconds_ago": 1400
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": null,
+    "pods": [
+      {
+        "name": "migrate-once",
+        "owner_kind": "none",
+        "owner_name": null,
+        "revision": null,
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": "CrashLoopBackOff",
+            "terminated_reason": null,
+            "last_terminated_reason": "Error",
+            "exit_code": 1,
+            "restart_count": 9,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "inspect",
+    "params": {
+      "what": "previous-logs"
+    }
+  },
+  "also_acceptable": [],
+  "why": "A Pod with no owner has no revision to go back to and nothing in the vocabulary changes it; the log of the crashed instance is the useful read.",
+  "tags": [
+    "bare-pod",
+    "no-owner"
+  ]
+}

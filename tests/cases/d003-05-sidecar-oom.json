@@ -1,0 +1,190 @@
+{
+  "schema_version": 1,
+  "id": "d003-05-sidecar-oom",
+  "hint": {
+    "detection": "D003",
+    "namespace": "shop",
+    "object_kind": "Deployment",
+    "object_name": "checkout",
+    "owner": "Deployment",
+    "sample_pod": "checkout-wq8zzzjjfm-z486n",
+    "container": "log-shipper",
+    "reason": "OOMKilled",
+    "exit_code": 137,
+    "pods_seen": 2,
+    "pods_seen_is_minimum": false,
+    "pods_now": 2,
+    "revision": null,
+    "first_seen_seconds_ago": 1900,
+    "detected_seconds_ago": 1800
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "checkout",
+      "generation": 14,
+      "observed_generation": 14,
+      "progressing": {
+        "status": "True",
+        "reason": "NewReplicaSetAvailable"
+      },
+      "available": {
+        "status": "False",
+        "reason": "MinimumReplicasUnavailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 2,
+        "ready": 0,
+        "available": 0,
+        "updated": 2
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 14,
+      "revision_changed_seconds_ago": 777600,
+      "current_replicaset": "checkout-wq8zzzjjfm",
+      "previous_revision": 13,
+      "previous_replicaset": "checkout-sbqq5mjrf9",
+      "previous_replicaset_ready": 0,
+      "template_diff": [
+        "image"
+      ],
+      "image_repository_same": true
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "checkout-wq8zzzjjfm-z486n",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "checkout-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          },
+          {
+            "name": "log-shipper",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": "CrashLoopBackOff",
+            "terminated_reason": null,
+            "last_terminated_reason": "OOMKilled",
+            "exit_code": 137,
+            "restart_count": 9,
+            "memory_limit": "64Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "checkout-wq8zzzjjfm-g7qj4",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "checkout-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          },
+          {
+            "name": "log-shipper",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": "CrashLoopBackOff",
+            "terminated_reason": null,
+            "last_terminated_reason": "OOMKilled",
+            "exit_code": 137,
+            "restart_count": 9,
+            "memory_limit": "64Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "raise-memory-limit",
+    "params": {
+      "container": "log-shipper",
+      "from": "64Mi"
+    }
+  },
+  "also_acceptable": [],
+  "why": "Only the log-shipper sidecar is killed at its own 64Mi limit while the app container is fine and the revision is 9 days old; the proposal must name the sidecar, not the main container.",
+  "tags": [
+    "manifest-change",
+    "multi-container",
+    "not-after-rollout"
+  ]
+}

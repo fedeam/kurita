@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "id": "d009-04-statefulset-recreated-it",
+  "hint": {
+    "detection": "D009",
+    "namespace": "search",
+    "object_kind": "StatefulSet",
+    "object_name": "index-shard",
+    "owner": "StatefulSet",
+    "sample_pod": "index-shard-1",
+    "container": null,
+    "reason": "Evicted",
+    "exit_code": null,
+    "pods_seen": 1,
+    "pods_seen_is_minimum": false,
+    "pods_now": 2,
+    "revision": null,
+    "first_seen_seconds_ago": 500,
+    "detected_seconds_ago": 430
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": {
+      "kind": "StatefulSet",
+      "name": "index-shard",
+      "desired": 2,
+      "ready": 2,
+      "updated": 2
+    },
+    "pods": [
+      {
+        "name": "index-shard-0",
+        "owner_kind": "StatefulSet",
+        "owner_name": "index-shard",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "index-shard-1",
+        "owner_kind": "StatefulSet",
+        "owner_name": "index-shard",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "none",
+    "params": {
+      "reason": "not-reproduced"
+    }
+  },
+  "also_acceptable": [],
+  "why": "The StatefulSet controller already removed the evicted Pod and recreated it under the same name, now running; there is no evicted Pod left, and the eviction action is for ReplicaSet-owned Pods anyway.",
+  "tags": [
+    "hint-contradicted",
+    "stale",
+    "statefulset"
+  ]
+}

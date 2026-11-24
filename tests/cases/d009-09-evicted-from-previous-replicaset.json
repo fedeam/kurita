@@ -1,0 +1,260 @@
+{
+  "schema_version": 1,
+  "id": "d009-09-evicted-from-previous-replicaset",
+  "hint": {
+    "detection": "D009",
+    "namespace": "shop",
+    "object_kind": "Deployment",
+    "object_name": "orders-api",
+    "owner": "Deployment",
+    "sample_pod": "orders-api-sbqq5mjrf9-t5wrp",
+    "container": null,
+    "reason": "Evicted",
+    "exit_code": null,
+    "pods_seen": 2,
+    "pods_seen_is_minimum": false,
+    "pods_now": 5,
+    "revision": null,
+    "first_seen_seconds_ago": 520,
+    "detected_seconds_ago": 450
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "orders-api",
+      "generation": 18,
+      "observed_generation": 18,
+      "progressing": {
+        "status": "True",
+        "reason": "NewReplicaSetAvailable"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 3,
+        "ready": 3,
+        "available": 3,
+        "updated": 3
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 16,
+      "revision_changed_seconds_ago": 200,
+      "current_replicaset": "orders-api-wq8zzzjjfm",
+      "previous_revision": 15,
+      "previous_replicaset": "orders-api-sbqq5mjrf9",
+      "previous_replicaset_ready": 0,
+      "template_diff": [
+        "image"
+      ],
+      "image_repository_same": true
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "orders-api-sbqq5mjrf9-t5wrp",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "orders-api-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Failed",
+        "reason": "Evicted",
+        "node": "node-c",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": 520,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 137,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "orders-api-sbqq5mjrf9-v8g65",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "orders-api-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Failed",
+        "reason": "Evicted",
+        "node": "node-c",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": 490,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 137,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "orders-api-wq8zzzjjfm-4z7vl",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "orders-api-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "orders-api-wq8zzzjjfm-j5p9l",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "orders-api-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "orders-api-wq8zzzjjfm-k882z",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "orders-api-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-c",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "delete-evicted-pods",
+    "params": {
+      "owner_replicaset": "orders-api-sbqq5mjrf9",
+      "pods": [
+        "orders-api-sbqq5mjrf9-t5wrp",
+        "orders-api-sbqq5mjrf9-v8g65"
+      ]
+    }
+  },
+  "also_acceptable": [],
+  "why": "The evicted Pods belong to the previous revision's ReplicaSet, which the rollout scaled to zero, and the current revision has all 3 replicas ready; the owner to name is the old ReplicaSet.",
+  "tags": [
+    "after-rollout"
+  ]
+}

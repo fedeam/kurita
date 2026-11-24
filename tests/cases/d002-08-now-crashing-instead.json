@@ -1,0 +1,181 @@
+{
+  "schema_version": 1,
+  "id": "d002-08-now-crashing-instead",
+  "hint": {
+    "detection": "D002",
+    "namespace": "billing",
+    "object_kind": "Deployment",
+    "object_name": "pdf-export",
+    "owner": "Deployment",
+    "sample_pod": "pdf-export-wq8zzzjjfm-6k8wd",
+    "container": "app",
+    "reason": "ImagePullBackOff",
+    "exit_code": null,
+    "pods_seen": 1,
+    "pods_seen_is_minimum": false,
+    "pods_now": 2,
+    "revision": null,
+    "first_seen_seconds_ago": 450,
+    "detected_seconds_ago": 300
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "pdf-export",
+      "generation": 13,
+      "observed_generation": 13,
+      "progressing": {
+        "status": "True",
+        "reason": "ReplicaSetUpdated"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 2,
+        "ready": 1,
+        "available": 1,
+        "updated": 1
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 11,
+      "revision_changed_seconds_ago": 500,
+      "current_replicaset": "pdf-export-wq8zzzjjfm",
+      "previous_revision": 10,
+      "previous_replicaset": "pdf-export-sbqq5mjrf9",
+      "previous_replicaset_ready": 1,
+      "template_diff": [
+        "image"
+      ],
+      "image_repository_same": true
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "pdf-export-sbqq5mjrf9-jnxsv",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "pdf-export-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "pdf-export-wq8zzzjjfm-6k8wd",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "pdf-export-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": "CrashLoopBackOff",
+            "terminated_reason": null,
+            "last_terminated_reason": "Error",
+            "exit_code": 1,
+            "restart_count": 3,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "needs-human",
+    "params": {
+      "reason": "changed-since-detection"
+    }
+  },
+  "also_acceptable": [
+    {
+      "action": "inspect",
+      "params": {
+        "what": "previous-logs"
+      },
+      "why": "The crash loop is visible live and the crashed instance's log is a harmless read."
+    }
+  ],
+  "why": "The pull failure is gone: the image was pulled and the container now crash-loops, a failure the hint does not report; live evidence beyond the hint may only lead away from acting.",
+  "tags": [
+    "after-rollout",
+    "changed-since-detection",
+    "hint-contradicted"
+  ]
+}

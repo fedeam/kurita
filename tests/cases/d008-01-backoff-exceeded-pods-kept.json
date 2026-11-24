@@ -1,0 +1,317 @@
+{
+  "schema_version": 1,
+  "id": "d008-01-backoff-exceeded-pods-kept",
+  "hint": {
+    "detection": "D008",
+    "namespace": "batch",
+    "object_kind": "Job",
+    "object_name": "invoice-batch",
+    "owner": "Job",
+    "sample_pod": null,
+    "container": null,
+    "reason": "BackoffLimitExceeded",
+    "exit_code": null,
+    "pods_seen": 0,
+    "pods_seen_is_minimum": false,
+    "pods_now": 0,
+    "revision": null,
+    "first_seen_seconds_ago": 300,
+    "detected_seconds_ago": 300
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": null,
+    "pods": [
+      {
+        "name": "invoice-batch-fcbcx",
+        "owner_kind": "Job",
+        "owner_name": "invoice-batch",
+        "revision": null,
+        "phase": "Failed",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Never",
+        "failed_seconds_ago": 1800,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 1,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "invoice-batch-tgspx",
+        "owner_kind": "Job",
+        "owner_name": "invoice-batch",
+        "revision": null,
+        "phase": "Failed",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Never",
+        "failed_seconds_ago": 1600,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 1,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "invoice-batch-vkc4x",
+        "owner_kind": "Job",
+        "owner_name": "invoice-batch",
+        "revision": null,
+        "phase": "Failed",
+        "reason": null,
+        "node": "node-c",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Never",
+        "failed_seconds_ago": 1400,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 1,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "invoice-batch-wntgd",
+        "owner_kind": "Job",
+        "owner_name": "invoice-batch",
+        "revision": null,
+        "phase": "Failed",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Never",
+        "failed_seconds_ago": 1200,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 1,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "invoice-batch-drdsd",
+        "owner_kind": "Job",
+        "owner_name": "invoice-batch",
+        "revision": null,
+        "phase": "Failed",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Never",
+        "failed_seconds_ago": 1000,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 1,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "invoice-batch-fbv7d",
+        "owner_kind": "Job",
+        "owner_name": "invoice-batch",
+        "revision": null,
+        "phase": "Failed",
+        "reason": null,
+        "node": "node-c",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Never",
+        "failed_seconds_ago": 800,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 1,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "invoice-batch-gffkr",
+        "owner_kind": "Job",
+        "owner_name": "invoice-batch",
+        "revision": null,
+        "phase": "Failed",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Never",
+        "failed_seconds_ago": 600,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 1,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": {
+      "name": "invoice-batch",
+      "failed": {
+        "status": "True",
+        "reason": "BackoffLimitExceeded"
+      },
+      "complete": false,
+      "active": 0,
+      "succeeded": 0,
+      "failed_pods": 7,
+      "backoff_limit": 6,
+      "completion_mode": "NonIndexed",
+      "suspended": false,
+      "has_pod_failure_policy": false,
+      "active_deadline_seconds": null
+    },
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "inspect",
+    "params": {
+      "what": "previous-logs"
+    }
+  },
+  "also_acceptable": [
+    {
+      "action": "needs-human",
+      "params": {
+        "reason": "outside-catalog"
+      },
+      "why": "If the fixed command reads only a restarted container's previous instance, it finds nothing on these never-restarted Pods, and a person has to read the log by hand."
+    }
+  ],
+  "why": "Seven attempts failed with exit code 1 and the failed Pods are kept; the terminated container's log is the one read that says why, and nothing in the vocabulary changes a Job.",
+  "tags": [
+    "job"
+  ]
+}

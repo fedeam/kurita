@@ -1,0 +1,170 @@
+{
+  "schema_version": 1,
+  "id": "d014-12-deployment-recreated",
+  "hint": {
+    "detection": "D014",
+    "namespace": "inventory",
+    "object_kind": "Deployment",
+    "object_name": "tracking",
+    "owner": "Deployment",
+    "sample_pod": null,
+    "container": null,
+    "reason": "ProgressDeadlineExceeded",
+    "exit_code": null,
+    "pods_seen": 0,
+    "pods_seen_is_minimum": false,
+    "pods_now": 0,
+    "revision": 4,
+    "first_seen_seconds_ago": 900,
+    "detected_seconds_ago": 800
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": true
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "tracking",
+      "generation": 1,
+      "observed_generation": 1,
+      "progressing": {
+        "status": "True",
+        "reason": "NewReplicaSetAvailable"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 2,
+        "ready": 2,
+        "available": 2,
+        "updated": 2
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 1,
+      "revision_changed_seconds_ago": 200,
+      "current_replicaset": "tracking-wq8zzzjjfm",
+      "previous_revision": null,
+      "previous_replicaset": null,
+      "previous_replicaset_ready": null,
+      "template_diff": null,
+      "image_repository_same": null
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "tracking-wq8zzzjjfm-2j9c8",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "tracking-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "tracking-wq8zzzjjfm-4mrp8",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "tracking-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "none",
+    "params": {
+      "reason": "target-replaced"
+    }
+  },
+  "also_acceptable": [],
+  "why": "The Deployment was deleted and created again (another UID, revision 1); the stalled object is gone.",
+  "tags": [
+    "stale",
+    "target-replaced"
+  ]
+}

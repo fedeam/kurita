@@ -1,0 +1,150 @@
+{
+  "schema_version": 1,
+  "id": "d003-08-deployment-recreated",
+  "hint": {
+    "detection": "D003",
+    "namespace": "media",
+    "object_kind": "Deployment",
+    "object_name": "encoder",
+    "owner": "Deployment",
+    "sample_pod": "encoder-gmlhzwfltn-hq5tz",
+    "container": "app",
+    "reason": "OOMKilled",
+    "exit_code": 137,
+    "pods_seen": 2,
+    "pods_seen_is_minimum": false,
+    "pods_now": 2,
+    "revision": null,
+    "first_seen_seconds_ago": 1500,
+    "detected_seconds_ago": 1400
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": true
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "encoder",
+      "generation": 1,
+      "observed_generation": 1,
+      "progressing": {
+        "status": "True",
+        "reason": "NewReplicaSetAvailable"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 2,
+        "ready": 2,
+        "available": 2,
+        "updated": 2
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 1,
+      "revision_changed_seconds_ago": 300,
+      "current_replicaset": "encoder-wq8zzzjjfm",
+      "previous_revision": null,
+      "previous_replicaset": null,
+      "previous_replicaset_ready": null,
+      "template_diff": null,
+      "image_repository_same": null
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "encoder-wq8zzzjjfm-7pjbf",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "encoder-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "2Gi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "encoder-wq8zzzjjfm-8s2ns",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "encoder-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "2Gi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "none",
+    "params": {
+      "reason": "target-replaced"
+    }
+  },
+  "also_acceptable": [],
+  "why": "The Deployment named in the hint was deleted and created again (another UID); the incident was about an object that no longer exists.",
+  "tags": [
+    "stale",
+    "target-replaced"
+  ]
+}

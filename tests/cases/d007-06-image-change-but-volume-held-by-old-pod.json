@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "id": "d007-06-image-change-but-volume-held-by-old-pod",
+  "hint": {
+    "detection": "D007",
+    "namespace": "catalog",
+    "object_kind": "Deployment",
+    "object_name": "cms",
+    "owner": "Deployment",
+    "sample_pod": "cms-wq8zzzjjfm-b9m8b",
+    "container": null,
+    "reason": "FailedAttachVolume",
+    "exit_code": null,
+    "pods_seen": 1,
+    "pods_seen_is_minimum": false,
+    "pods_now": 2,
+    "revision": null,
+    "first_seen_seconds_ago": 600,
+    "detected_seconds_ago": 520
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "cms",
+      "generation": 23,
+      "observed_generation": 23,
+      "progressing": {
+        "status": "True",
+        "reason": "ReplicaSetUpdated"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 1,
+        "ready": 1,
+        "available": 1,
+        "updated": 1
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 21,
+      "revision_changed_seconds_ago": 700,
+      "current_replicaset": "cms-wq8zzzjjfm",
+      "previous_revision": 20,
+      "previous_replicaset": "cms-sbqq5mjrf9",
+      "previous_replicaset_ready": 1,
+      "template_diff": [
+        "image"
+      ],
+      "image_repository_same": true
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "cms-sbqq5mjrf9-nrd5s",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "cms-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "cms-wq8zzzjjfm-b9m8b",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "cms-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Pending",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": "ContainerCreating",
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "inspect",
+    "params": {
+      "what": "pod-events"
+    }
+  },
+  "also_acceptable": [],
+  "why": "Only the image changed, which cannot break an attachment; the new Pod on node-b waits for a volume the old Pod still holds on node-a, so an undo would not fix the cause and the next rollout would stall again.",
+  "tags": [
+    "after-rollout",
+    "diff-unrelated"
+  ]
+}

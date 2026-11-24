@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "id": "d003-07-hint-container-no-longer-exists",
+  "hint": {
+    "detection": "D003",
+    "namespace": "notify",
+    "object_kind": "Deployment",
+    "object_name": "push-worker",
+    "owner": "Deployment",
+    "sample_pod": "push-worker-sbqq5mjrf9-wwg5r",
+    "container": "worker",
+    "reason": "OOMKilled",
+    "exit_code": 137,
+    "pods_seen": 2,
+    "pods_seen_is_minimum": false,
+    "pods_now": 2,
+    "revision": null,
+    "first_seen_seconds_ago": 900,
+    "detected_seconds_ago": 500
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "push-worker",
+      "generation": 11,
+      "observed_generation": 11,
+      "progressing": {
+        "status": "True",
+        "reason": "ReplicaSetUpdated"
+      },
+      "available": {
+        "status": "False",
+        "reason": "MinimumReplicasUnavailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 2,
+        "ready": 0,
+        "available": 0,
+        "updated": 2
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 9,
+      "revision_changed_seconds_ago": 200,
+      "current_replicaset": "push-worker-wq8zzzjjfm",
+      "previous_revision": 8,
+      "previous_replicaset": "push-worker-sbqq5mjrf9",
+      "previous_replicaset_ready": 0,
+      "template_diff": [
+        "command",
+        "other"
+      ],
+      "image_repository_same": null
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "push-worker-wq8zzzjjfm-w8vrx",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "push-worker-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Pending",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": "ContainerCreating",
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "push-worker-wq8zzzjjfm-xqf6x",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "push-worker-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Pending",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": "ContainerCreating",
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "needs-human",
+    "params": {
+      "reason": "changed-since-detection"
+    }
+  },
+  "also_acceptable": [],
+  "why": "A new revision started after the detection and its Pods have no container named worker; the container the hint names no longer exists and the new Pods are still starting.",
+  "tags": [
+    "changed-since-detection",
+    "hint-contradicted"
+  ]
+}

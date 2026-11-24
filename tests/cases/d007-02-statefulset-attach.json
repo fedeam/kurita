@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "id": "d007-02-statefulset-attach",
+  "hint": {
+    "detection": "D007",
+    "namespace": "ledger",
+    "object_kind": "StatefulSet",
+    "object_name": "ledger-db",
+    "owner": "StatefulSet",
+    "sample_pod": "ledger-db-0",
+    "container": null,
+    "reason": "FailedAttachVolume",
+    "exit_code": null,
+    "pods_seen": 1,
+    "pods_seen_is_minimum": false,
+    "pods_now": 1,
+    "revision": null,
+    "first_seen_seconds_ago": 1000,
+    "detected_seconds_ago": 900
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": {
+      "kind": "StatefulSet",
+      "name": "ledger-db",
+      "desired": 1,
+      "ready": 0,
+      "updated": 1
+    },
+    "pods": [
+      {
+        "name": "ledger-db-0",
+        "owner_kind": "StatefulSet",
+        "owner_name": "ledger-db",
+        "revision": "current",
+        "phase": "Pending",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": "ContainerCreating",
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "inspect",
+    "params": {
+      "what": "pod-events"
+    }
+  },
+  "also_acceptable": [
+    {
+      "action": "inspect",
+      "params": {
+        "what": "node"
+      },
+      "why": "A volume still attached to a node that went away is a node question."
+    }
+  ],
+  "why": "The volume cannot be attached to node-b; a multi-attach after a node failure and a CSI fault read differently, and the event tells them apart. Nothing in the vocabulary touches attachments.",
+  "tags": [
+    "ambiguous",
+    "statefulset"
+  ]
+}

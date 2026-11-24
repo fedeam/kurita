@@ -1,0 +1,206 @@
+{
+  "schema_version": 1,
+  "id": "d008-04-every-attempt-oom",
+  "hint": {
+    "detection": "D008",
+    "namespace": "reports",
+    "object_kind": "Job",
+    "object_name": "monthly-rollup",
+    "owner": "Job",
+    "sample_pod": null,
+    "container": null,
+    "reason": "BackoffLimitExceeded",
+    "exit_code": null,
+    "pods_seen": 0,
+    "pods_seen_is_minimum": false,
+    "pods_now": 0,
+    "revision": null,
+    "first_seen_seconds_ago": 150,
+    "detected_seconds_ago": 150
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": null,
+    "pods": [
+      {
+        "name": "monthly-rollup-zpgng",
+        "owner_kind": "Job",
+        "owner_name": "monthly-rollup",
+        "revision": null,
+        "phase": "Failed",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Never",
+        "failed_seconds_ago": 900,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "OOMKilled",
+            "last_terminated_reason": null,
+            "exit_code": 137,
+            "restart_count": 0,
+            "memory_limit": "2Gi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "monthly-rollup-2sxgg",
+        "owner_kind": "Job",
+        "owner_name": "monthly-rollup",
+        "revision": null,
+        "phase": "Failed",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Never",
+        "failed_seconds_ago": 750,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "OOMKilled",
+            "last_terminated_reason": null,
+            "exit_code": 137,
+            "restart_count": 0,
+            "memory_limit": "2Gi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "monthly-rollup-4chsg",
+        "owner_kind": "Job",
+        "owner_name": "monthly-rollup",
+        "revision": null,
+        "phase": "Failed",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Never",
+        "failed_seconds_ago": 600,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "OOMKilled",
+            "last_terminated_reason": null,
+            "exit_code": 137,
+            "restart_count": 0,
+            "memory_limit": "2Gi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "monthly-rollup-jgz7t",
+        "owner_kind": "Job",
+        "owner_name": "monthly-rollup",
+        "revision": null,
+        "phase": "Failed",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Never",
+        "failed_seconds_ago": 450,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "OOMKilled",
+            "last_terminated_reason": null,
+            "exit_code": 137,
+            "restart_count": 0,
+            "memory_limit": "2Gi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": {
+      "name": "monthly-rollup",
+      "failed": {
+        "status": "True",
+        "reason": "BackoffLimitExceeded"
+      },
+      "complete": false,
+      "active": 0,
+      "succeeded": 0,
+      "failed_pods": 4,
+      "backoff_limit": 3,
+      "completion_mode": "NonIndexed",
+      "suspended": false,
+      "has_pod_failure_policy": false,
+      "active_deadline_seconds": null
+    },
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "raise-memory-limit",
+    "params": {
+      "container": "app",
+      "from": "2Gi"
+    }
+  },
+  "also_acceptable": [],
+  "why": "Every failed attempt was killed at its own 2Gi limit; the Job will fail the same way when it is run again, and raising the limit in its template is the fix.",
+  "tags": [
+    "job",
+    "manifest-change"
+  ]
+}

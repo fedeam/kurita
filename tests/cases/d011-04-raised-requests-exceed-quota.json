@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "id": "d011-04-raised-requests-exceed-quota",
+  "hint": {
+    "detection": "D011",
+    "namespace": "catalog",
+    "object_kind": "Deployment",
+    "object_name": "importer",
+    "owner": "Deployment",
+    "sample_pod": null,
+    "container": null,
+    "reason": "FailedCreate",
+    "exit_code": null,
+    "pods_seen": 0,
+    "pods_seen_is_minimum": false,
+    "pods_now": 0,
+    "revision": null,
+    "first_seen_seconds_ago": 420,
+    "detected_seconds_ago": 350
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "importer",
+      "generation": 11,
+      "observed_generation": 11,
+      "progressing": {
+        "status": "True",
+        "reason": "ReplicaSetUpdated"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": {
+        "status": "True",
+        "reason": "FailedCreate"
+      },
+      "replicas": {
+        "desired": 2,
+        "ready": 2,
+        "available": 2,
+        "updated": 0
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 9,
+      "revision_changed_seconds_ago": 500,
+      "current_replicaset": "importer-wq8zzzjjfm",
+      "previous_revision": 8,
+      "previous_replicaset": "importer-sbqq5mjrf9",
+      "previous_replicaset_ready": 2,
+      "template_diff": [
+        "resources"
+      ],
+      "image_repository_same": null
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "importer-sbqq5mjrf9-kgsjs",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "importer-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "importer-sbqq5mjrf9-lxcb8",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "importer-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "inspect",
+    "params": {
+      "what": "quota"
+    }
+  },
+  "also_acceptable": [
+    {
+      "action": "rollout-undo",
+      "params": {
+        "deployment": "importer",
+        "from_revision": 9,
+        "to_revision": 8,
+        "differs": [
+          "resources"
+        ]
+      },
+      "why": "Going back reverts exactly the resource change, to a revision whose 2 replicas are ready."
+    }
+  ],
+  "why": "The new revision changed only resources and none of its Pods can be created while the old ones run; raised requests against a namespace quota is the likely refusal, and the quota read confirms it.",
+  "tags": [
+    "after-rollout",
+    "ambiguous",
+    "undo-differs-beyond-image"
+  ]
+}

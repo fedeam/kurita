@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "id": "d013-04-metrics-back",
+  "hint": {
+    "detection": "D013",
+    "namespace": "search",
+    "object_kind": "HorizontalPodAutoscaler",
+    "object_name": "suggest",
+    "owner": "none",
+    "sample_pod": null,
+    "container": null,
+    "reason": "FailedGetResourceMetric",
+    "exit_code": null,
+    "pods_seen": 0,
+    "pods_seen_is_minimum": false,
+    "pods_now": 0,
+    "revision": null,
+    "first_seen_seconds_ago": 1200,
+    "detected_seconds_ago": 1100
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": null,
+    "pods": [],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": {
+      "name": "suggest",
+      "target_kind": "Deployment",
+      "target_exists": true,
+      "scaling_active": {
+        "status": "True",
+        "reason": "ValidMetricFound"
+      },
+      "able_to_scale": {
+        "status": "True",
+        "reason": "ReadyForNewScale"
+      },
+      "metric_types": [
+        "Resource"
+      ],
+      "metrics_api_available": true,
+      "external_metrics_api_available": null
+    }
+  },
+  "label": {
+    "action": "none",
+    "params": {
+      "reason": "not-reproduced"
+    }
+  },
+  "also_acceptable": [],
+  "why": "ScalingActive is True with a valid metric: the autoscaler reads its metrics again.",
+  "tags": [
+    "hint-contradicted",
+    "stale"
+  ]
+}

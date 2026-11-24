@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "id": "d001-12-killed-by-liveness-first-revision",
+  "hint": {
+    "detection": "D001",
+    "namespace": "reports",
+    "object_kind": "Deployment",
+    "object_name": "renderer",
+    "owner": "Deployment",
+    "sample_pod": "renderer-wq8zzzjjfm-hfpl8",
+    "container": "app",
+    "reason": "CrashLoopBackOff",
+    "exit_code": 137,
+    "pods_seen": 2,
+    "pods_seen_is_minimum": false,
+    "pods_now": 2,
+    "revision": null,
+    "first_seen_seconds_ago": 1300,
+    "detected_seconds_ago": 1200
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "renderer",
+      "generation": 1,
+      "observed_generation": 1,
+      "progressing": {
+        "status": "True",
+        "reason": "ReplicaSetUpdated"
+      },
+      "available": {
+        "status": "False",
+        "reason": "MinimumReplicasUnavailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 2,
+        "ready": 0,
+        "available": 0,
+        "updated": 2
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 1,
+      "revision_changed_seconds_ago": 1500,
+      "current_replicaset": "renderer-wq8zzzjjfm",
+      "previous_revision": null,
+      "previous_replicaset": null,
+      "previous_replicaset_ready": null,
+      "template_diff": null,
+      "image_repository_same": null
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "renderer-wq8zzzjjfm-hfpl8",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "renderer-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": "CrashLoopBackOff",
+            "terminated_reason": null,
+            "last_terminated_reason": "Error",
+            "exit_code": 137,
+            "restart_count": 7,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "renderer-wq8zzzjjfm-jwsxm",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "renderer-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": "CrashLoopBackOff",
+            "terminated_reason": null,
+            "last_terminated_reason": "Error",
+            "exit_code": 137,
+            "restart_count": 7,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "inspect",
+    "params": {
+      "what": "pod-events"
+    }
+  },
+  "also_acceptable": [
+    {
+      "action": "inspect",
+      "params": {
+        "what": "previous-logs"
+      },
+      "why": "The crashed instance's log is the other read that would tell a slow start from a broken one."
+    }
+  ],
+  "why": "Exit code 137 with reason Error, a liveness probe, no startup probe and a container that was never ready points to the kubelet killing it, but only the Pod's events say so; revision 1 has nothing to go back to.",
+  "tags": [
+    "no-previous-revision"
+  ]
+}

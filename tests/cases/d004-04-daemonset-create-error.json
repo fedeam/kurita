@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "id": "d004-04-daemonset-create-error",
+  "hint": {
+    "detection": "D004",
+    "namespace": "observability",
+    "object_kind": "DaemonSet",
+    "object_name": "node-agent",
+    "owner": "DaemonSet",
+    "sample_pod": "node-agent-rprc6",
+    "container": "app",
+    "reason": "CreateContainerError",
+    "exit_code": null,
+    "pods_seen": 3,
+    "pods_seen_is_minimum": false,
+    "pods_now": 3,
+    "revision": null,
+    "first_seen_seconds_ago": 800,
+    "detected_seconds_ago": 700
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": {
+      "kind": "DaemonSet",
+      "name": "node-agent",
+      "desired": 3,
+      "ready": 0,
+      "updated": 3
+    },
+    "pods": [
+      {
+        "name": "node-agent-rprc6",
+        "owner_kind": "DaemonSet",
+        "owner_name": "node-agent",
+        "revision": "current",
+        "phase": "Pending",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": "CreateContainerError",
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "node-agent-ssbp6",
+        "owner_kind": "DaemonSet",
+        "owner_name": "node-agent",
+        "revision": "current",
+        "phase": "Pending",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": "CreateContainerError",
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "node-agent-9wf4k",
+        "owner_kind": "DaemonSet",
+        "owner_name": "node-agent",
+        "revision": "current",
+        "phase": "Pending",
+        "reason": null,
+        "node": "node-c",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": "CreateContainerError",
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "inspect",
+    "params": {
+      "what": "pod-events"
+    }
+  },
+  "also_acceptable": [],
+  "why": "Every daemon Pod fails to create its container; a DaemonSet has no action in the vocabulary, and the runtime's reason is in the events.",
+  "tags": [
+    "daemonset"
+  ]
+}
