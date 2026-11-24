@@ -63,3 +63,25 @@ checks have something to run on.
 - Hypothesis to check on the first pull request: that GitHub runs the amd64 jobs of a private
   repository within the account's included minutes.
 - The survey, the labelled cases and the ADRs for scope, the security model and the decider.
+
+## Later the same day: scope and publication
+
+The request: record the survey of existing tools, decide the scope, and write down how the
+repository becomes public.
+
+- **The survey** of who remediates Kubernetes incidents and which open decision models exist:
+  [Remediation landscape](../research/2026-11-24-remediation-landscape.md). Nothing in it was run.
+- **Decided:** [0001. Remediate kausa's incidents in a separate controller that proposes first,
+  from a fixed table](../adr/0001-scope-and-positioning.md) and [0005. Make the repository public,
+  and cut the first release, only after a checklist](../adr/0005-publication-checklist.md). The
+  security model and catalog, the decider and the contract with kausa are left to `0006`, `0007`
+  and `0008`.
+- **Found while writing 0005:** kausa's ADR 0006 says its ruleset on `main` has no bypass; the
+  ruleset GitHub returns on 2026-11-24 has the admin role in `pull_request` mode. 0005 gives kurita
+  the same bypass and describes it as it is. kausa's ADR is not changed from here.
+- **Aligned with 0001:** the README, `AGENTS.md`, `CONTRIBUTING.md` and the Architecture page no
+  longer say that `0001` is not decided or that no ADR covers the design; [Why kurita is a
+  separate project](../explanation/why-a-separate-project.md) says that kausa changes no workload
+  rather than that it never acts, since kausa writes its own Events and objects.
+- **Follow-ups:** before publication, rename or delete the one label whose name is not in English
+  (0005, step 11).

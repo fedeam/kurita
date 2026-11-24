@@ -1,9 +1,11 @@
 # Architecture
 
 What kurita is meant to be, what it will not be, and how it is meant to work with kausa. Status as
-of 2026-11-24: **none of this is built, and none of it has an accepted ADR yet.** The binary prints
-its version and exits. This page is the starting design; the ADRs that follow the survey of
-existing tools will confirm or change it, and this page will then link them. The map of the code
+of 2026-11-24: **none of this is built.** The binary prints its version and exits. The scope and
+positioning are decided in [0001. Remediate kausa's incidents in a separate controller that
+proposes first, from a fixed table](../adr/0001-scope-and-positioning.md); where this page and
+an ADR differ, the ADR holds. The rest of this page is the starting design, which later ADRs will
+confirm or change. The map of the code
 is in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 
 ## What kurita is
@@ -62,8 +64,8 @@ through kausa's webhook, travels in a resource that only the two controllers can
 Kubernetes Events stay as signals for people, because anyone allowed to create Events can forge
 one.
 
-**Starting design, to be confirmed by the security model and catalog ADR:** a fixed table comes
-before any model. Each kind of incident has its allowed actions and their preconditions, written
+**Decided in [0001](../adr/0001-scope-and-positioning.md):** a fixed table comes before any
+model. Each kind of incident has its allowed actions and their preconditions, written
 as tested rules. A model, if it is used, only chooses among the actions the table allows for that
 incident, or chooses "do nothing, escalate"; it never writes an action.
 
@@ -82,6 +84,5 @@ Every other detection only gets a proposal, because its fix is a change to manif
 - **In kausa:** a machine-readable incident that does not need a model (kausa's ADR 0027, proposed
   as of 2026-11-24), a record of the remediation that only the two controllers can write, and the
   close-of-incident report with its per-action check. Each is a kausa ADR of its own.
-- **In kurita:** the ADRs for scope and positioning (`0001`), the security model and action
-  catalog, and the decider (table only, or table plus an optional model), decided against
+- **In kurita:** the ADRs for the security model and action catalog, and the decider (table only, or table plus an optional model), decided against
   labelled cases written before the table.

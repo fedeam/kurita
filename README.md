@@ -22,8 +22,9 @@
   default, only for workloads that opt in, and only if v0.1 meets its measured bars first.
 
 The design and its commitments: [Architecture](docs/explanation/architecture.md) and the
-[Security policy](SECURITY.md). The design has no accepted ADR yet. The map of the code:
-[ARCHITECTURE.md](ARCHITECTURE.md).
+[Security policy](SECURITY.md). The scope is decided in
+[0001](docs/adr/0001-scope-and-positioning.md); the rest of the design has no accepted ADR yet.
+The map of the code: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Build
 

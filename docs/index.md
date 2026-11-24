@@ -6,11 +6,13 @@ them again on the live objects, and propose one remediation from a closed list (
 apply two of them, off by default and only for workloads that opt in (v0.2).
 
 Status as of 2026-11-24: **in development, nothing implemented.** The repository holds a skeleton:
-a binary that prints its version, the CI checks, the community files and the first ADRs (language
-and license, English, the name). The design in [Architecture](explanation/architecture.md) has no
-accepted ADR yet. Pending: the survey of existing remediation tools and decision models, the
-scope ADR (`0001`) and the security model and catalog ADR, the labelled cases to measure against,
-and, in kausa, the machine-readable incident that kurita would read.
+a binary that prints its version, the CI checks, the community files and the first ADRs (scope,
+language and license, English, the name, the publication checklist). The scope and positioning
+are decided ([0001](adr/0001-scope-and-positioning.md)), after a survey of existing remediation
+tools and decision models; the rest of the design in [Architecture](explanation/architecture.md)
+has no accepted ADR yet. Pending: the security model and catalog ADR, the decider ADR, the
+contract with kausa, the labelled cases to measure against, and, in kausa, the machine-readable
+incident that kurita would read.
 
 ## Key facts
 
@@ -54,9 +56,14 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   not live inside kausa.
 - [Security policy](../SECURITY.md): reporting, the threat model today, and the design
   commitments.
-- ADRs: [0002. Write kurita in Rust and license it MIT OR Apache-2.0](adr/0002-rust-and-dual-license.md),
+- ADRs: [0001. Remediate kausa's incidents in a separate controller that proposes first, from a
+  fixed table](adr/0001-scope-and-positioning.md),
+  [0002. Write kurita in Rust and license it MIT OR Apache-2.0](adr/0002-rust-and-dual-license.md),
   [0003. Write everything in English](adr/0003-english-only.md),
-  [0004. Name the project kurita, without a type prefix](adr/0004-name-without-prefix.md).
-- [Availability of the name kurita](research/2026-11-24-name-availability.md).
+  [0004. Name the project kurita, without a type prefix](adr/0004-name-without-prefix.md),
+  [0005. Make the repository public, and cut the first release, only after a
+  checklist](adr/0005-publication-checklist.md).
+- Research: [Remediation landscape](research/2026-11-24-remediation-landscape.md),
+  [Availability of the name kurita](research/2026-11-24-name-availability.md).
 - [2026-11-24 — Repository setup](journal/2026-11-24-repository-setup.md): what was set up first
   and what is pending.
