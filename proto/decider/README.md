@@ -72,4 +72,16 @@ is R1 to R3, where the merged "R" is R1 to R4.
 
 Where the draft needs data the schema lacks (UIDs, ReplicaSet-level conditions, the claim's volume
 name, an unreadable flag), the table uses the closest typed field or skips the check. The main
-ones are noted in comments in `table.py`.
+ones are noted in comments in `table.py`. Where the table departs from the draft:
+
+- **No standing `none` candidate.** The draft makes `none` a candidate for every detection. The
+  table answers `none{no-candidate}` only for a detection with no row or a row that yields
+  nothing, and never adds it to a row's list; so a decision model, asked only when a row gives
+  two or more candidates, cannot decline.
+- **`D008` with a CronJob owner and no live Job:** `needs-human{unconfirmable}`. The draft's
+  `D008` row has only `inspect{previous-logs}`.
+- **Changed since detection** runs as a guard before every row whose owner is a Deployment; the
+  draft names it in point 5 and as `D014`'s last candidate.
+- **Not emitted:** `needs-human` with `controller-owned`, `not-opted-in`, `gitops-managed` or
+  `policy-missing`, for lack of data in the schema. An owner that is not a Deployment fails R and
+  gets the row's next candidate, not the draft's `needs-human{no-safe-action}`.
