@@ -6,7 +6,8 @@
 use std::fmt;
 
 /// The largest value the record's integers may hold: 2^53, so that every reader of the JSON
-/// record sees the exact number (the bound of the `Remediation` spec of ADR 0008 (proposed)).
+/// record sees the exact number: `fromBytes`'s bound in the `Remediation` spec (0008 point 2),
+/// which kurita also applies to revisions.
 pub const MAX_RECORD_INTEGER: u64 = 1 << 53;
 
 /// A Kubernetes object UID, kept as its 16 bytes. Compared only for equality.
@@ -62,12 +63,11 @@ impl fmt::Display for Uid {
     }
 }
 
-/// An RFC 1123 label: at most 63 lowercase alphanumerics or `-`, starting and ending with an
-/// alphanumeric.
-fn is_dns_label(text: &str) -> bool {
+/// The characters of an RFC 1123 label: lowercase alphanumerics or `-`, at least one, starting
+/// and ending with an alphanumeric.
+fn is_label_chars(text: &str) -> bool {
     let bytes = text.as_bytes();
     !bytes.is_empty()
-        && bytes.len() <= 63
         && bytes
             .iter()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
@@ -75,9 +75,15 @@ fn is_dns_label(text: &str) -> bool {
         && bytes[bytes.len() - 1] != b'-'
 }
 
-/// An RFC 1123 subdomain: at most 253 characters, labels separated by `.`.
+/// An RFC 1123 label, Kubernetes' `IsDNS1123Label`: at most 63 characters.
+fn is_dns_label(text: &str) -> bool {
+    text.len() <= 63 && is_label_chars(text)
+}
+
+/// An RFC 1123 subdomain, Kubernetes' `IsDNS1123Subdomain`: at most 253 characters in all, labels
+/// separated by `.`. Only the total is capped: a label in a subdomain may be longer than 63.
 fn is_dns_subdomain(text: &str) -> bool {
-    text.len() <= 253 && text.split('.').all(is_dns_label)
+    text.len() <= 253 && text.split('.').all(is_label_chars)
 }
 
 macro_rules! name_type {
@@ -107,18 +113,18 @@ macro_rules! name_type {
 }
 
 name_type!(
-    /// A namespace name (an RFC 1123 label).
+    /// A namespace name: an RFC 1123 label, at most 63 characters.
     Namespace,
     is_dns_label
 );
 name_type!(
-    /// The name of a Pod, a Deployment, a ReplicaSet, a Job, a claim or an autoscaler (an RFC 1123
-    /// subdomain).
+    /// The name of a Pod, a Deployment, a ReplicaSet, a Job, a claim or an autoscaler: an RFC 1123
+    /// subdomain, at most 253 characters in all.
     ObjectName,
     is_dns_subdomain
 );
 name_type!(
-    /// A container name (an RFC 1123 label).
+    /// A container name: an RFC 1123 label, at most 63 characters.
     ContainerName,
     is_dns_label
 );
@@ -142,7 +148,7 @@ impl Revision {
     }
 }
 
-/// A memory limit in bytes: 1 to 2^53 (`raiseMemoryLimit.fromBytes` in ADR 0008 (proposed)).
+/// A memory limit in bytes: 1 to 2^53 (`raiseMemoryLimit.fromBytes`, 0008 point 2).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct Bytes(u64);
 
@@ -187,6 +193,21 @@ mod tests {
         assert!(Namespace::new("a.b").is_none());
         assert!(Namespace::new(&"a".repeat(64)).is_none());
         assert!(ObjectName::new("web-5d4f8.x").is_some());
+        assert!(
+            ObjectName::new(&"a".repeat(64)).is_some(),
+            "one label of 64"
+        );
+        let longest = format!("{}.{}", "a".repeat(126), "b".repeat(126));
+        assert_eq!(longest.len(), 253);
+        assert!(ObjectName::new(&longest).is_some(), "253 characters");
+        assert!(
+            ObjectName::new(&"a".repeat(253)).is_some(),
+            "one label of 253"
+        );
+        assert!(
+            ObjectName::new(&format!("{longest}c")).is_none(),
+            "254 characters"
+        );
         assert!(ObjectName::new(&"a".repeat(254)).is_none());
         assert!(ObjectName::new("Web").is_none());
         assert!(ObjectName::new("-web").is_none());
@@ -195,6 +216,9 @@ mod tests {
         assert!(ObjectName::new("").is_none());
         assert!(ContainerName::new("app").is_some());
         assert!(ContainerName::new("app_1").is_none());
+        assert!(ContainerName::new(&"a".repeat(63)).is_some());
+        assert!(ContainerName::new(&"a".repeat(64)).is_none());
+        assert!(Namespace::new(&"a".repeat(63)).is_some());
         assert_eq!(
             ContainerName::new("app").map(|c| c.to_string()).as_deref(),
             Some("app")
