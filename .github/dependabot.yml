@@ -1,0 +1,77 @@
+# Dependabot version updates. Pull request titles become the commit header on main when they are
+# squash-merged, so each one starts with a Conventional Commits type and a scope:
+# "build(deps): bump ...", "build(deps-dev): bump ..." (a dev-dependency, as GitHub documents
+# `include: "scope"`) or "ci(deps): bump ...". The maintainer checks the title before merging.
+#
+# Every ecosystem waits three days after a release before Dependabot proposes it (cooldown), so a
+# compromised crate, image or action has time to be yanked or to get an advisory before CI builds
+# it. GitHub's documentation gives three days as the default; it is written here so that it does
+# not change silently.
+#
+# The rust image in the Dockerfile and rust-toolchain.toml must name the same release (the CI build
+# fails while they differ), so the multi-ecosystem group "rust" moves both in one pull request, as
+# in kausa.
+#
+# Not covered, and bumped by hand: cargo-deny, cargo-audit and gitleaks, pinned by ARG in the
+# Dockerfile with their SHA-256, and the distroless image of the runtime target (the docker updates
+# below are for the rust image only).
+version: 2
+
+multi-ecosystem-groups:
+  rust:
+    schedule:
+      interval: "weekly"
+    labels: ["dependencies"]
+    # A multi-ecosystem group takes commit-message only here, not on its updates entries.
+    # The pull request title, which becomes the commit header on main, can pass the 64 characters
+    # of the pr title check: the maintainer shortens it before merging, and the check runs again
+    # on the edit (.github/workflows/pr-title.yml). Dependabot is not exempted from the check.
+    commit-message:
+      prefix: "build"
+      include: "scope"
+
+updates:
+  # No dependencies as of 2026-11-24; this entry covers the first ones.
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 3
+    groups:
+      cargo-minor-and-patch:
+        update-types: ["minor", "patch"]
+    labels: ["dependencies"]
+    commit-message:
+      prefix: "build"
+      include: "scope"
+
+  # The Dockerfile's rust image (its ci and build stages), in the "rust" group.
+  - package-ecosystem: "docker"
+    directory: "/"
+    multi-ecosystem-group: "rust"
+    patterns: ["rust"]
+    cooldown:
+      default-days: 3
+
+  # rust-toolchain.toml, in the "rust" group.
+  - package-ecosystem: "rust-toolchain"
+    directory: "/"
+    multi-ecosystem-group: "rust"
+    patterns: ["*"]
+    cooldown:
+      default-days: 3
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 3
+    groups:
+      actions-minor-and-patch:
+        update-types: ["minor", "patch"]
+    labels: ["dependencies"]
+    commit-message:
+      prefix: "ci"
+      include: "scope"

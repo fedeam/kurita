@@ -1,0 +1,87 @@
+# Architecture
+
+What kurita is meant to be, what it will not be, and how it is meant to work with kausa. Status as
+of 2026-11-24: **none of this is built, and none of it has an accepted ADR yet.** The binary prints
+its version and exits. This page is the starting design; the ADRs that follow the survey of
+existing tools will confirm or change it, and this page will then link them. The map of the code
+is in [ARCHITECTURE.md](../../ARCHITECTURE.md).
+
+## What kurita is
+
+A companion to [kausa](https://github.com/fedeam/kausa), a Kubernetes controller that detects
+failing workloads, groups their failures into incidents and reports them, and never changes a
+workload. kurita is meant to act on kausa's incidents, in two steps:
+
+- **v0.1, propose only.** Take an incident that kausa published, check the failure again on the
+  live objects, and propose one remediation from a closed list for that kind of incident, or
+  propose nothing and leave it to a person.
+- **v0.2, apply two actions.** Apply a remediation itself, for two actions only, off by default
+  and only for workloads that opt in. v0.2 happens only if v0.1, measured, meets the bars set for
+  it beforehand.
+
+The name comes from *curita*, a band-aid in Rioplatense Spanish
+([0004. Name the project kurita, without a type prefix](../adr/0004-name-without-prefix.md)).
+
+## What kurita is not
+
+- **Not part of kausa.** Remediating inside kausa would break kausa's own scope: kausa never
+  changes a workload and never remediates ([Why kurita is a separate
+  project](why-a-separate-project.md)).
+- **Not a general automation engine.** It does not run scripts, apply manifests or edit the
+  objects that GitOps manages; for those it only proposes.
+- **Not a judge of its own work.** Whether a remediation worked is checked by kausa, not by
+  kurita.
+- **Not tied to a model provider.** A language model, if one is used at all, is optional and
+  served wherever the user wants.
+
+## Commitments and the decisions still open
+
+The design commitments in the [Security policy](../../SECURITY.md#design-commitments) are fixed:
+they come from invariants the maintainer approved with the plan that created the repository. The
+mechanisms that will enforce them are not decided yet: they are the subject of ADRs not written
+as of 2026-11-24, the security model and action catalog in kurita, and the contract between kausa
+and kurita in both projects. Everything below that describes a mechanism is the starting design,
+to be confirmed or changed by those ADRs.
+
+## How it is meant to work with kausa
+
+The full loop, as designed:
+
+1. kausa detects an incident and publishes it.
+2. kurita takes it, checks the failure again on the live objects, and proposes an action (or, in
+   v0.2 and with opt-in, applies it).
+3. kurita records what it did.
+4. kausa checks the result on its own, with a condition per action (for example: the rollout
+   finished; the same workload had no new eviction in a window), and reports through its webhook
+   how the incident ended: resolved, not resolved, or closed with no action. kausa still never
+   says a workload is healthy: it says which action there was and what it observed after.
+
+**Starting design, to be confirmed by the contract ADRs:** the coupling is through cluster
+resources, with no HTTP between the two controllers. What triggers an execution, or what goes out
+through kausa's webhook, travels in a resource that only the two controllers can write (RBAC);
+Kubernetes Events stay as signals for people, because anyone allowed to create Events can forge
+one.
+
+**Starting design, to be confirmed by the security model and catalog ADR:** a fixed table comes
+before any model. Each kind of incident has its allowed actions and their preconditions, written
+as tested rules. A model, if it is used, only chooses among the actions the table allows for that
+incident, or chooses "do nothing, escalate"; it never writes an action.
+
+**The initial catalog to evaluate**, by kausa's detection ids:
+
+| kausa detection | Candidate action |
+|---|---|
+| `D014` Rollout does not progress | Undo the rollout |
+| `D001` Crash loop, right after a rollout | Undo the rollout |
+| `D009` Pod evicted | Delete the evicted Pods |
+
+Every other detection only gets a proposal, because its fix is a change to manifests.
+
+## What has to exist first
+
+- **In kausa:** a machine-readable incident that does not need a model (kausa's ADR 0027, proposed
+  as of 2026-11-24), a record of the remediation that only the two controllers can write, and the
+  close-of-incident report with its per-action check. Each is a kausa ADR of its own.
+- **In kurita:** the ADRs for scope and positioning (`0001`), the security model and action
+  catalog, and the decider (table only, or table plus an optional model), decided against
+  labelled cases written before the table.

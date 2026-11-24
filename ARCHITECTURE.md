@@ -1,0 +1,43 @@
+# ARCHITECTURE.md — kurita
+
+A map of the code for whoever changes it, person or coding agent: where each part lives and the
+invariants no change may break. What kurita is meant to be, and the starting design, are in
+[Architecture](docs/explanation/architecture.md); the decisions are in [`docs/adr/`](docs/adr/);
+how to work in this repository is in [AGENTS.md](AGENTS.md).
+
+Status as of 2026-11-24: a repository skeleton. The binary prints its version or a short help and
+exits; there is no controller yet, so there is no flow to draw.
+
+## Codemap
+
+| File | What it does | Change it when |
+|---|---|---|
+| `src/main.rs` | The command line (no argument, `-V`/`--version`, `-h`/`--help`; anything else is a usage error, status `2`), the write to stdout that treats a closed pipe as success, and the unit tests, among them the one that keeps `LICENSES/` equal to the root license files | A command or option is added or changed ([Command line](docs/reference/command-line.md)) |
+| `Cargo.toml`, `Cargo.lock` | The crate: no dependencies, `publish = false`, `unsafe_code = "forbid"`, the release profile | A dependency is added (with its reason in the pull request) |
+| `rust-toolchain.toml` | The Rust release, with clippy and rustfmt; the `Dockerfile`'s `rust` image names the same release | Dependabot moves both together |
+| `deny.toml` | The dependency policy: licenses, advisories, bans, sources (crates.io only) | A dependency brings a new license or source (with its reason) |
+| `Dockerfile` | Target `ci`: every check, in the order of [Verification (same as CI)](AGENTS.md#verification-same-as-ci); target `build`: the static musl binary; target `runtime`: the non-root distroless image | A check, a pinned tool or the image changes |
+| `.dockerignore` | The allowlist of what the build context carries, `.git` included for the secret scan | The build needs a new file |
+| `.github/workflows/` | `ci.yml` (the `ci` target and the image, per pull request), `pr-title.yml` (the Conventional Commits title), `scorecard.yml` (OpenSSF Scorecard, once public) | CI changes |
+| `.gitea/workflows/ci.yml` | The same `ci` target and the arm64 image on Gitea Actions, for `main` after each sync and weekly | CI changes |
+| `LICENSE-MIT`, `LICENSE-APACHE`, `LICENSES/` | The two licenses, and their copies under SPDX names | Never, except to fix a copy |
+
+## Invariants
+
+A change that breaks one of these is wrong even if every test passes. Changing one needs an
+accepted ADR. The design commitments in the [Security policy](SECURITY.md#design-commitments)
+join this list as the code that keeps each one lands.
+
+1. **The binary reads nothing and connects to nothing** as of 2026-11-24: no file, no environment
+   variable, no network, no cluster. The first change that reads a cluster comes with the ADR of
+   the security model and action catalog.
+2. **No `unsafe` code** (`unsafe_code = "forbid"` in `Cargo.toml`).
+3. **Every dependency passes `deny.toml`**, and comes from crates.io, built with `--locked`.
+4. **The checks that run no crate code come first** in the `ci` target (secret scan, formatting,
+   dependency policy, advisories), then clippy, then the tests: crate code could tamper with any
+   tool that runs after it.
+5. **The secret scan fails when it has nothing to scan**: the `ci` target needs a readable git
+   repository with at least one commit in the build context.
+6. **What the build downloads is pinned:** images by digest, Actions by commit SHA, downloaded
+   tools by version and SHA-256. Only the Debian packages of the CI image, the RustSec advisory
+   database and the crates.io index are fetched live.
