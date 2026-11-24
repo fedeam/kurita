@@ -46,7 +46,7 @@ pub(crate) enum RowD002 {
     PodEvents(ObjectRef),
 }
 
-/// `D003`: `rollout-undo` if R; `raise-memory-limit`; else `inspect{node}`.
+/// `D003`: `rollout-undo` if R; `raise-memory-limit`; else `inspect{node}` on the sample Pod.
 pub(crate) enum RowD003 {
     Undo(RolloutUndo),
     RaiseMemoryLimit(RaiseMemoryLimit),
@@ -69,7 +69,7 @@ pub(crate) struct RowD008(ObjectRef);
 /// `D009`: `needs-human{no-safe-action}` whatever the live list holds (0008 point 5).
 pub(crate) struct RowD009;
 
-/// `D010`: `inspect{node}`.
+/// `D010`: `inspect{node}` on the sample Pod.
 pub(crate) struct RowD010(ObjectRef);
 
 /// `D011`: `inspect{quota}` on the ReplicaSet with `ReplicaFailure`.

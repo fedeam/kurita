@@ -134,9 +134,10 @@ pub(crate) fn shows(pod: &LivePod, detection: Detection) -> bool {
 /// Returns the Pod and the incident's [`Owner`]. A sample Pod that is gone, or read with another
 /// UID, is `none{target-replaced}` before any candidate.
 ///
-/// Reading: 0008 point 5 says that for `D001` to `D005` a sample Pod that "is gone" gets no acting
-/// id and the next candidate applies; the next candidate is an `inspect` of that Pod, which cannot
-/// be named once it is gone, so the live check stops first with `none{target-replaced}`.
+/// 0008 point 5: for `D001` to `D005`, a sample Pod that is gone or has another UID gives
+/// `none{target-replaced}` before any candidate, since the next candidate would be an `inspect`
+/// of that Pod; one that is there but no longer the Deployment's skips the acting candidates
+/// ([`Owner::for_acting`]). The same stop applies to every Pod detection.
 pub(crate) fn pod<'a>(
     incident: &Incident,
     live: &'a Observations,

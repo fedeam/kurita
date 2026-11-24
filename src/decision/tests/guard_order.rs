@@ -124,6 +124,17 @@ fn the_budget_comes_before_the_candidates_on_every_row() {
     }
 }
 
+/// 0008 point 8: the record of a spent limit never counts in the windows it reports.
+#[test]
+fn a_limit_never_spends_the_budget() {
+    for detection in Detection::ALL {
+        let mut world = World::new(detection);
+        world.guards.budget = exhausted();
+        let decision = world.decide();
+        assert!(!decision.outcome().spends_budget(), "{detection:?}");
+    }
+}
+
 #[test]
 fn the_budget_names_cooldown_first_and_each_threshold_is_inclusive() {
     let cases = [

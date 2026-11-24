@@ -476,6 +476,69 @@ fn acting_is_any_id_but_none_needs_human_and_inspect() {
     assert!(world.outcome().is_acting());
 }
 
+/// 0008 point 8: a record counts in the budget's windows when its action is `inspect` or an
+/// acting id; `none` and every `needs-human`, `cooldown` and `budget` included, count in none.
+#[test]
+fn spends_budget_is_inspect_or_an_acting_id() {
+    use NeedsHumanReason as H;
+    for reason in [NoneReason::NotReproduced, NoneReason::TargetReplaced] {
+        assert!(!none(reason).spends_budget(), "{reason:?}");
+    }
+    for reason in [
+        H::NoSafeAction,
+        H::ControllerOwned,
+        H::Cooldown,
+        H::Budget,
+        H::LiveDiffers,
+        H::Unreadable,
+        H::ChangedSinceDetection,
+        H::Unconfirmable,
+    ] {
+        assert!(!human(reason).spends_budget(), "{reason:?}");
+    }
+
+    let Outcome::Inspect(inspect) = World::new(Detection::D006).outcome() else {
+        panic!("D006's base world gives an inspect");
+    };
+    for what in [
+        InspectWhat::PreviousLogs,
+        InspectWhat::PodEvents,
+        InspectWhat::Node,
+        InspectWhat::Quota,
+        InspectWhat::StorageClass,
+        InspectWhat::MetricsApi,
+    ] {
+        let outcome = Outcome::Inspect(Inspect {
+            what,
+            ..inspect.clone()
+        });
+        assert!(outcome.spends_budget(), "{what:?}");
+    }
+
+    let undo = World::new(Detection::D001).outcome();
+    assert!(matches!(undo, Outcome::RolloutUndo(_)));
+    let mut world = World::new(Detection::D002);
+    world.deployment().paused = true;
+    world.edit_pod(|pod| {
+        pod.containers[0].state = ContainerState::Waiting(WaitingReason::ErrImageNeverPull);
+        pod.containers[0].image_pull_policy = PullPolicy::Never;
+    });
+    let pull_policy = world.outcome();
+    assert!(matches!(pull_policy, Outcome::SetImagePullPolicy(_)));
+    let raise = Outcome::RaiseMemoryLimit(RaiseMemoryLimit {
+        container: ContainerName::new("app").expect("a valid container name"),
+        from: bytes(512 * 1024 * 1024),
+    });
+    let evicted = Outcome::DeleteEvictedPods(DeleteEvictedPods {
+        owner: inspect.target.clone(),
+        pods: Vec::new(),
+    });
+    for outcome in [undo, pull_policy, raise, evicted] {
+        assert!(outcome.is_acting(), "{outcome:?}");
+        assert!(outcome.spends_budget(), "{outcome:?}");
+    }
+}
+
 #[test]
 fn the_limit_names_the_v0_1_limit_that_stopped_a_proposal() {
     let mut world = World::new(Detection::D014);

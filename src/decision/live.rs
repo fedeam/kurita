@@ -382,6 +382,10 @@ pub enum ManagedBy {
 /// The proposals already recorded in each window of the budget (0006 §9), counted by the part
 /// that reads the Remediations: each record at its `metadata.creationTimestamp`, never at its
 /// `proposedAt` (0008 point 8).
+///
+/// Only records for which [`Outcome::spends_budget`](super::Outcome::spends_budget) holds are
+/// counted: for a listed record, an `action` other than `none` and `needs-human`, and a record
+/// whose `action` cannot be read or is not known counts (0008 point 8).
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub struct BudgetUse {
     /// For this incident's namespace and fingerprint together, in the last 6 hours (0008 point 8:
