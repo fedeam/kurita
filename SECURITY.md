@@ -59,7 +59,8 @@ The permissions of v0.1, in short (the exact rules are in 0006, point 11):
 
 ## Design commitments
 
-These are commitments of the design, not properties of code: there is no code yet. They are
+These are commitments of the design, not properties of code: a decision library exists that the
+binary does not call, and nothing reads a cluster. They are
 fixed: they come from invariants the maintainer approved with the plan that created the
 repository. For v0.1, which only proposes, the mechanisms are decided in
 [0006](docs/adr/0006-security-model-and-action-catalog.md) and, for the decider and what it

@@ -6,13 +6,26 @@ invariants no change may break. What kurita is meant to be, and the starting des
 how to work in this repository is in [AGENTS.md](AGENTS.md).
 
 Status as of 2026-11-24: a repository skeleton. The binary prints its version or a short help and
-exits; there is no controller yet, so there is no flow to draw.
+exits, and nothing reads a cluster, so there is no flow to draw. The decision core implements
+[ADR 0008](docs/adr/0008-contract-with-kausa.md) as merged, while 0008 is `proposed`, in every rule
+but one left undecided (`inspect{node}` names the Pod, not the object its command reads); nothing
+runs it: the binary does not call it, and no release wires it before 0008 is accepted.
 
 ## Codemap
 
 | File | What it does | Change it when |
 |---|---|---|
 | `src/main.rs` | The command line (no argument, `-V`/`--version`, `-h`/`--help`; anything else is a usage error, status `2`), the write to stdout that treats a closed pipe as success, and the unit tests, among them the one that keeps `LICENSES/` equal to the root license files | A command or option is added or changed ([Command line](docs/reference/command-line.md)) |
+| `src/lib.rs` | The library target that holds the decision core. Nothing runs the core: the binary does not call it, and no release wires it before ADR 0008 is accepted | A module is added to the library |
+| `src/decision/mod.rs` | `decide`: one incident, its live observations and the guards to one `Decision`, in the order of ADR 0007 point 1 (live check, change since detection, budget, the row's candidates, `no-safe-action`), every rule as ADR 0008 (proposed) states it but one left undecided: `inspect{node}` for `D003` and `D010` names the Pod, where 0008 point 2 says an `inspect` names the object its command reads; the public re-exports. Its documentation says which rules of 0008 need a clock or a count and belong to the part that reads Incidents | The order of the guards or the dispatch of a detection changes (an ADR first) |
+| `src/decision/ids.rs` | The validated identifiers and numbers the core carries: UID, namespace, object and container names, revision, byte size | A new kind of identifier or bound is needed |
+| `src/decision/incident.rs` | The typed facts of one kausa incident: detection, owner, sample Pod, Deployment at detection, `regarding`, the missing-data flags. These types are what ADR 0008 point 1 (proposed) specifies, not what kausa sends today; the core was not measured (the numbers of [0007](docs/adr/0007-the-decider.md) are the prototype's) | 0008 changes the `Incident` spec |
+| `src/decision/live.rs` | The typed live observations (Pod, Deployment, ReplicaSets, the ReplicaSet a `regarding` names, Pods, template comparisons, Job, claim, autoscaler) and the guard inputs (budget used, `managed_by`) | A row reads a new live field |
+| `src/decision/outcome.rs` | The closed vocabulary of ADR 0006 §2 as types: `Outcome`, its parameters, `Mode` (proposed only), `Decider` (table only), the preconditions and whether each held. `delete-evicted-pods` stays in the vocabulary, a candidate for no detection (0008 point 5) | The vocabulary changes (an ADR first) |
+| `src/decision/check.rs` | The live check of each detection (ADR 0006 §5 and 0008 points 5 and 6, with E1, C1 and C2), the incident's owner and the sample Pod's controller identified by UID, the change since detection (0008 point 4) and the proposal budget (0006 §9), with their readings | A live check, the owner's identification, the change check or the budget changes |
+| `src/decision/rules.rs` | R1 to R6 for `rollout-undo` (ADR 0006 §4, 0007 point 5), each recorded with whether it held. E2 to E4 are never evaluated: no row proposes `delete-evicted-pods` | A precondition changes (an ADR first) |
+| `src/decision/rows.rs` | The candidates of each catalogue row in order, as one type per row whose variants are the only outcomes it can give | A row's candidates change (an ADR first) |
+| `src/decision/tests.rs`, `src/decision/tests/` | The unit tests: each row, rule and guard holding and failing, the missing-data cases, and the identification of the owner, and the walk of every detection checked against the allowed table in `src/decision/tests/allowed.rs`, transcribed from the ADRs, with its invariants recomputed from the inputs and the change since detection transcribed from 0008 point 4 on its own | Any of the above changes; `src/decision/tests/allowed.rs` only when an ADR changes the catalogue |
 | `Cargo.toml`, `Cargo.lock` | The crate: no dependencies, `publish = false`, `unsafe_code = "forbid"`, the release profile | A dependency is added (with its reason in the pull request) |
 | `rust-toolchain.toml` | The Rust release, with clippy and rustfmt; the `Dockerfile`'s `rust` image names the same release | Dependabot moves both together |
 | `deny.toml` | The dependency policy: licenses, advisories, bans, sources (crates.io only) | A dependency brings a new license or source (with its reason) |
@@ -42,6 +55,9 @@ join this list as the code that keeps each one lands.
    tool that runs after it.
 5. **The secret scan fails when it has nothing to scan**: the `ci` target needs a readable git
    repository with at least one commit in the build context.
-6. **What the build downloads is pinned:** images by digest, Actions by commit SHA, downloaded
+6. **The decision core is pure and closed:** `src/decision/` does no I/O, reads no clock and takes
+   no free text, and each row returns only the outcomes its row's type lists. No row returns
+   `delete-evicted-pods`, and nothing runs the core before ADR 0008 is accepted.
+7. **What the build downloads is pinned:** images by digest, Actions by commit SHA, downloaded
    tools by version and SHA-256. Only the Debian packages of the CI image, the RustSec advisory
    database and the crates.io index are fetched live.

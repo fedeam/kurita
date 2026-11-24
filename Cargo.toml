@@ -1,6 +1,7 @@
 [package]
 name = "kurita"
-# Pre-release of the planned v0.1: nothing is implemented or released yet.
+# Pre-release of the planned v0.1: a decision library the binary does not call, nothing that reads
+# a cluster, and no release yet.
 version = "0.1.0-dev"
 edition = "2024"
 # Minimum supported Rust version: the toolchain pinned in rust-toolchain.toml when this was
