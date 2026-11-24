@@ -416,3 +416,9 @@ what those sections left out, without rewriting them.
 - **Follow-ups:** the ones above. `inspect{node}` for `D003` and `D010`, undecided in the decision
   core's section, is not among 0008's open items; it still has to be settled before 0008 is
   accepted.
+
+Then 0008 itself lists `inspect{node}` under "Not verified", as the object `inspect.object` names
+for `what: node` in `D003` and `D010`, and its Status names it next to the budget item, so the
+index's "the open items 0008 names" includes it. In the same commit, point 1 makes
+`sample.controller` optional, absent for a Pod with no controller `ownerReference`, and its
+`revision` optional, as kausa's code and the decision core already have them.

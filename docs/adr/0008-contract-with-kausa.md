@@ -1,8 +1,9 @@
 # 0008. Read kausa's incidents from an immutable Incident that only kausa writes, and record every outcome in an immutable Remediation that only kurita writes, whose create is the claim
 
-- Status: proposed. Acceptance needs the bars of "Conditions of acceptance" measured, which
-  recorded outcomes count in the budget's windows decided ("Not verified"), and kausa's ADR 0028,
-  the other half of this contract, accepted. Until then [0006. Propose from a closed,
+- Status: proposed. Acceptance needs the bars of "Conditions of acceptance" measured, two open
+  items of "Not verified" decided (which recorded outcomes count in the budget's windows, and
+  which object `inspect.object` names for `what: node`), and kausa's ADR 0028, the other half of
+  this contract, accepted. Until then [0006. Propose from a closed,
   typed catalog checked again on live objects, and leave execution to a later ADR bounded by an
   admission policy](0006-security-model-and-action-catalog.md) and [0007. Decide with the rules
   table alone in v0.1, keep a model as an optional extension, and mark no action for
@@ -139,8 +140,9 @@ has it for the Remediation; as kurita reads it:
 - `object`: `apiVersion`, `kind`, `name` and an optional `uid`: the incident's top-level owner.
 - `facts`: kausa's fact vocabulary (kausa's ADR 0027, §5): `reason` from kausa's closed list,
   `exitCode`, `container`, `podsSeen` (1 to 100), `podsSeenIsMinimum`, `podsNow`.
-- `sample`, optional: `pod` (`name`, `uid`) and `controller` (`kind`, one of `ReplicaSet`, `Job`,
-  `StatefulSet`, `DaemonSet`, `Other`; `uid`; and, for a ReplicaSet only, its `revision`).
+- `sample`, optional: `pod` (`name`, `uid`) and an optional `controller` (`kind`, one of
+  `ReplicaSet`, `Job`, `StatefulSet`, `DaemonSet`, `Other`; `uid`; and, for a ReplicaSet only, an
+  optional `revision`), absent for a Pod with no controller `ownerReference`.
 - `deployment`, for `D014` only: `generation` and `revision` at detection time.
 - `regarding`, for an Event incident about something other than a Pod: `kind` (`Job`,
   `ReplicaSet`, `StatefulSet`, `DaemonSet`, `CronJob`, `PersistentVolumeClaim`,
@@ -215,7 +217,8 @@ The CEL rules, all over enums:
   `D014`; `delete-evicted-pods` for no detection in v0.1 (point 5); `raise-memory-limit` for `D003`;
   `set-image-pull-policy` for `D002`.
 - `inspect.what` by detection: `previous-logs` for `D001` and `D008`; `pod-events` for `D002`,
-  `D004`, `D005`, `D006` and `D007`; `node` for `D003` and `D010`; `quota` for `D011`;
+  `D004`, `D005`, `D006` and `D007`; `node` for `D003` and `D010` (which object its
+  `inspect.object` names is open: "Not verified"); `quota` for `D011`;
   `storage-class` for `D012`; `metrics-api` for `D013`.
 - `rolloutUndo.toRevision` below `fromRevision`.
 
@@ -236,7 +239,8 @@ acting id: the row's acting candidates are skipped and its next candidate applie
 `rollout-undo` the target is the Deployment, which 0006
 point 2 lists as the parameter `deployment`: there is no `rolloutUndo.deployment`. An `inspect`
 names the object its command reads in `inspect.object`, which may differ (the Job of a CronJob's
-incident, a Pod's Node). The other parameters are 0006 point 2's, in the resource's camelCase;
+incident; for `node`, which object is open: "Not verified"). The other parameters are 0006
+point 2's, in the resource's camelCase;
 `raise-memory-limit`'s `from` is the limit in integer bytes, `fromBytes`; the namespace of every
 parameter is the Remediation's own. kausa's webhook sends, after its checks, the action id, the
 result `proposed`, the time and the object, as the Security policy's commitment 7 lists them: the
@@ -677,6 +681,10 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   limit "once"; 0006's threat model has a forged Event incident spend the budget, though it gets
   only `inspect`, `none` or `needs-human`; and the decision core gives `none` and every
   `needs-human` of the live check before it checks the budget, which reaches it only as counts.
+- **Which object `inspect.object` names for `what: node`** in `D003` and `D010`, to be decided
+  before this ADR is accepted. kurita never reads Nodes (0006 point 11), so it does not know the
+  Pod's node, and a Remediation is namespaced while a Node is not. The decision core names the
+  Pod today.
 - **Not found:** a research note of kurita's on the rules table, which the design brief named;
   the data 0007 found missing was taken from 0007 point 7 instead.
 - **Nothing above is measured.** The Event latency is computed from measured totals.
