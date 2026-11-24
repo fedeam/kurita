@@ -17,9 +17,9 @@ it did not meet the bars measured against labelled cases, no action is marked fo
 ([0007](adr/0007-the-decider.md)). The contract with kausa is proposed, not accepted
 ([0008](adr/0008-contract-with-kausa.md)); kausa's half, the machine-readable incident that
 kurita would read, is being written at the same time as kausa's ADR 0028, the number kausa will
-give it; acceptance waits for their bars to be measured and for kausa's 0028 to be accepted. Pending: the
-execution ADR with the experiments in kind it depends on (K1 to K9 in 0006), not in this round of
-work.
+give it; acceptance waits for their bars to be measured and for kausa's 0028 to be accepted.
+Pending: the execution ADR with the experiments in kind it depends on (K1 to K9 in 0006), not in
+this round of work.
 
 ## Key facts
 

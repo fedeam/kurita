@@ -471,11 +471,15 @@ what `inspect{node}` names, taken from two designs and a review that chose betwe
   `inspect` or an acting id; `none` and every `needs-human`, `cooldown` and `budget` included,
   count in none, so a limit's own record never extends its window, and a record whose action
   kurita cannot read counts. Each Incident that meets a spent limit gets one record, its claim:
-  "once" in 0006 point 9 is once per Incident. One namespace adds at most 10 to the cluster's 60
-  in an hour. `inspect{node}` names the sample Pod by its live UID, never a Node: `Node` leaves
-  `inspect.object.kind`, its `uid` is required, and a CEL rule keeps `kind` to `Pod` for
-  `what: node`; the fixed command reads the Pod's `spec.nodeName`, so it is an operator's
-  command. The Status no longer waits for these items.
+  "once" in 0006 point 9 is once per Incident. One namespace adds at most 10 of kurita's records
+  to the cluster's 60 in an hour, because the holder decides one Incident at a time, or counts a
+  create in flight before the next decision reads the counts; at a handover the previous holder's
+  creates still in flight count from the next list, at most one if it keeps that rule and stops
+  at its term's end, which is not verified. `inspect{node}` names the sample Pod by its live UID,
+  never a Node: `Node` leaves `inspect.object.kind`, its `uid` is required, and a CEL rule keeps
+  `kind` to `Pod` for `what: node`; the fixed command checks the Pod's UID against the record's,
+  so a same-name replacement is not described, then reads its `spec.nodeName`, so it is an
+  operator's command. The Status no longer waits for these items.
 - **A writer of Events outside its namespace** still reaches three things, all towards silence.
   The stop of kausa's creates (one every 43.2 seconds) and the filled bound on `remediation`
   messages stay, the second now stated at one Incident every 120 seconds "or a little above it",
@@ -495,8 +499,15 @@ what `inspect{node}` names, taken from two designs and a review that chose betwe
   cost.
 - **Known, not changed:** the core gives `D003`'s `inspect{node}` whenever the owner cannot be
   acted on, even with a memory limit set (the measured case `d003-06`).
-- **Follow-ups:** the new items of 0008's "Not verified", each with its test: concurrent
-  decisions against the 10 a namespace adds, the `SystemOOM` Event, the `node` command as
-  written, `view` and Nodes end to end, the `spec.nodeName` rules on the supported k3s, kausa's
-  parse of `inspect.object`, a forged Event's fingerprint against a Pod incident's, and kausa's
-  bound on `remediation` messages once its code exists.
+- **Follow-ups:** the new items of 0008's "Not verified", each with its test: that the code keeps
+  one decision at a time, what the previous holder still creates after a handover, the `SystemOOM`
+  Event, the `node` command as written (a same-name replacement included), `view` and Nodes end to
+  end, the `spec.nodeName` rules on the supported k3s, kausa's parse of `inspect.object`, a forged
+  Event's fingerprint against a Pod incident's, and kausa's bound on `remediation` messages once its
+  code exists. Point 8 now lists the tests of the part that lists the Remediations, which ships with
+  the resource.
+- **Review, round 1:** the bound of 10 per namespace rested on the judgment's rule of one decision
+  at a time, which had not reached 0008; point 8 now states it, with the handover, and the
+  Update of 0006 carries the condition. Also: where an unreadable action counts, the `node`
+  command's UID check, `inspect` in what a writer of Remediations can spend, the bound scoped to
+  kurita's records, and a test that now pins the limit's reason before `spends_budget`.

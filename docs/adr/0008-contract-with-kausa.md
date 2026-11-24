@@ -294,8 +294,12 @@ names in `inspect.object` the object its command starts from, identified live by
 differ from the target (the Job of a CronJob's incident, the sample Pod of a Deployment's). For
 `what: node` it is that Pod, never a Node: kurita reads no Node (0006 point 11), and the fixed
 command reads the Pod's `spec.nodeName`, which the API server does not let change once set, and
-describes that node, so the person who runs it needs read on Nodes. No node name is written by
-kurita or sent by kausa. The other parameters are 0006 point 2's, in the resource's camelCase;
+describes that node, so the person who runs it needs read on Nodes. The command first compares
+the Pod's `metadata.uid` with the recorded `uid` and describes no node when they differ: the
+record is kept `remediations.days` days, and a Pod of the same name, a StatefulSet's for one, can
+replace the Pod named in that time. The command's text is the reference page's, written with the
+code. No node name is written by kurita or sent by kausa. The other parameters are 0006 point
+2's, in the resource's camelCase;
 `raise-memory-limit`'s `from` is the limit in integer bytes, `fromBytes`; the namespace of every
 parameter is the Remediation's own. kausa's webhook sends, after its checks, the action id, the
 result `proposed`, the time and the object, as the Security policy's commitment 7 lists them: the
@@ -445,21 +449,37 @@ check adds `patch` there.
 The proposal budget of 0006 point 9 is counted from the Remediations; in each of its three
 windows a record counts when it is a proposal: its `action` is `inspect` or an acting id. `none`
 and every `needs-human` count in none of them, `cooldown` and `budget` included, so a record that
-reports a limit never extends it. A record whose `action` kurita cannot read counts. Each Incident
-that meets a spent limit gets its own `needs-human{cooldown}` or `needs-human{budget}` record,
-which is its claim (point 3), and nothing more: "once" in 0006 point 9 is once per Incident. The
-budget bounds what kurita shows people as proposals; kausa's bound on `remediation` messages
-bounds the messages, and kausa's create gate, its table and this point's cap bound the work. One
-namespace adds at most 10 records to the cluster's 60 in any hour, since its eleventh is
-`needs-human{budget}`. A record counts while it is younger than the window (a default). Its
-per-fingerprint window is keyed by the namespace and the fingerprint, never by the fingerprint
+reports a limit never extends it. A record whose `action` kurita cannot read or does not know
+counts in its namespace's window and the cluster's, and in its fingerprint's when its
+`spec.incident.fingerprint` can be read. Each Incident that meets a spent limit gets its own
+`needs-human{cooldown}` or `needs-human{budget}` record, which is its claim (point 3), and nothing
+more: "once" in 0006 point 9 is once per Incident. The budget bounds what kurita shows people as
+proposals; kausa's bound on `remediation` messages bounds the messages, and kausa's create gate,
+its table and this point's cap bound the work. Within a term, one namespace adds at most 10 of
+kurita's records to the cluster's 60 in any hour, since its eleventh is `needs-human{budget}`,
+under the holder's rule below. A record counts while it is younger than the window (a default).
+Its per-fingerprint window is keyed by the namespace and the fingerprint, never by the fingerprint
 alone: kausa's fingerprint
 is not cryptographic and, for an Event incident, hashes text that the Event's writer chooses. A
 record counts at its `metadata.creationTimestamp`, which the API server sets, never at its
 `proposedAt`, which any writer of Remediations sets. The holder of the Lease lists the
 Remediations at the start of its term, so a restart or a failover does not refill a window; during
-the term it counts from that list and its own creates and deletes. Records that others create or
-delete during a term count from the next term's list.
+the term it counts from that list and its own creates and deletes. The holder decides one
+Incident at a time, or counts a create in flight before the next decision reads the counts, so no
+two decisions read the same counts. Records that others create or delete during a term count from
+the next term's list. So do the creates of the previous holder that land after the new holder's
+list, and for that term the counts can be short by them: by at most one create, if the previous
+holder decides one Incident at a time and sends no create once its term has ended, which rests
+on the Lease's timings and is not verified ("Not verified").
+
+The part that lists the Remediations, written with the code, is tested on these rules: `none`
+and `needs-human` records, every reason, count in no window; an `inspect` record counts in all
+three; ten `needs-human{budget}` records in N leave N's count at 0; a `cooldown` record every hour
+after a proposal at t leaves the fingerprint's count at 0 at t + 6 hours; the same fingerprint in
+another namespace does not count; a record exactly 1 or 6 hours old drops out; a record whose
+`action` cannot be read or is not known counts; 100 confirmable Incidents in N in one hour give 10
+`inspect` and 90 `needs-human{budget}`, and a cluster count of 10; deleting `none` or
+`needs-human` records leaves the counts unchanged.
 
 The records are kept by age, `remediations.days` days (default 7, at least 1, since the budget's
 windows are 6 hours and less and G3's is a day), and capped at 500. The cap is on what kurita
@@ -585,7 +605,8 @@ a new create, or a create with any valid `spec`.
   `detected` or `explained` message shares; take kurita's claim first, so that kurita's create
   answers `AlreadyExists` and kurita proposes nothing for that Incident, unable to tell that the
   record is not its own; and, outside N:
-  - create 60 valid records with acting ids, which kurita cannot tell from its own, and so spend
+  - create 60 valid records with `inspect` or acting ids, which kurita cannot tell from its own,
+    and so spend
     the cluster's budget of 60 an hour for kurita's next term, for up to an hour after their
     `creationTimestamp`, which the writer cannot set; this only moves kurita towards not
     proposing;
@@ -618,7 +639,8 @@ owner kausa holds for a Pod of N it has seen.
   which spends kurita's budget for its namespace and fingerprint, and the cluster's, only when it
   is an `inspect`, that is when the live read confirmed a failing object of N: one such object,
   named with its UID in Events with new fingerprints, is enough to spend N's 10 an hour, and N
-  adds at most 10 an hour to the cluster's 60 (point 8). Each also takes a place in kausa's table
+  adds at most 10 an hour to the cluster's 60 while kurita decides one Incident at a time
+  (point 8). Each also takes a place in kausa's table
   of created Incidents (point 1). 500 of them in 6 hours stop new Incidents in every namespace
   until the oldest of them passes 6 hours, and for as long as the writer goes on: one create
   every 6 × 3,600 / 500 = 43.2 seconds holds the stop. The records
@@ -663,7 +685,8 @@ owner kausa holds for a Pod of N it has seen.
      all three windows, the cluster's included: with one object of N that really fails (its own,
      with `edit`), the writer picks a new fingerprint per Event, which sidesteps the
      per-fingerprint window, and gets up to 10 counted `inspect` an hour in N, 10 of the
-     cluster's 60; N's eleventh is `needs-human{budget}`. Filling the cluster window, so that
+     cluster's 60; N's eleventh is `needs-human{budget}`, since kurita decides one Incident at a
+     time (point 8). Filling the cluster window, so that
      genuine incidents of every namespace get `needs-human{budget}`, takes that in 6 namespaces.
 
   It is bounded by kausa's create gate and table (point 1) and by kausa's bound on `remediation`
@@ -789,10 +812,15 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   identified (by name from the incident, at a cost in kausa's memory, or from the live list,
   bounded to Pods that failed after the incident's detection), which live field gives E3 its
   time, and the redesign of E3 that 0006 lists under its known gaps.
-- **That one namespace adds at most 10 to the cluster's window when decisions in one term run
-  concurrently** (point 8). Test, with the part that lists the Remediations: deliver 100
-  confirmable Incidents in N concurrently in one term, and expect 10 counted records and a
-  cluster count of 10.
+- **That kurita's code keeps point 8's rule of one decision at a time,** on which "one namespace
+  adds at most 10 to the cluster's window" rests. Test, with the part that lists the
+  Remediations: deliver 100 confirmable Incidents in N concurrently in one term, and expect 10
+  counted records and a cluster count of 10.
+- **What the previous holder still creates after a handover** (point 8): at most one create, if
+  it decides one Incident at a time and sends none once its term has ended, which rests on the
+  Lease's timings. Test: in kind with two replicas, pause the holder while it decides, let the
+  other take the Lease and list the Remediations, resume the first, and count the creates it
+  sends after that list; expect at most one.
 - **That an OOM kill of a container with no memory limit produces a `SystemOOM` Event on the
   Node.** It matters only to whether `node` is the right `what` for `D003`. Test: in kind, cap a
   node's memory, run a container with no limit that exhausts it, and compare the Node's Events
@@ -800,7 +828,8 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
 - **That the fixed command for `node` works as written** (point 2). Test: in kind, run it on the
   Pod of a `D003` and of a `D010` incident as a subject bound to `view` in N, expecting the read
   of the Pod to work and the description of the node to be refused, and as cluster-admin,
-  expecting both to work.
+  expecting both to work; then replace the Pod with one of the same name and expect the command
+  to describe no node.
 - **That `view` bound in N cannot `get` Nodes, end to end.** Test: `kubectl auth can-i get nodes`
   as a service account of N with a RoleBinding to `view` in N; expect `no`.
 - **That the API server refuses a change to a bound Pod's `spec.nodeName` and an invalid node name
@@ -867,8 +896,8 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   decision core has it: it looks for an OOM-killed container's memory limit only under an owner
   it may act on, a Deployment, so a Pod of a Job, a StatefulSet or a bare ReplicaSet, or with no
   controller, gets `inspect{node}` even when that container has a limit. The measured case
-  `d003-06`, a Job's Pod with a limit, is labelled `raise-memory-limit`, which the core cannot give for a Job. Known, and
-  not changed here (Alternatives considered).
+  `d003-06`, a Job's Pod with a limit, is labelled `raise-memory-limit`, which the core cannot
+  give for a Job. Known, and not changed here (Alternatives considered).
 - **`delete-evicted-pods` is proposed for no detection in v0.1** (point 5).
 - **A kurita down for more than 6 hours** proposes nothing for the incidents it missed (point 3).
 - **The records are lost with the chart's resource.** The execution ADR has to settle retention
