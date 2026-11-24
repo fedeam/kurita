@@ -1,11 +1,48 @@
 # kurita
 
-Proposes, and later applies, remediations for the incidents that
-[kausa](https://github.com/fedeam/kausa) detects in a Kubernetes cluster.
+![repository: private](https://img.shields.io/badge/repository-private-0969da) ![internet: no](https://img.shields.io/badge/internet-no-0969da "kurita is meant to serve nothing on the internet") ![status: in development](https://img.shields.io/badge/status-in%20development-9a6700)
 
-**Status:** not released. The repository is being set up; nothing here runs yet.
+![license: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-0969da) ![rust: 1.99+](https://img.shields.io/badge/rust-1.99%2B-0969da)
+
+> **What it is meant to do:** propose, and later apply, remediations for the incidents that
+> [kausa](https://github.com/fedeam/kausa) detects in a Kubernetes cluster, from a closed list of
+> actions, after checking the failure again on the live objects.
+>
+> **Status as of 2026-11-24: not released.** This is a repository skeleton. The binary prints its
+> version and exits; nothing reads a cluster, and nothing is proposed or applied yet.
+>
+> The `internet: no` badge means kurita is meant to run inside its users' clusters and serve
+> nothing on the internet.
+
+## Plan
+
+- **v0.1, propose only:** take an incident kausa published, check it again, and propose one action
+  from a closed list, or none.
+- **v0.2, apply two actions** (the candidates: undo a stuck rollout, delete evicted Pods), off by
+  default, only for workloads that opt in, and only if v0.1 meets its measured bars first.
+
+The design and its commitments: [ARCHITECTURE.md](ARCHITECTURE.md) and the
+[Security policy](SECURITY.md). None of it has an accepted ADR yet.
+
+## Build
+
+```sh
+cargo run --locked -- --version
+docker build --target ci .
+```
+
+More in [Set up a development environment and run the checks](docs/how-to/develop.md).
+
+## Documentation
+
+[The documentation front page](docs/index.md) · [Contributing to kurita](CONTRIBUTING.md) ·
+[Changelog](CHANGELOG.md)
 
 ## License
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
 [MIT license](LICENSE-MIT) at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in
+the work by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without
+any additional terms or conditions.

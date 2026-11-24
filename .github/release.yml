@@ -1,0 +1,34 @@
+# Categories for the release notes that GitHub generates from merged pull requests, by label. The
+# label is set while reviewing each pull request. As of 2026-11-24 nothing has been released.
+# Hypothesis, not documented by GitHub: a pull request is listed only under the first category it
+# matches, which is why Security comes first (a security fix may also carry "bug"). Documented:
+# the catch-all "*" takes the pull requests that matched no category above it.
+changelog:
+  exclude:
+    labels:
+      - needs-triage
+  categories:
+    - title: Security
+      labels:
+        - security
+    - title: Remediation catalog
+      labels:
+        - catalog
+    - title: Features
+      labels:
+        - enhancement
+    - title: Bug fixes
+      labels:
+        - bug
+    - title: Dependencies
+      labels:
+        - dependencies
+    - title: Documentation
+      labels:
+        - documentation
+    - title: CI
+      labels:
+        - ci
+    - title: Other changes
+      labels:
+        - "*"
