@@ -23,27 +23,29 @@ candidates do better? The bars:
 
 ## What was measured
 
-**The cases** are in [`tests/cases/`](../../tests/cases/README.md), frozen in commit `2383590`: 104
-cases, each a typed `hint` (what kausa reported), a typed `live` state (what kurita would read
-again) and a `label`, with `also_acceptable` alternatives where more than one answer is
-defensible. 79 are labelled as not acting (`none`, `needs-human`, `inspect`) and 25 as acting,
-as `tests/cases/validate.py` counts them. Their author saw only the closed vocabulary of an
-earlier proposal of 0006, not its catalogue, and not the table. The labels use that vocabulary:
+**The cases** are in [`tests/cases/`](../../tests/cases/README.md), frozen before the table was
+written: 104 cases, each a typed `hint` (what kausa reported), a typed `live` state (what kurita
+would read again) and a `label`, with `also_acceptable` alternatives where more than one answer is
+defensible. 79 are labelled as not acting (`none`, `needs-human`, `inspect`) and 25 as acting, as
+`tests/cases/validate.py` counts them. Their author saw only the closed vocabulary of an earlier
+proposal of 0006, not its catalogue, and not the table. The labels use that vocabulary:
 `tune-probe`, `none{no-candidate}`, and `needs-human` reasons `outside-catalog` and
-`gitops-managed-no-safe-proposal`, none of which the merged 0006 has. Every name and number in
-them is invented; there is no free text among the inputs.
+`gitops-managed-no-safe-proposal`, none of which the merged 0006 has. Every name and number in them
+is invented; there is no free text among the inputs.
 
 **The table** is [`proto/decider/`](../../proto/decider/README.md), written after the cases by
-someone who saw the inputs without the labels. It is a measurement prototype in Python, not
-kurita's decider. It follows **an earlier draft of 0006**, not the merged
-[0006](../adr/0006-security-model-and-action-catalog.md): the text of commit `d702704`, whose
-catalogue is the same as that of `b89ab3e`, the first commit of the branch merged as #5 (the two
-differ only in the acceptance sentence and one line of "Left to other ADRs"). 0006 was reviewed
-after the measurement and its catalogue changed; the review, not the measurement, drove those
-changes. Where the schema lacks data that draft needs, the table takes the closest typed field or
-skips the check; its README lists the readings and the gaps.
+someone who saw the inputs without the labels. It is a measurement prototype in Python, not kurita's
+decider. It follows **an earlier draft of 0006**, not the merged
+[0006](../adr/0006-security-model-and-action-catalog.md): a draft whose catalogue and rules are
+those that pull request #5 first proposed, before its review. [The earlier draft of
+0006](#the-earlier-draft-of-0006), at the end of this note, describes the catalogue rows and the
+rule definitions of that draft that the table followed. 0006 was reviewed after the measurement and
+its catalogue changed; the review, not the measurement, drove those changes. Where the schema lacks
+data that draft needs, the table takes the closest typed field or skips the check; its README lists
+the readings and the gaps.
 
-The differences between that draft and the merged 0006 that touch the measured outcomes:
+The differences between that draft and the merged 0006 that touch the measured outcomes or the
+parameters of the table's answers:
 
 | | Earlier draft (measured) | Merged 0006 |
 |---|---|---|
@@ -56,6 +58,7 @@ The differences between that draft and the merged 0006 that touch the measured o
 | `D011` | `inspect{quota}` if the ReplicaSet has `ReplicaFailure`; another owner gives `needs-human{unconfirmable}` | Also the owner itself when it is a ReplicaSet; `0008` has to carry the name and UID of the Event's object |
 | `D014` | The undo; then `needs-human{changed-since-detection}` | The change since detection first; then the undo as in `D001`; then `needs-human{controller-owned}`; else `needs-human{no-safe-action}` |
 | Budget | `needs-human{budget}` for every limit | `needs-human{cooldown}` for the fingerprint's limit, `budget` for the namespace's or the cluster's |
+| `set-image-pull-policy` | `container`, `Never` → `IfNotPresent`: the table answers with `from: Never` and `to: IfNotPresent`, and the model's description of the option says the same | `container` and `from: Never` only; the new policy is left to the person |
 
 **The models** ran in Ollama 0.40.18, in a container limited to 2 GiB of memory without swap, on
 an Apple Silicon laptop, from the arm64 image. The decision API was `POST /v1/systemone`, with one
@@ -96,13 +99,31 @@ From the repository root, with Python 3 and its standard library:
 ```sh
 python3 -I tests/cases/validate.py
 python3 -I proto/measure/evaluate.py --cases tests/cases --decider proto/decider/table.py
-python3 -I proto/measure/evaluate.py --cases tests/cases --decider proto/decider/table.py \
-    --model d1-omni:600m-q8_0 --endpoint <the Ollama server> --repeat 3 --out d1-omni.jsonl
 ```
 
-The table is deterministic: the second command printed the same output when run again on
-2026-11-24. The model runs depend on the Ollama server and were not repeated beyond their 3
-repetitions.
+The second command prints the summary of the table alone. The table is deterministic: run again
+on 2026-11-24, and again by a reviewer of this note who compared the two outputs, it printed the
+same summary.
+
+The model runs need a server with the decision API, `POST /v1/systemone`, and the two models,
+pulled by the tags named here. The measurement used the image `ollama/ollama:0.40.18`, arm64
+(`ollama/ollama@sha256:1cabd20e1762a7a8444bf4a7110b346d923cd77ab6c97c984434140638c913ec`), in a
+container whose memory limit was 2147483648 bytes and whose memory-plus-swap limit was the same,
+so no swap; port 11434 published on `127.0.0.1:21434`, and the models in a named volume (as
+`docker inspect` showed on 2026-11-24). Then:
+
+```sh
+python3 -I proto/measure/evaluate.py --cases tests/cases --decider proto/decider/table.py \
+    --model d1-omni:600m-q8_0 --endpoint http://127.0.0.1:21434 --repeat 3 --out d1-omni.jsonl
+python3 -I proto/measure/evaluate.py --cases tests/cases --decider proto/decider/table.py \
+    --model laya:421m-typed-decisions-bf16 --endpoint http://127.0.0.1:21434 --repeat 3 \
+    --out laya.jsonl
+```
+
+The numbers in this note and in 0007 were copied from the summaries the evaluator printed. Those
+outputs and the per-case `--out` files are not in the repository and will not be: a research note
+is a single Markdown file, as in kausa. A model run depends on the server and on the model, and
+was not repeated beyond its 3 repetitions.
 
 ## Results
 
@@ -231,3 +252,62 @@ that agree at the action level:
   cases.
 - Real incidents from kausa, or any cluster.
 - A second labeller's agreement with the labels.
+
+## The earlier draft of 0006
+
+What the table followed, described by content: a draft whose catalogue and rules are those that pull
+request #5 first proposed, before its review. Only the parts the table implements are here; the
+merged [0006](../adr/0006-security-model-and-action-catalog.md) is the decision.
+
+**Vocabulary.** The same ids as the merged text, plus `tune-probe`, with these differences:
+
+- `none{reason}`: `not-reproduced`, `target-replaced`, and also `no-candidate`. `none` was a
+  candidate for every detection, where the merged text puts `needs-human{no-safe-action}`.
+- `needs-human{reason}`: also `not-opted-in`, `gitops-managed` (with `managed_by`: `argocd`, `flux`
+  or `unknown`), `policy-missing` (not only for execution) and `precondition-failed` (with the ids
+  of the failed preconditions).
+- `tune-probe`: `container`, `probe` (`liveness` or `startup`), `from` (its current timing
+  fields). Proposed only.
+- `set-image-pull-policy`: `container`, `Never` → `IfNotPresent`. Proposed only.
+
+**Rollout preconditions.** R1: the live Deployment has the incident's owner UID, is not paused,
+and its observed generation is at least its generation. R2 and R3: as in the merged text. R4: the
+previous ReplicaSet exists and has `readyReplicas` of at least 1. R5: the two templates differ only
+in the images, each keeping its repository; otherwise `differs` lists what else changed. "R" meant
+R1 to R3. A Deployment owned by another controller gave `needs-human{controller-owned}`, and an
+owner that is not a Deployment `needs-human{no-safe-action}`. There was no "changed since
+detection" check before the rows, and no rule that waits for `0008` before an undo.
+
+**Catalogue**, candidates in order:
+
+| Detection | Candidates in the draft |
+|---|---|
+| `D001` | `rollout-undo` if R1 to R5 (execution candidate); `rollout-undo`, proposed only, if R holds and R4 or R5 does not; else `inspect{previous-logs}` |
+| `D002` | `rollout-undo` (proposed) if R; `set-image-pull-policy` if the container waits with `ErrImageNeverPull` and its policy is `Never`; else `inspect{pod-events}` |
+| `D003` | `rollout-undo` (proposed) if R; `raise-memory-limit` if the last termination is `OOMKilled` and a limit is set; else `inspect{node}` |
+| `D004` | `rollout-undo` (proposed) if R; else `inspect{pod-events}` |
+| `D005` | `rollout-undo` (proposed) if R; else `inspect{pod-events}` |
+| `D006` | `tune-probe` if the liveness or startup probe exists, the container restarted and is not ready; else `inspect{pod-events}` |
+| `D007` | `inspect{pod-events}` |
+| `D008` | `inspect{previous-logs}` |
+| `D009` | `delete-evicted-pods` if E1 to E4 (execution candidate); else `needs-human{no-safe-action}` |
+| `D010` | `inspect{node}` |
+| `D011` | `inspect{quota}` if the ReplicaSet has the `ReplicaFailure` condition; any other owner: `needs-human{unconfirmable}` |
+| `D012` | `inspect{storage-class}` if C1 |
+| `D013` | `inspect{metrics-api}` if C2 |
+| `D014` | `rollout-undo` if R1, R2 (`False` form) and R3 to R5 (execution candidate); `rollout-undo`, proposed only, if R4 or R5 does not hold; `needs-human{changed-since-detection}` if the live generation or revision is newer than the detection's |
+
+E1 to E4 were as in the merged text. For C1 and C2, an object that is gone gave
+`none{target-replaced}`, a read that is denied or fails `needs-human{unconfirmable}`, and a check
+that does not hold `none{not-reproduced}`.
+
+**The live objects** (the draft's point 5) decided only towards not acting: not seen live,
+`none{not-reproduced}`; another UID, `none{target-replaced}`; another failure,
+`needs-human{live-differs}`; a read that fails, `needs-human{unreadable}`; a Deployment changed
+since the detection, `needs-human{changed-since-detection}`.
+
+**Proposal budget** (point 9): limits per fingerprint, per namespace and across the cluster; any
+limit reached gave `needs-human{budget}`.
+
+**The model** (point 12): it received the candidates as typed facts without names and could choose
+any of them; a missing, malformed or out-of-list answer left the table's choice.
