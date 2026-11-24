@@ -147,3 +147,99 @@ beforehand, and decide the decider.
   `tests/cases/` and 0007. In the same change, 0006 records 0007's amendment in `Update
   2026-11-24` paragraphs, and the README, `AGENTS.md`, the Security policy, the architecture page,
   `ARCHITECTURE.md` and the changelog name 0007 where they said the decider had no ADR.
+
+## Later the same day: the contract with kausa
+
+The request: write kurita's half of the contract with kausa, as decided after a review of two
+complete designs, without redesigning it. kausa's half, its ADR 0028, is written at the same time
+in kausa.
+
+- **Proposed, not accepted:** [0008. Read kausa's incidents from an immutable Incident that only
+  kausa writes, and record every outcome in an immutable Remediation that only kurita writes,
+  whose create is the claim](../adr/0008-contract-with-kausa.md). Acceptance needs its bars
+  measured on the Raspberry Pi cluster and in kind, and kausa's ADR 0028 accepted. 0006 records
+  what 0008 would change in `Update 2026-11-24` paragraphs, each in effect only on acceptance; the
+  README, `AGENTS.md`, the Security policy, the Architecture page and the documentation index say
+  that the contract is proposed in 0008.
+- **Decided by the maintainer before writing:** kausa's webhook `v2` is amended before its first
+  release, so the remediation message is `v2`; and the change check of 0006 point 4 compares the
+  ReplicaSet's revision and UID for `D001` to `D005`, and the generation and revision for `D014`.
+- **Found while writing 0008:**
+  - 0006 point 4 says "kausa keeps both" the generation and the revision of a Deployment; kausa
+    keeps them only while its rollout rule (`D014`) matches, so for `D001` to `D005` they come
+    from the sample Pod's ReplicaSet instead.
+  - kausa's ADR 0027 is `proposed` on kausa's `main`; the change that accepts it, with the
+    figures 0008's costs start from (1,336 bytes an entry, 1.30 MiB a full queue), was not merged
+    that day. The text of 0027's points 3 and 10 still has its prototype's 1,583 bytes an entry,
+    not the 1,336 pinned by kausa's test; 0008 uses 1,336.
+  - The resident memory of a full fact queue with incidents on comes out at about 1.82 to 1.88
+    MiB, computed from the prototype's ratio of measured to computed memory, under kausa's 2 MiB
+    bar.
+  - Editors of kausa's namespace can read its webhook Secret and post to the receiver directly.
+    It is true without this contract, and 0008's trust statement says so.
+- **Not changed:** 0007, whose point 7 list 0008 answers in its point 11; and the CHANGELOG,
+  since nothing a user can notice changed. The Architecture page's "What has to exist first" was
+  left at first and corrected in review: the machine-readable Incident is kausa's ADR 0028, not
+  0027, and the record of a remediation is kurita's Remediation, not a kausa item.
+- **Changed in review,** each towards proposing less, refining the chosen design:
+  - **The cap of 500 records is shared across namespaces.** As first written, the sweep evicted
+    the oldest past the cap, so a tenant with about 600 incidents could push out another
+    namespace's records still inside the 6-hour window, and the next term would rebuild the budget
+    without them. A first fix, a rule read at the start of a term, could be defeated by deleting
+    a single record, and was replaced in the second round: the sweep never deletes a record
+    younger than 6 hours, and while 500 records exist kurita creates none. Retention can no longer
+    widen the budget; the cost, 500 young records silencing kurita until the oldest passes 6 hours,
+    is stated in 0008.
+  - **The trust statement names what a writer of Remediations does outside its namespace:** forged
+    records spend the next term's cluster budget, and, until the second round changed the sweep,
+    could push genuine records out through the cap. The budget counts a record at its server-set
+    `creationTimestamp`, not at `proposedAt`, which a writer sets.
+  - **kurita decides an Incident only while it is younger than 6 hours,** because a claim can live
+    less than its Incident (7 days against kausa's up to 30, or the cap), and an old Incident with
+    no record would be decided again after a restart. What remains, one more decision for each
+    record deleted while its Incident is younger than 6 hours, is in the trust statement.
+  - **The reader roles:** the first text said no verb was aggregated to `edit` or `admin`, which is
+    false, since the built-in `view` aggregates to `edit` and `edit` to `admin`. Only read verbs
+    reach them, and the `can-i` test checks the three roles.
+  - **The change check compares for equality,** not "newer". kausa's owner cache is keyed by name,
+    not UID, so after a delete and a recreate the cached revision can be higher than the live one,
+    and the first text's claim that a stale value only pushes towards not proposing was false.
+  - **Figures stated with too much certainty:** the Event latency is computed from measured
+    totals; the bound on kausa's watch of remediations follows kausa's rate of Incidents, not
+    kurita's budget; and that a metadata `get` gives the ReplicaSet's revision is hedged in the
+    Context, as it already was under "Not verified".
+  - **Decided in review:** the per-fingerprint window is keyed by namespace and fingerprint, since
+    kausa's fingerprint is not cryptographic and hashes Event text; kausa reports a Remediation
+    only for an Incident of the same namespace, which kurita relies on; the list at the start of
+    a term skips Incidents already claimed, with a bar counting the creates after a relist; and an
+    acting id needs the target's UID confirmed live, and for `D001` to `D005` a sample Pod still
+    controlled by one of the Deployment's ReplicaSets.
+- **Changed in the second round of review:**
+  - **`delete-evicted-pods` is a candidate for no detection in v0.1,** and `D009` yields
+    `needs-human{no-safe-action}` whatever the live list holds. The Incident carries a sample Pod,
+    not the failing Pods, so 0008 departs from 0006 E1 and lists the Pods live; a live list holds
+    Pods evicted before the incident, which could satisfy E3, so the first text's "`D009` still
+    yields `needs-human{no-safe-action}`" did not follow without the rule.
+  - **The residue of not comparing the generation for `D001` to `D005`** is stated: a scale other
+    than to 0, and changes of `strategy`, `minReadySeconds`, `progressDeadlineSeconds` or
+    `revisionHistoryLimit`, pass unflagged; none changes the Pod template the undo restores. The
+    first text said the revision erred only towards not acting.
+  - **The CEL rules bound `needs-human`'s reasons too,** which the first text left open to
+    `not-reproduced` and `target-replaced`.
+  - **Smaller corrections:** kausa's ADR 0028 is described as being written, not as an existing
+    proposal; the 1.80 MiB of kausa's prototype is for the queue and the table of notified
+    fingerprints together, in kind and on the Raspberry Pis, which did not measure the queue
+    alone, so the upper ratio errs high; the
+    rejected 3 MiB bar is in Alternatives; bar 8 is pass or fail and bar 6 is observational; how
+    kausa looks its Incident up is left to its ADR.
+- **Changed in the third round of review:**
+  - **The deletion bound is complete:** a record deleted within the last hour also frees a slot in
+    its namespace's and the cluster's hourly windows, so deleting up to 60 lets the next term
+    propose up to 60 more in that hour.
+  - **The sweep makes room at the cap,** 500 or more records, by deleting the oldest record older
+    than 6 hours; "past the cap" read as more than 500.
+  - **Where the 1.80 MiB was measured:** in kind and on the Raspberry Pis, for the queue and the
+    table together; the Pis did not measure the queue alone.
+- **Follow-ups:** the nine bars of 0008, the items it lists as not verified (the metadata read of
+  a ReplicaSet's annotations, the watcher's page size, the `/status` behaviour, the CEL cost, and
+  which live field gives E3 its time), and then the reference pages, the chart and the code.

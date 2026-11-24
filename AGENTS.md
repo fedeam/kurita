@@ -27,7 +27,8 @@ published and no release exists. The scope and positioning are decided
 of v0.1, which only proposes ([0006](docs/adr/0006-security-model-and-action-catalog.md)), and
 the decider, the rules table alone with no model and no action marked for execution
 ([0007](docs/adr/0007-the-decider.md)); execution is not decided, and the contract with kausa in
-[Architecture](docs/explanation/architecture.md) has no accepted ADR yet. The other accepted ADRs
+[Architecture](docs/explanation/architecture.md) has no accepted ADR yet: it is proposed in
+[0008](docs/adr/0008-contract-with-kausa.md), not accepted. The other accepted ADRs
 are about the language, the license, the language of the docs, the name and the publication
 checklist.
 
