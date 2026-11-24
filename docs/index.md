@@ -7,15 +7,15 @@ apply two of them, off by default and only for workloads that opt in (v0.2).
 
 Status as of 2026-11-24: **in development, nothing implemented.** The repository holds a skeleton:
 a binary that prints its version, the CI checks, the community files and the first ADRs (language
-and license, English, the name). The design in [ARCHITECTURE.md](../ARCHITECTURE.md) has no
+and license, English, the name). The design in [Architecture](explanation/architecture.md) has no
 accepted ADR yet. Pending: the survey of existing remediation tools and decision models, the
 scope ADR (`0001`) and the security model and catalog ADR, the labelled cases to measure against,
 and, in kausa, the machine-readable incident that kurita would read.
 
 ## Key facts
 
-- **What it is:** a Rust project, one static binary for linux/amd64 and linux/arm64 in a minimal
-  non-root image. No chart yet.
+- **What it is:** a Rust project, one static binary for linux/amd64 and linux/arm64. The
+  `Dockerfile` builds a minimal non-root image of it; no image is published. No chart yet.
 - **URL:** none: kurita is meant to run in its users' clusters.
 - **Repository:** [`fedeam/kurita`](https://github.com/fedeam/kurita) on GitHub, private as of
   2026-11-24. A private copy on the maintainer's Gitea instance runs the arm64 CI.
@@ -28,7 +28,8 @@ and, in kausa, the machine-readable incident that kurita would read.
   linux/amd64 (linux/arm64 too once the repository is public); Gitea Actions (linux/arm64) checks
   `main` after each sync and once a week.
 - **Dependency updates:** Dependabot on GitHub, weekly, for Cargo, GitHub Actions, and the `rust`
-  image together with `rust-toolchain.toml`; the three tools pinned in the `Dockerfile` by hand.
+  image together with `rust-toolchain.toml`. By hand: the three tools pinned by `ARG` in the
+  `Dockerfile` and the digest of the distroless image of its `runtime` target.
 - **Changelog:** [`CHANGELOG.md`](../CHANGELOG.md), in the Keep a Changelog format.
 - **Deploy:** none from this repository.
 - **Secrets:** none needed to build or test. CI uses the automatic job token.
@@ -46,7 +47,9 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
 
 ## Start here
 
-- [Architecture](../ARCHITECTURE.md): what kurita is meant to be and how it would work with kausa.
+- [Architecture](explanation/architecture.md): what kurita is meant to be and how it would work
+  with kausa.
+- [ARCHITECTURE.md](../ARCHITECTURE.md): the map of the code and its invariants.
 - [Why kurita is a separate project](explanation/why-a-separate-project.md): why remediation does
   not live inside kausa.
 - [Security policy](../SECURITY.md): reporting, the threat model today, and the design

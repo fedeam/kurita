@@ -8,9 +8,10 @@ approach before you spend time on it.
 
 ## Ground rules
 
-- Read [the documentation front page](docs/index.md), [ARCHITECTURE.md](ARCHITECTURE.md) (the
-  starting design and what exists today) and the decisions in [`docs/adr/`](docs/adr/). **A new
-  feature needs an accepted ADR before the code.**
+- Read [the documentation front page](docs/index.md),
+  [Architecture](docs/explanation/architecture.md) (the starting design),
+  [ARCHITECTURE.md](ARCHITECTURE.md) (the map of the code and its invariants) and the decisions
+  in [`docs/adr/`](docs/adr/). **A new feature needs an accepted ADR before the code.**
 - Everything is written in English: code, comments, docs, commits, issues and pull requests.
 - Everyone taking part follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.md).
 - Security vulnerabilities go through the [Security policy](SECURITY.md), never a public issue.
@@ -88,9 +89,9 @@ push a branch to your fork and open a pull request against `main`.
   also on linux/arm64. As of 2026-11-24 the repository is private, its plan offers no branch
   ruleset, and so no check is required by GitHub: the person who merges checks that `ci` and
   `image` passed. Run the checks yourself first ([Build and test](#build-and-test)).
-- **After the merge** `main` is copied to a private Git server where the same build runs again on
-  linux/arm64, as a backstop. If it fails there, an issue is opened on GitHub that links your
-  pull request, and the fix is a new pull request.
+- **After the merge** the maintainer copies `main` to a private Git server where the same build
+  runs again on linux/arm64, as a backstop. If it fails there, the maintainer opens an issue on
+  GitHub that links your pull request, and the fix is a new pull request.
 - **Changelog.** If users will notice your change, add a line under `Unreleased` in the
   [Changelog](CHANGELOG.md).
 - Do not add AI attribution trailers or footers. You are responsible for what you submit.

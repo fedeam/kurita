@@ -20,9 +20,10 @@ What was checked on 2026-11-24, without credentials
 - crates.io: no crate named `kurita` (the sparse index and the API answer 404).
 - Artifact Hub: no package matches `kurita`.
 - npm and PyPI: no package named `kurita` (404).
-- GitHub: other people's repositories are named `kurita`, none about Kubernetes; the largest,
-  `xkcd/kurita`, is a tool for choosing emoji. A search for `kurita` and `kubernetes` returns
-  nothing. No `fedeam/kurita` existed before this one.
+- GitHub: 164 public repositories have `kurita` in their name, none about Kubernetes; the
+  largest, `xkcd/kurita`, is a tool for choosing emoji. A search for `kurita` and `kubernetes`
+  returns nothing. No `fedeam/kurita` existed before this one.
+- Not checked: container registries, ghcr.io included, where the image would be published.
 - Kurita Water Industries is a Japanese water-treatment company with the same name, in an
   unrelated field. This comes from general knowledge; no trademark register was searched.
 
@@ -31,8 +32,9 @@ What was checked on 2026-11-24, without credentials
 - **Follow the standard as is** (`tool-kurita`): consistent with the maintainer's private
   repositories, but a prefixed name is harder to find for potential users, and it would not
   match kausa.
-- **Look for another name:** the registries the tool would be published to are free, and the
-  existing uses of the word are in other fields, so the name was kept.
+- **Look for another name:** the package registries that were checked (crates.io, Artifact Hub,
+  npm, PyPI) have nothing named `kurita`, and the existing uses of the word are in other fields,
+  so the name was kept. The container registries were not checked.
 
 ## Decision
 
@@ -46,5 +48,5 @@ created the repository.
   and on GitHub (`fedeam/kurita`).
 - The crate is not published (`publish = false`); reserving the name on crates.io is left for a
   real release.
-- If the company's name ever causes confusion or a claim, the project is renamed; nothing
+- If Kurita Water Industries' name ever causes confusion or a claim, the project is renamed; nothing
   published depends on the name yet.

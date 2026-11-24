@@ -12,7 +12,7 @@ checked on 2026-11-24 without credentials, for
 | Artifact Hub | Package search for `kurita` | 0 packages |
 | npm | `https://registry.npmjs.org/kurita` | 404 |
 | PyPI | `https://pypi.org/pypi/kurita/json` | 404 |
-| GitHub | Repository search `kurita in:name` | 165 results, several named exactly `kurita`, all from other owners and fields; the largest is `xkcd/kurita`, "A system for competitive selection, primarily of emoji", in Haskell |
+| GitHub | Repository search `kurita in:name is:public` | 164 results, several named exactly `kurita`, all from other owners and fields; the largest is `xkcd/kurita`, "A system for competitive selection, primarily of emoji", in Haskell |
 | GitHub | Repository search `kurita kubernetes` | 0 results |
 
 `fedeam/kurita` did not exist before this repository was created.
@@ -22,4 +22,4 @@ checked on 2026-11-24 without credentials, for
 - **Trademarks.** No trademark register was searched. Kurita Water Industries, a Japanese
   water-treatment company, uses the name; this is general knowledge, not the result of a search.
   Its field is unrelated to software for Kubernetes.
-- Docker Hub and other container registries were not checked for this page.
+- **Container registries.** Docker Hub, ghcr.io and the others were not checked.

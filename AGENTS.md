@@ -2,8 +2,9 @@
 
 Instructions for coding agents and humans working in this repository; `CLAUDE.md` imports this
 file. Start with [the documentation front page](docs/index.md), then
-[ARCHITECTURE.md](ARCHITECTURE.md) (what kurita is meant to be, its design commitments and what
-exists today) and the decisions in [`docs/adr/`](docs/adr/).
+[Architecture](docs/explanation/architecture.md) (what kurita is meant to be: the starting
+design), [ARCHITECTURE.md](ARCHITECTURE.md) (the map of the code and its invariants) and the
+decisions in [`docs/adr/`](docs/adr/).
 
 These rules are the maintainer's repository standard, translated to English and made
 self-contained because the project is meant to be public. They follow those of its sibling,
@@ -21,9 +22,9 @@ again on the live objects and **propose** a remediation from a closed list (v0.1
 
 **Status as of 2026-11-24: a repository skeleton.** The binary prints its version or a short help
 and exits. Nothing reads a cluster, nothing is proposed or applied, there is no chart, no image is
-published and no release exists. The design in [ARCHITECTURE.md](ARCHITECTURE.md) has no accepted
-ADR yet; the accepted ADRs are about the language, the license, the language of the docs and the
-name.
+published and no release exists. The design in
+[Architecture](docs/explanation/architecture.md) has no accepted ADR yet; the accepted ADRs are
+about the language, the license, the language of the docs and the name.
 
 ## How to work
 
@@ -158,7 +159,8 @@ after each sync, is linux/arm64.
   `docker build --target ci .`. There is no end-to-end, fuzzing or release workflow yet.
 - **Dependency updates** come from Dependabot on GitHub (`.github/dependabot.yml`), which moves
   the `rust` image and `rust-toolchain.toml` together. The tools pinned by `ARG` in the
-  `Dockerfile` are bumped by hand.
+  `Dockerfile` and the digest of the distroless image of its `runtime` target are bumped by
+  hand.
 
 ## README badges
 

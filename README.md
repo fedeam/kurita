@@ -21,8 +21,9 @@
 - **v0.2, apply two actions** (the candidates: undo a stuck rollout, delete evicted Pods), off by
   default, only for workloads that opt in, and only if v0.1 meets its measured bars first.
 
-The design and its commitments: [ARCHITECTURE.md](ARCHITECTURE.md) and the
-[Security policy](SECURITY.md). None of it has an accepted ADR yet.
+The design and its commitments: [Architecture](docs/explanation/architecture.md) and the
+[Security policy](SECURITY.md). The design has no accepted ADR yet. The map of the code:
+[ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Build
 

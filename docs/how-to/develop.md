@@ -19,12 +19,13 @@ the checks run over it. There is no chart and no cluster to test against yet, so
 - **gitleaks**, for the secret scan.
 - **Docker** (BuildKit or the classic builder), for the CI target.
 
-The CI image pins cargo-deny 0.20.2, cargo-audit 0.22.2 and gitleaks 8.30.1 (the `ARG`s in the
-`Dockerfile`). Install cargo tools with `--locked` so they build with the dependency versions their
-authors tested:
+Use the versions the CI image pins: the `*_VERSION` `ARG`s in the `Dockerfile`. This page does
+not repeat them, so that a bump in the `Dockerfile` leaves nothing behind. Install cargo tools
+with `--locked` so they build with the dependency versions their authors tested, putting each
+version from the `Dockerfile` after the `@`:
 
 ```sh
-cargo install --locked cargo-deny@0.20.2 cargo-audit@0.22.2
+cargo install --locked cargo-deny@<version> cargo-audit@<version>
 ```
 
 ## Steps
@@ -44,23 +45,14 @@ cargo install --locked cargo-deny@0.20.2 cargo-audit@0.22.2
    cargo run --locked -- --version
    ```
 
-3. Run the checks, the same set and order as CI, as listed in
-   [Verification (same as CI)](../../AGENTS.md#verification-same-as-ci):
+3. Run the checks listed in [Verification (same as CI)](../../AGENTS.md#verification-same-as-ci),
+   in that order. That list is the only copy outside the `Dockerfile`; this page does not repeat
+   it. Its last command, `docker build --target ci .`, repeats the checks inside the pinned CI
+   image on Linux.
+
+4. If you want, build the image and run it:
 
    ```sh
-   gitleaks git --redact .
-   cargo fmt --all -- --check
-   cargo deny --locked check
-   cargo audit
-   cargo clippy --locked --all-targets --all-features -- -D warnings
-   cargo test --locked --all-features
-   ```
-
-4. Run the CI build, which repeats the checks inside the pinned CI image on Linux, and, if you
-   want, build the image:
-
-   ```sh
-   docker build --target ci .
    docker build --target runtime -t kurita .
    docker run --rm kurita
    ```

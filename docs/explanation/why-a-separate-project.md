@@ -14,7 +14,13 @@ make that a promise rather than a detail:
   incidents as facts, with or without a model, and still never acts on the cluster.
 
 Its permissions, its threat model and its users' trust are built on that. A cluster administrator
-can install kausa knowing that the worst it can do is write a misleading Event.
+can install kausa knowing that it never changes a workload and never reads Secrets or ConfigMaps.
+It writes only its own Events and, when the options that enable them are on, its own objects
+(its Explanation objects, and the `spec` of its one Lease). It sends a redacted context only to
+the model endpoint it is configured with and, if notifications are on, each new explanation only
+to the one webhook it is configured with ([kausa — a tiny Kubernetes controller that explains
+failing workloads with an LLM](https://github.com/fedeam/kausa/blob/main/docs/index.md), and
+kausa's [Security policy](https://github.com/fedeam/kausa/blob/main/SECURITY.md)).
 
 ## Why not add remediation to kausa
 
@@ -38,4 +44,4 @@ Two controllers have to agree on a contract: how kausa publishes an incident in 
 can trust, and how kurita records what it did. Events cannot carry that, because anyone allowed to
 create Events can forge one; the contract has to travel in a resource that only the two
 controllers can write. That contract is designed in ADRs of both projects, and none is accepted as
-of 2026-11-24 ([Architecture](../../ARCHITECTURE.md#what-has-to-exist-first)).
+of 2026-11-24 ([Architecture](architecture.md#what-has-to-exist-first)).

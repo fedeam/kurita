@@ -1,79 +1,43 @@
-# Architecture
+# ARCHITECTURE.md — kurita
 
-What kurita is meant to be, what it will not be, and how it is meant to work with kausa. Status as
-of 2026-11-24: **none of this is built, and none of it has an accepted ADR yet.** The binary prints
-its version and exits. This page is the starting design; the ADRs that follow the survey of
-existing tools will confirm or change it, and this page will then link them.
+A map of the code for whoever changes it, person or coding agent: where each part lives and the
+invariants no change may break. What kurita is meant to be, and the starting design, are in
+[Architecture](docs/explanation/architecture.md); the decisions are in [`docs/adr/`](docs/adr/);
+how to work in this repository is in [AGENTS.md](AGENTS.md).
 
-## What kurita is
+Status as of 2026-11-24: a repository skeleton. The binary prints its version or a short help and
+exits; there is no controller yet, so there is no flow to draw.
 
-A companion to [kausa](https://github.com/fedeam/kausa), a Kubernetes controller that detects
-failing workloads, groups their failures into incidents and reports them, and never acts on the
-cluster. kurita is meant to act on kausa's incidents, in two steps:
+## Codemap
 
-- **v0.1, propose only.** Take an incident that kausa published, check the failure again on the
-  live objects, and propose one remediation from a closed list for that kind of incident, or
-  propose nothing and leave it to a person.
-- **v0.2, apply two actions.** Apply a remediation itself, for two actions only, off by default
-  and only for workloads that opt in. v0.2 happens only if v0.1, measured, meets the bars set for
-  it beforehand.
+| File | What it does | Change it when |
+|---|---|---|
+| `src/main.rs` | The command line (no argument, `-V`/`--version`, `-h`/`--help`; anything else is a usage error, status `2`), the write to stdout that treats a closed pipe as success, and the unit tests, among them the one that keeps `LICENSES/` equal to the root license files | A command or option is added or changed ([Command line](docs/reference/command-line.md)) |
+| `Cargo.toml`, `Cargo.lock` | The crate: no dependencies, `publish = false`, `unsafe_code = "forbid"`, the release profile | A dependency is added (with its reason in the pull request) |
+| `rust-toolchain.toml` | The Rust release, with clippy and rustfmt; the `Dockerfile`'s `rust` image names the same release | Dependabot moves both together |
+| `deny.toml` | The dependency policy: licenses, advisories, bans, sources (crates.io only) | A dependency brings a new license or source (with its reason) |
+| `Dockerfile` | Target `ci`: every check, in the order of [Verification (same as CI)](AGENTS.md#verification-same-as-ci); target `build`: the static musl binary; target `runtime`: the non-root distroless image | A check, a pinned tool or the image changes |
+| `.dockerignore` | The allowlist of what the build context carries, `.git` included for the secret scan | The build needs a new file |
+| `.github/workflows/` | `ci.yml` (the `ci` target and the image, per pull request), `pr-title.yml` (the Conventional Commits title), `scorecard.yml` (OpenSSF Scorecard, once public) | CI changes |
+| `.gitea/workflows/ci.yml` | The same `ci` target and the arm64 image on Gitea Actions, for `main` after each sync and weekly | CI changes |
+| `LICENSE-MIT`, `LICENSE-APACHE`, `LICENSES/` | The two licenses, and their copies under SPDX names | Never, except to fix a copy |
 
-The name comes from *curita*, a band-aid in Rioplatense Spanish
-([0004. Name the project kurita, without a type prefix](docs/adr/0004-name-without-prefix.md)).
+## Invariants
 
-## What kurita is not
+A change that breaks one of these is wrong even if every test passes. Changing one needs an
+accepted ADR. The design commitments in the [Security policy](SECURITY.md#design-commitments)
+join this list as the code that keeps each one lands.
 
-- **Not part of kausa.** Remediating inside kausa would break kausa's own scope: kausa never acts
-  on the cluster ([Why kurita is a separate project](docs/explanation/why-a-separate-project.md)).
-- **Not a general automation engine.** It does not run scripts, apply manifests or edit the
-  objects that GitOps manages; for those it only proposes.
-- **Not a judge of its own work.** Whether a remediation worked is checked by kausa, not by
-  kurita.
-- **Not tied to a model provider.** A language model, if one is used at all, is optional and
-  served wherever the user wants.
-
-## How it is meant to work with kausa
-
-The full loop, as designed:
-
-1. kausa detects an incident and publishes it.
-2. kurita takes it, checks the failure again on the live objects, and proposes an action (or, in
-   v0.2 and with opt-in, applies it).
-3. kurita records what it did.
-4. kausa checks the result on its own, with a condition per action (for example: the rollout
-   finished; the same workload had no new eviction in a window), and reports through its webhook
-   how the incident ended: resolved, not resolved, or closed with no action. kausa still never
-   says a workload is healthy: it says which action there was and what it observed after.
-
-The coupling is through cluster resources, with no HTTP between the two controllers. What triggers
-an execution, or what goes out through kausa's webhook, travels in a resource that only the two
-controllers can write (RBAC); Kubernetes Events stay as signals for people, because anyone allowed
-to create Events can forge one.
-
-**A fixed table comes before any model.** Each kind of incident has its allowed actions and their
-preconditions, written as tested rules. A model, if it is used, only chooses among the actions the
-table allows for that incident, or chooses "do nothing, escalate"; it never writes an action.
-
-**The initial catalog to evaluate**, by kausa's detection ids:
-
-| kausa detection | Candidate action |
-|---|---|
-| `D014` Rollout does not progress | Undo the rollout |
-| `D001` Crash loop, right after a rollout | Undo the rollout |
-| `D009` Pod evicted | Delete the evicted Pods |
-
-Every other detection only gets a proposal, because its fix is a change to manifests.
-
-## What has to exist first
-
-- **In kausa:** a machine-readable incident that does not need a model (kausa's ADR 0027, proposed
-  as of 2026-11-24), a record of the remediation that only the two controllers can write, and the
-  close-of-incident report with its per-action check. Each is a kausa ADR of its own.
-- **In kurita:** the ADRs for scope and positioning (`0001`), the security model and action
-  catalog, and the decider (table only, or table plus an optional model), decided against
-  labelled cases written before the table.
-
-## Code map
-
-As of 2026-11-24, one file: `src/main.rs`, which handles `--version` and `--help` and has the unit
-tests. The `Dockerfile` holds every CI check (target `ci`) and the image (target `runtime`).
+1. **The binary reads nothing and connects to nothing** as of 2026-11-24: no file, no environment
+   variable, no network, no cluster. The first change that reads a cluster comes with the ADR of
+   the security model and action catalog.
+2. **No `unsafe` code** (`unsafe_code = "forbid"` in `Cargo.toml`).
+3. **Every dependency passes `deny.toml`**, and comes from crates.io, built with `--locked`.
+4. **The checks that run no crate code come first** in the `ci` target (secret scan, formatting,
+   dependency policy, advisories), then clippy, then the tests: crate code could tamper with any
+   tool that runs after it.
+5. **The secret scan fails when it has nothing to scan**: the `ci` target needs a readable git
+   repository with at least one commit in the build context.
+6. **What the build downloads is pinned:** images by digest, Actions by commit SHA, downloaded
+   tools by version and SHA-256. Only the Debian packages of the CI image, the RustSec advisory
+   database and the crates.io index are fetched live.

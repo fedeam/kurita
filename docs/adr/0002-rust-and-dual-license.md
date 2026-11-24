@@ -6,7 +6,7 @@
 ## Context
 
 kurita is meant to run next to [kausa](https://github.com/fedeam/kausa) in the same clusters,
-often small ones on linux/arm64, and to act on them ([Architecture](../../ARCHITECTURE.md)). Two
+often small ones on linux/arm64, and to act on them ([Architecture](../explanation/architecture.md)). Two
 facts shape the choice:
 
 - kausa is written in Rust and licensed `MIT OR Apache-2.0` (kausa's ADR 0002). Its CI, its

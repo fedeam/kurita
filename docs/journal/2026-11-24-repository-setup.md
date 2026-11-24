@@ -1,7 +1,9 @@
 # 2026-11-24 — Repository setup
 
-The request: set up the kurita repository with kausa's standard, adapted, with a minimal binary so
-that the checks have something to run on.
+## Request
+
+Set up the kurita repository with kausa's standard, adapted, with a minimal binary so that the
+checks have something to run on.
 
 ## What was done
 
@@ -20,8 +22,11 @@ that the checks have something to run on.
   - GitHub workflows `CI`, `PR title` and `Scorecard`, with actions pinned by commit SHA; a Gitea
     workflow for the arm64 CI; Dependabot, issue forms, a pull request template and release-note
     categories.
-  - `AGENTS.md`, `CLAUDE.md`, `ARCHITECTURE.md`, `CONTRIBUTING.md`, `SECURITY.md`,
-    `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, and these docs.
+  - `AGENTS.md`, `CLAUDE.md`, `ARCHITECTURE.md` (the map of the code and its invariants),
+    `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, and these docs, with
+    the starting design in [Architecture](../explanation/architecture.md).
+  - The secret scan of the `ci` target fails when the build context has no git repository or no
+    commit: gitleaks itself exits 0 after scanning nothing, as it did from a git worktree.
 
 ## Decisions
 
@@ -47,8 +52,10 @@ that the checks have something to run on.
 ## Follow-ups
 
 - Outside the repository, before CI can run: the Gitea repository's Actions variable
-  `REPO_CLONE_URL` and a runner with the `native` label; on GitHub, the labels that Dependabot
-  and the issue forms use (`dependencies`, `ci`, `needs-triage`, `security`, `catalog`). As of
+  `REPO_CLONE_URL` and a runner with the `native` label; on GitHub, the labels the repository
+  files use that a new repository lacks: `dependencies` (Dependabot), `needs-triage` (the issue
+  forms, beside GitHub's default `bug`), and `security`, `catalog` and `ci` (the categories of
+  `.github/release.yml`). As of
   2026-11-24 the private repository's plan offers no branch ruleset, so no check is required.
 - Hypothesis to check on the first pull request: that GitHub runs the amd64 jobs of a private
   repository within the account's included minutes.
