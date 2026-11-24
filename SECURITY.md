@@ -34,8 +34,8 @@ nothing but that text. There is no chart, no image is published and no permissio
 The attack surface today is the build and the supply chain:
 
 - **Dependencies:** one, `serde_json`, for the record's JSON values; with what it builds with,
-  every crate is under MIT or Apache-2.0. `deny.toml` admits crates only from crates.io, with
-  permissive licenses and no known advisory; `cargo audit` checks the RustSec database.
+  each crate is available under MIT or Apache-2.0. `deny.toml` admits crates only from crates.io,
+  with permissive licenses and no known advisory; `cargo audit` checks the RustSec database.
 - **Build tools:** the CI image pins its base image by digest and checks cargo-deny, cargo-audit
   and gitleaks against SHA-256 checksums; GitHub Actions are pinned by commit SHA. The `CI` and
   `PR title` workflows get a read-only token or none; the Scorecard job also gets

@@ -13,8 +13,8 @@ ignore = []
 
 [licenses]
 # Permissive licenses compatible with distributing kurita under MIT OR Apache-2.0. Add one only
-# with a reason in the pull request that needs it. As of 2026-11-24 kurita's own two licenses
-# cover every dependency in the graph (serde_json and what it builds with).
+# with a reason in the pull request that needs it. As of 2026-11-24 each dependency in the graph
+# (serde_json and what it builds with) is available under MIT or Apache-2.0.
 allow = [
     "Apache-2.0",
     "MIT",

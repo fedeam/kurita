@@ -5,10 +5,10 @@ built as in kausa, every check inside one pinned container build; why, in kausa'
 [Run CI in one pinned container build, on GitHub Actions and Gitea
 Actions](https://github.com/fedeam/kausa/blob/main/docs/adr/0003-ci-in-one-pinned-container-build.md).
 
-Status as of 2026-11-24: only the skeleton exists (`kurita --version` and `kurita --help`), with a
-decision library the binary does not call and nothing that reads a cluster, and the checks run
-over it. There is no chart and no cluster to test against yet, so there is no
-`helm`, `promtool` or kind step; they arrive with v0.1.
+Status as of 2026-11-24: a repository skeleton. The binary prints its version or a short help and
+exits; a decision library and the library of its record exist, which the binary does not call,
+nothing reads a cluster, and the checks run over it. There is no chart and no cluster to test
+against yet, so there is no `helm`, `promtool` or kind step; they arrive with v0.1.
 
 ## Before you start
 

@@ -1,5 +1,5 @@
 # Allowlist: only what the ci target reads reaches the build context. A new top-level file or
-# directory that the build needs (tests/, charts/, build.rs, a config file) must be added here.
+# directory that the build needs (tests/, build.rs, a config file) must be added here.
 *
 !.git
 !Cargo.toml
