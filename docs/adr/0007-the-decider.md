@@ -48,7 +48,8 @@ cases](../research/2026-11-24-decider-measurement.md). In short:
   level, which compares object references by name and maps the table's `needs-human` reasons onto
   the labels' with a fixed dictionary. That level, and the "action" level, were added after the
   first strict run showed the two vocabularies; neither the table nor the labels changed after
-  any result was seen.
+  any result was seen. That order is the author's statement: the repository's history does not
+  hold the strict-only run.
 
 | | Table alone | With `d1-omni:600m-q8_0` | With `laya:421m-typed-decisions-bf16` |
 |---|---|---|---|
