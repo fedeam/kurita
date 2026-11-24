@@ -92,5 +92,9 @@ Every command in steps 2 to 4 exits with code `0`. `gitleaks` ends with `no leak
   fixture, replace the value with an obviously fake one instead of allowlisting it.
 - **The test `the_licenses_directory_matches_the_license_files` fails** → a file in `LICENSES/`
   no longer matches `LICENSE-MIT` or `LICENSE-APACHE` → copy the root file over it.
+- **`docker build --target ci .` fails with `secret scan: the build context has no readable git
+  repository`** → the build runs from a git worktree, whose `.git` is a file that points outside
+  the build context, so the secret scan would have nothing to read → run the build from a clone
+  (`git clone --branch <branch> <worktree> <dir>`, then `docker build --target ci <dir>`).
 - **`docker build --target ci .` passes locally but fails in CI** → check the platform (amd64 on
   GitHub, arm64 on Gitea) and that the file the build needs is in the `.dockerignore` allowlist.

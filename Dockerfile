@@ -137,7 +137,24 @@ COPY --chown=10001:10001 . .
 # The advisory checks download the RustSec database and cargo audit refreshes the crates.io
 # index; cargo downloads crates once there are dependencies. gitleaks scans every commit reachable
 # in .git; a shallow clone limits it to the commits it has.
-RUN gitleaks git --no-banner --no-color --redact --verbose .
+#
+# gitleaks exits 0 when it finds no repository to read ("0 commits scanned"), so the secret scan
+# would pass without scanning anything. Before it, this step fails unless the build context is the
+# top of a readable git repository with at least one commit. In a git worktree .git is a file that
+# points outside the build context, so the build fails here: run it from a clone.
+RUN set -eu; \
+    top=$(git rev-parse --show-toplevel 2>/dev/null) || top=""; \
+    if [ "$top" != "$PWD" ]; then \
+      echo "secret scan: the build context has no readable git repository at its top (a git worktree's .git points outside the context); build from a clone" >&2; \
+      exit 1; \
+    fi; \
+    commits=$(git rev-list --count HEAD 2>/dev/null) || commits=0; \
+    if [ "$commits" -eq 0 ]; then \
+      echo "secret scan: the git repository in the build context has no commits to scan" >&2; \
+      exit 1; \
+    fi; \
+    echo "secret scan: $commits commits to scan"; \
+    gitleaks git --no-banner --no-color --redact --verbose .
 RUN cargo fmt --all -- --check
 RUN cargo deny --locked check
 RUN cargo audit
