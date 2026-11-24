@@ -62,7 +62,7 @@ const UNCONFIRMABLE: Stop = Stop::NeedsHuman(GuardReason::Unconfirmable);
 /// The detection a container shows now, by kausa's rule (kausa `docs/reference/rules.md`, the
 /// table and "a container matches at most one detection"): `D003` takes precedence over `D001`
 /// when the last termination is `OOMKilled`, and `D004` when it is `StartError`.
-fn container_detection(pod: &LivePod, container: &LiveContainer) -> Option<Detection> {
+pub(crate) fn container_detection(pod: &LivePod, container: &LiveContainer) -> Option<Detection> {
     use TerminationReason as T;
     use WaitingReason as W;
     let not_failed = pod.phase != PodPhase::Failed;
@@ -127,12 +127,16 @@ pub(crate) fn shows(pod: &LivePod, detection: Detection) -> bool {
     }
 }
 
-/// The live check of a detection about a Pod: the incident's sample Pod, read again (0006 §5).
+/// The live check of a detection about a Pod (0006 §5): the incident's sample Pod read again by
+/// its UID, then the incident's owner identified live ([`owner`]), then the failure.
+///
+/// Returns the Pod and the owner when it is a Deployment confirmed by UID; `None` for an owner that
+/// kurita cannot read, which allows no acting candidate.
 pub(crate) fn pod<'a>(
     incident: &Incident,
     live: &'a Observations,
     pre: &mut Preconditions,
-) -> Result<&'a LivePod, Stop> {
+) -> Result<(&'a LivePod, Option<&'a LiveDeployment>), Stop> {
     let detection = incident.detection;
     // Without a sample, kurita cannot identify the Pod (0006 §5, "cannot identify the object").
     let Some(sample) = incident.sample else {
@@ -148,12 +152,13 @@ pub(crate) fn pod<'a>(
     if pod.uid != sample.pod_uid {
         return Err(TARGET_REPLACED);
     }
+    let owner = owner(incident, live, pod)?;
     let seen = shows(pod, detection);
     if detection == Detection::D009 {
         pre.record(PreconditionId::E1, seen);
     }
     if seen {
-        return Ok(pod);
+        return Ok((pod, owner));
     }
     let other = Detection::ALL
         .iter()
@@ -166,6 +171,104 @@ pub(crate) fn pod<'a>(
         Err(UNCONFIRMABLE)
     } else {
         Err(NOT_REPRODUCED)
+    }
+}
+
+/// The incident's owner, identified live from the sample Pod, before any candidate (0006 §5,
+/// "Another UID": `none{target-replaced}`; a failed read: `needs-human{unreadable}`).
+///
+/// - The live Pod's controller must be the one kausa saw (`sample.controller`, kind and UID),
+///   when the incident carries it.
+/// - A Deployment owner with a UID must be read live with that UID, and the Pod must be controlled
+///   by a ReplicaSet, listed live, that the Deployment's UID controls. It is then returned: only
+///   such an owner allows an acting candidate.
+/// - A Pod owner must be the sample Pod itself; a ReplicaSet, StatefulSet, DaemonSet or Job owner
+///   must be the Pod's controller, by UID. kurita reads none of these kinds, so they allow no
+///   acting candidate.
+/// - An owner of any other kind, or without a UID, cannot be identified: no acting candidate, and
+///   the row's candidates that act on nothing (an `inspect`) still apply.
+///
+/// Reading: a Pod whose controller changed, or that has none any more (orphaned, or released by
+/// a label change), is no longer the incident's object's: `none{target-replaced}`, the outcome
+/// 0006 §5 gives another UID and §4 gives an object that is gone. A Deployment read live with
+/// another UID, or gone, is the same case.
+fn owner<'a>(
+    incident: &Incident,
+    live: &'a Observations,
+    pod: &LivePod,
+) -> Result<Option<&'a LiveDeployment>, Stop> {
+    if let Some(seen) = incident.sample.and_then(|s| s.controller) {
+        let same = pod
+            .controller
+            .is_some_and(|c| c.kind == seen.kind && c.uid == seen.uid);
+        if !same {
+            return Err(TARGET_REPLACED);
+        }
+    }
+    let Some(uid) = incident.object.uid else {
+        return Ok(None);
+    };
+    let controller = match incident.object.kind {
+        ObjectKind::Deployment => return deployment_of(live, pod, uid).map(Some),
+        ObjectKind::Pod => {
+            return if pod.uid == uid {
+                Ok(None)
+            } else {
+                Err(TARGET_REPLACED)
+            };
+        }
+        ObjectKind::ReplicaSet => ControllerKind::ReplicaSet,
+        ObjectKind::StatefulSet => ControllerKind::StatefulSet,
+        ObjectKind::DaemonSet => ControllerKind::DaemonSet,
+        ObjectKind::Job => ControllerKind::Job,
+        ObjectKind::CronJob
+        | ObjectKind::PersistentVolumeClaim
+        | ObjectKind::HorizontalPodAutoscaler
+        | ObjectKind::Other => return Ok(None),
+    };
+    if pod
+        .controller
+        .is_some_and(|c| c.kind == controller && c.uid == uid)
+    {
+        Ok(None)
+    } else {
+        Err(TARGET_REPLACED)
+    }
+}
+
+/// The incident's Deployment, read live with the owner's UID, and the Pod controlled by one of
+/// its ReplicaSets.
+fn deployment_of<'a>(
+    live: &'a Observations,
+    pod: &LivePod,
+    uid: Uid,
+) -> Result<&'a LiveDeployment, Stop> {
+    let deployment = by_uid(&live.deployment, uid, |d| d.uid)?;
+    let Some(controller) = pod
+        .controller
+        .filter(|c| c.kind == ControllerKind::ReplicaSet)
+    else {
+        return Err(TARGET_REPLACED);
+    };
+    let Listed::Items(replica_sets) = &live.replica_sets else {
+        return Err(UNREADABLE);
+    };
+    let controlled = replica_sets
+        .iter()
+        .any(|rs| rs.uid == controller.uid && rs.controller_uid == Some(uid));
+    if controlled {
+        Ok(deployment)
+    } else {
+        Err(TARGET_REPLACED)
+    }
+}
+
+/// An object read by name, checked against the UID it must have.
+fn by_uid<T>(read: &Read<T>, uid: Uid, uid_of: impl Fn(&T) -> Uid) -> Result<&T, Stop> {
+    match read {
+        Read::Found(object) if uid_of(object) == uid => Ok(object),
+        Read::Found(_) | Read::Gone => Err(TARGET_REPLACED),
+        Read::Failed => Err(UNREADABLE),
     }
 }
 
@@ -186,11 +289,7 @@ fn identify<'a, T>(
     let Some(uid) = incident.object.uid else {
         return Err(UNCONFIRMABLE);
     };
-    match read {
-        Read::Found(object) if uid_of(object) == uid => Ok(object),
-        Read::Found(_) | Read::Gone => Err(TARGET_REPLACED),
-        Read::Failed => Err(UNREADABLE),
-    }
+    by_uid(read, uid, uid_of)
 }
 
 /// `D008`: the Job's `Failed` condition, read by the owner's name and UID.
@@ -211,9 +310,11 @@ pub(crate) fn job<'a>(incident: &Incident, live: &'a Observations) -> Result<&'a
 /// `D011`: the `ReplicaFailure` condition on a ReplicaSet the incident's Deployment controls, or
 /// on the owner itself when it is a ReplicaSet (0006 §4). Any other owner is unconfirmable.
 ///
-/// Reading: when the incident carries `regarding` (judgment §5, "`regarding` closes `D011`"),
-/// only the ReplicaSet it names, by UID, counts; a `regarding` of another kind, or without a UID,
-/// is unconfirmable. Without `regarding`, 0006's rule applies as written.
+/// Readings: a Deployment owner is read live with its UID first, as for a Pod detection
+/// ([`owner`]): another UID or gone is `none{target-replaced}`. When the incident carries
+/// `regarding` (judgment §5, "`regarding` closes `D011`"), only the ReplicaSet it names, by UID,
+/// counts; a `regarding` of another kind, or without a UID, is unconfirmable. Without
+/// `regarding`, 0006's rule applies as written.
 pub(crate) fn replica_failure<'a>(
     incident: &Incident,
     live: &'a Observations,
@@ -225,6 +326,9 @@ pub(crate) fn replica_failure<'a>(
     let Some(owner) = incident.object.uid else {
         return Err(UNCONFIRMABLE);
     };
+    if kind == ObjectKind::Deployment {
+        by_uid(&live.deployment, owner, |d| d.uid)?;
+    }
     let only = match incident.regarding {
         None => None,
         Some(regarding) => match (regarding.kind, regarding.uid) {

@@ -9,7 +9,8 @@
 //!
 //! The order is 0007 point 1's:
 //!
-//! 1. the live check (0006 §5): `none` or `needs-human` when the failure cannot be confirmed now;
+//! 1. the live check (0006 §5): the target and the incident's owner identified by UID, then the
+//!    failure; `none` or `needs-human` when either cannot be confirmed now;
 //! 2. the change since detection, for the rows with a `rollout-undo` candidate (0006 §4);
 //! 3. the proposal budget (0006 §9);
 //! 4. the row's candidates in order, the first that holds;
@@ -76,17 +77,18 @@ fn after_change<'a>(
     }
 }
 
-/// The guards of a Pod detection, in order: the live check of the sample Pod, the change since
-/// detection for the rows with an undo, and the budget. Then the row.
+/// The guards of a Pod detection, in order: the live check of the sample Pod and of the
+/// incident's owner, the change since detection for the rows with an undo, and the budget. Then
+/// the row.
 fn pod_row<'a, 'p>(
     incident: &'a Incident,
     live: &'a Observations,
     guards: &Guards,
     pre: &'p mut Preconditions,
 ) -> Result<PodRow<'a, 'p>, Stop> {
-    let pod = check::pod(incident, live, pre)?;
+    let (pod, owner) = check::pod(incident, live, pre)?;
     let rollout = if incident.detection.has_rollout_undo() {
-        after_change(incident, rules::rollout(incident, live))?
+        after_change(incident, owner.map(|d| rules::rollout(live, d)))?
     } else {
         None
     };
@@ -95,6 +97,7 @@ fn pod_row<'a, 'p>(
         incident,
         live,
         pod,
+        owner,
         rollout,
         pre,
     })
@@ -138,7 +141,7 @@ fn run(
         }
         D::D014 => {
             let deployment = check::deployment(incident, live)?;
-            let rollout = after_change(incident, rules::rollout(incident, live))?;
+            let rollout = after_change(incident, Some(rules::rollout(live, deployment)))?;
             check::budget(guards.budget)?;
             rows::d014(incident, live, deployment, rollout, pre).into()
         }

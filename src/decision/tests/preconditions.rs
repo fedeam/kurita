@@ -63,8 +63,12 @@ fn r2_needs_a_rollout_whose_newest_replica_set_has_nothing_available() {
     fails(&world, P::R2, "a Pod is available");
 }
 
+/// R2's last part, a Pod of the newest ReplicaSet showing the detection, is met by the sample Pod
+/// whenever R2 is evaluated: the live check confirmed that the Pod shows it and is controlled by
+/// the ReplicaSet kausa saw, and the change since detection that this ReplicaSet is the newest.
+/// A sample Pod of another ReplicaSet stops the decision before R2.
 #[test]
-fn r2_needs_a_pod_of_the_newest_replica_set_showing_the_detection() {
+fn r2_a_sample_pod_of_another_replica_set_never_reaches_r2() {
     let mut world = World::new(Detection::D001);
     world.edit_pod(|pod| {
         pod.controller = Some(PodController {
@@ -72,18 +76,24 @@ fn r2_needs_a_pod_of_the_newest_replica_set_showing_the_detection() {
             uid: RS_OLD,
         });
     });
-    fails(
-        &world,
-        P::R2,
-        "the failing Pod is the previous ReplicaSet's",
-    );
+    let decision = world.decide();
+    assert_eq!(decision.outcome(), &none(NoneReason::TargetReplaced));
+    assert_eq!(evaluated(&decision), Vec::new());
 
-    // Another Pod of the newest ReplicaSet, listed, that shows it is enough.
-    let mut other = pod_showing(Detection::D001);
-    other.uid = EVICTED_1H;
-    other.name = name("web-2");
-    world.listed_pods().push(other);
-    assert_eq!(held(&world, P::R2), Some(true));
+    // kausa saw the previous ReplicaSet's Pod: the newest is another, a change since detection.
+    if let Some(sample) = &mut world.incident.sample {
+        sample.controller = Some(SampleController {
+            kind: ControllerKind::ReplicaSet,
+            uid: RS_OLD,
+            revision: Some(revision(3)),
+        });
+    }
+    let decision = world.decide();
+    assert_eq!(
+        decision.outcome(),
+        &human(NeedsHumanReason::ChangedSinceDetection)
+    );
+    assert_eq!(evaluated(&decision), Vec::new());
 }
 
 #[test]
@@ -252,45 +262,24 @@ fn the_base_d009_records_e1_to_e4_held() {
     );
 }
 
+/// E2 holds whenever the live check identified a Deployment owner, which already needs the Pod's
+/// ReplicaSet controlled by its UID (the identity cases are in `identity`); it fails for an owner
+/// kurita cannot identify as a Deployment.
 #[test]
-fn e2_needs_the_pods_replica_set_controlled_by_the_incidents_deployment() {
+fn e2_needs_the_owner_identified_as_a_deployment() {
     let mut world = World::new(Detection::D009);
-    world.edit_pod(|pod| {
-        pod.controller = Some(PodController {
-            kind: ControllerKind::ReplicaSet,
-            uid: RS_OTHER,
-        });
-    });
-    no_delete(&world, P::E2, "a ReplicaSet not listed");
-
-    let mut world = World::new(Detection::D009);
-    world.replica_set(RS_NEW).controller_uid = Some(ELSEWHERE);
-    no_delete(&world, P::E2, "another Deployment's ReplicaSet");
-
-    let mut world = World::new(Detection::D009);
-    world.edit_pod(|pod| {
-        pod.controller = Some(PodController {
-            kind: ControllerKind::StatefulSet,
-            uid: RS_NEW,
-        });
-    });
-    no_delete(&world, P::E2, "not a ReplicaSet");
-
-    let mut world = World::new(Detection::D009);
-    world.edit_pod(|pod| pod.controller = None);
-    no_delete(&world, P::E2, "no controller");
-
-    let mut world = World::new(Detection::D009);
-    world.incident.object.kind = ObjectKind::StatefulSet;
+    world.incident.object.kind = ObjectKind::Other;
     no_delete(&world, P::E2, "the owner is not a Deployment");
+    assert_eq!(held(&world, P::E1), Some(true));
 
     let mut world = World::new(Detection::D009);
     world.incident.object.uid = None;
     no_delete(&world, P::E2, "the owner has no UID");
 
     let mut world = World::new(Detection::D009);
-    world.live.replica_sets = Listed::Failed;
-    no_delete(&world, P::E2, "the ReplicaSets are unreadable");
+    world.incident.object.kind = ObjectKind::ReplicaSet;
+    world.incident.object.uid = Some(RS_NEW);
+    no_delete(&world, P::E2, "the owner is the ReplicaSet");
     assert_eq!(held(&world, P::E3), Some(false));
     assert_eq!(held(&world, P::E4), None);
 }

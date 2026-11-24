@@ -1,6 +1,6 @@
 //! The order of 0007 point 1: the live check, the change since detection, the budget, the row's
 //! candidates, `no-safe-action`; and the missing data that skips an undo (0006 §4, "Until `0008`
-//! lands").
+//! lands"; ADR 0008 (proposed): only values the incident does not carry skip it).
 
 use super::allowed::key;
 use super::*;
@@ -251,8 +251,9 @@ fn d014_compares_the_generation_and_the_revision() {
 /// A named change to a world.
 type Edit = (&'static str, fn(&mut World));
 
-/// Missing data for the change since detection, on the undo rows about a Pod.
-const MISSING_ON_POD_ROWS: [Edit; 11] = [
+/// Missing data for the change since detection, on the undo rows about a Pod: values the incident
+/// does not carry, or a live value that cannot be compared. The owner is still identified live.
+const MISSING_ON_POD_ROWS: [Edit; 6] = [
     ("the owner lookup failed", |w| {
         w.incident.missing.owner_lookup_failed = true;
     }),
@@ -262,14 +263,6 @@ const MISSING_ON_POD_ROWS: [Edit; 11] = [
     ("no sample controller", |w| {
         if let Some(sample) = &mut w.incident.sample {
             sample.controller = None;
-        }
-    }),
-    ("a sample controller of another kind", |w| {
-        if let Some(sample) = &mut w.incident.sample {
-            sample.controller = sample.controller.map(|c| SampleController {
-                kind: ControllerKind::Job,
-                ..c
-            });
         }
     }),
     ("no sample revision", |w| {
@@ -283,18 +276,8 @@ const MISSING_ON_POD_ROWS: [Edit; 11] = [
     ("no live revision", |w| {
         w.edit_deployment(|d| d.revision = None);
     }),
-    ("the Deployment unreadable", |w| {
-        w.live.deployment = Read::Failed
-    }),
-    ("the ReplicaSets unreadable", |w| {
-        w.live.replica_sets = Listed::Failed;
-    }),
     ("two newest ReplicaSets", |w| {
         w.edit_replica_sets(|rs| rs.push(replica_set(RS_TWIN, "web-twin", 3, 0)));
-    }),
-    ("an owner without a UID", |w| w.incident.object.uid = None),
-    ("a Deployment with another UID", |w| {
-        w.edit_deployment(|d| d.uid = ELSEWHERE);
     }),
 ];
 
@@ -319,8 +302,42 @@ fn missing_data_skips_the_undo_and_never_reports_a_change() {
     }
 }
 
+/// What each undo row about a Pod proposes when its owner allows no acting candidate: the first
+/// of its candidates that acts on nothing.
+fn first_inspect(detection: Detection) -> &'static str {
+    match detection {
+        Detection::D001 => "inspect:previous-logs",
+        Detection::D003 => "inspect:node",
+        _ => "inspect:pod-events",
+    }
+}
+
+/// Makes the incident's owner `kind`, with the identity the live Pod's controller confirms when
+/// kurita can check it: a ReplicaSet or a StatefulSet that controls the Pod.
+fn owned_by(world: &mut World, kind: ObjectKind) {
+    world.incident.object.kind = kind;
+    let controller = match kind {
+        ObjectKind::ReplicaSet => ControllerKind::ReplicaSet,
+        ObjectKind::StatefulSet => ControllerKind::StatefulSet,
+        _ => return,
+    };
+    world.incident.object.uid = Some(RS_NEW);
+    world.edit_pod(|pod| {
+        pod.controller = Some(PodController {
+            kind: controller,
+            uid: RS_NEW,
+        });
+    });
+    if let Some(sample) = &mut world.incident.sample {
+        sample.controller = sample.controller.map(|c| SampleController {
+            kind: controller,
+            ..c
+        });
+    }
+}
+
 #[test]
-fn an_owner_of_another_kind_skips_the_undo() {
+fn an_owner_kurita_cannot_read_skips_the_undo_and_allows_no_acting_candidate() {
     for detection in UNDO_ROWS {
         if detection == Detection::D014 {
             continue;
@@ -328,18 +345,28 @@ fn an_owner_of_another_kind_skips_the_undo() {
         for kind in [
             ObjectKind::ReplicaSet,
             ObjectKind::StatefulSet,
+            ObjectKind::CronJob,
             ObjectKind::Other,
         ] {
             let mut world = World::new(detection);
-            world.incident.object.kind = kind;
+            owned_by(&mut world, kind);
             let decision = world.decide();
             assert_eq!(
                 key(decision.outcome()),
-                next_candidate(detection),
+                first_inspect(detection),
                 "{detection:?}: {kind:?}"
             );
             assert!(no_rule_evaluated(&decision), "{detection:?}: {kind:?}");
         }
+        let mut world = World::new(detection);
+        world.incident.object.uid = None;
+        let decision = world.decide();
+        assert_eq!(
+            key(decision.outcome()),
+            first_inspect(detection),
+            "{detection:?}: an owner without a UID"
+        );
+        assert!(no_rule_evaluated(&decision), "{detection:?}: no UID");
     }
 }
 

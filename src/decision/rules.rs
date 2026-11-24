@@ -3,10 +3,8 @@
 //! Every precondition is evaluated on live data only and recorded with whether it held.
 
 use super::check::shows;
-use super::incident::{ControllerKind, Detection, Incident, ObjectKind};
-use super::live::{
-    Listed, LiveDeployment, LivePod, LiveReplicaSet, Observations, Progressing, Read,
-};
+use super::incident::{ControllerKind, Detection, Incident};
+use super::live::{Listed, LiveDeployment, LivePod, LiveReplicaSet, Observations, Progressing};
 use super::outcome::{
     DeleteEvictedPods, MAX_EVICTED_PODS, ObjectRef, PodRef, PreconditionId, Preconditions,
     RolloutUndo, TargetKind,
@@ -52,19 +50,8 @@ fn unique_highest<'a>(
     if tied { None } else { best }
 }
 
-/// The incident's Deployment and its ReplicaSets, when the incident's owner is a Deployment with a
-/// UID and the live Deployment has that UID. `None` otherwise: no undo can be evaluated.
-pub(crate) fn rollout<'a>(incident: &Incident, live: &'a Observations) -> Option<Rollout<'a>> {
-    if incident.object.kind != ObjectKind::Deployment {
-        return None;
-    }
-    let uid = incident.object.uid?;
-    let Read::Found(deployment) = &live.deployment else {
-        return None;
-    };
-    if deployment.uid != uid {
-        return None;
-    }
+/// The incident's Deployment, already identified live by the owner's UID, with its ReplicaSets.
+pub(crate) fn rollout<'a>(live: &'a Observations, deployment: &'a LiveDeployment) -> Rollout<'a> {
     let (newest, previous) = match &live.replica_sets {
         Listed::Items(replica_sets) => {
             let owned = || {
@@ -80,11 +67,11 @@ pub(crate) fn rollout<'a>(incident: &Incident, live: &'a Observations) -> Option
         }
         Listed::Failed => (None, None),
     };
-    Some(Rollout {
+    Rollout {
         deployment,
         newest,
         previous,
-    })
+    }
 }
 
 /// Which preconditions an undo of the row needs.
@@ -209,8 +196,9 @@ fn controlled_by(pod: &LivePod, replica_set: &LiveReplicaSet) -> bool {
 /// E2 to E4 for a `D009` whose live check (E1) held, recorded; the proposal when all three hold.
 ///
 /// Readings:
-/// - E2 needs the incident's owner to be a Deployment with a UID, and the sample Pod's controller
-///   to be a ReplicaSet, read live, that the Deployment controls. An unreadable list fails E2.
+/// - E2 needs the incident's owner to be a Deployment identified live by its UID (`deployment`,
+///   from the live check), and the sample Pod's controller to be a ReplicaSet, listed live, that
+///   the Deployment's UID controls.
 /// - E3 looks at the Pods listed by that ReplicaSet's UID that pass E1. Every Pod tied with the
 ///   latest failure time is excluded, and so is every Pod with no failure time, or one less than
 ///   10 minutes before the observations (a time after them included). An unreadable list fails E3.
@@ -220,19 +208,19 @@ pub(crate) fn evicted(
     incident: &Incident,
     live: &Observations,
     pod: &LivePod,
+    deployment: Option<&LiveDeployment>,
     pre: &mut Preconditions,
 ) -> Option<DeleteEvictedPods> {
     let owner = pod
         .controller
         .filter(|c| c.kind == ControllerKind::ReplicaSet)
-        .and_then(|c| match &live.replica_sets {
-            Listed::Items(replica_sets) => replica_sets.iter().find(|rs| rs.uid == c.uid),
+        .zip(deployment)
+        .and_then(|(c, d)| match &live.replica_sets {
+            Listed::Items(replica_sets) => replica_sets
+                .iter()
+                .find(|rs| rs.uid == c.uid && rs.controller_uid == Some(d.uid)),
             Listed::Failed => None,
         });
-    let deployment = (incident.object.kind == ObjectKind::Deployment)
-        .then_some(incident.object.uid)
-        .flatten();
-    let owner = owner.filter(|rs| deployment.is_some() && rs.controller_uid == deployment);
     let e2 = pre.record(PreconditionId::E2, owner.is_some());
 
     let eligible: Option<Vec<&LivePod>> = match (&live.pods, owner) {

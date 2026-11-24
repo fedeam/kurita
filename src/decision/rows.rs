@@ -3,11 +3,12 @@
 //! detection: the closed list per detection is enforced by the types, and each enum converts into
 //! an [`Outcome`] in one place.
 
+use super::check;
 use super::ids::{ObjectName, Uid};
-use super::incident::Incident;
+use super::incident::{Detection, Incident};
 use super::live::{
     ContainerState, LiveAutoscaler, LiveClaim, LiveDeployment, LiveJob, LivePod, LiveReplicaSet,
-    Observations, PullPolicy, TerminationReason, WaitingReason,
+    Observations, PullPolicy, WaitingReason,
 };
 use super::outcome::{
     DeleteEvictedPods, Inspect, InspectWhat, NeedsHumanReason, ObjectRef, Outcome, Preconditions,
@@ -185,11 +186,13 @@ impl From<RowD014> for Outcome {
 }
 
 /// What a row of a Pod detection works on: the incident, the live data, the confirmed sample Pod,
-/// and the Deployment when the change since detection found it unchanged (`None` skips the undo).
+/// the owner when it is a Deployment identified live by UID (`None` allows no acting candidate),
+/// and the rollout when the change since detection found it unchanged (`None` skips the undo).
 pub(crate) struct PodRow<'a, 'p> {
     pub(crate) incident: &'a Incident,
     pub(crate) live: &'a Observations,
     pub(crate) pod: &'a LivePod,
+    pub(crate) owner: Option<&'a LiveDeployment>,
     pub(crate) rollout: Option<Rollout<'a>>,
     pub(crate) pre: &'p mut Preconditions,
 }
@@ -222,9 +225,13 @@ impl PodRow<'_, '_> {
         if let Some(undo) = self.undo(UndoRule::R) {
             return RowD002::Undo(undo);
         }
-        let never = self.pod.containers.iter().find(|c| {
-            c.state == ContainerState::Waiting(WaitingReason::ErrImageNeverPull)
-                && c.image_pull_policy == PullPolicy::Never
+        // A container waiting with `ErrImageNeverPull` shows `D002` now: the waiting reason is
+        // the row's live check, so the container named is one that is failing.
+        let never = self.owner.and_then(|_| {
+            self.pod.containers.iter().find(|c| {
+                c.state == ContainerState::Waiting(WaitingReason::ErrImageNeverPull)
+                    && c.image_pull_policy == PullPolicy::Never
+            })
         });
         match never {
             Some(c) => RowD002::SetImagePullPolicy(SetImagePullPolicy {
@@ -235,21 +242,21 @@ impl PodRow<'_, '_> {
         }
     }
 
-    /// Reading: "the last termination" is the current state when the container is terminated,
-    /// else `lastState.terminated`; the first container where it is `OOMKilled` and a limit is set
-    /// is named (0006 §4 row `D003`).
+    /// Reading: the container named is one the live check confirmed as showing `D003` now, by
+    /// kausa's rule ([`check::container_detection`]): its last termination (the current state
+    /// when it is terminated, else `lastState.terminated`) is `OOMKilled`. The first such container
+    /// with a limit is named, with its live limit as `from` (0006 §4 row `D003`). A container
+    /// that is not failing now is never named, whatever its last termination.
     pub(crate) fn d003(mut self) -> RowD003 {
         if let Some(undo) = self.undo(UndoRule::R) {
             return RowD003::Undo(undo);
         }
-        let oom = self.pod.containers.iter().find_map(|c| {
-            let last = match c.state {
-                ContainerState::Terminated(reason) => Some(reason),
-                _ => c.last_termination,
-            };
-            (last == Some(TerminationReason::OomKilled))
-                .then_some(c.memory_limit.map(|limit| (c, limit)))
-                .flatten()
+        let pod = self.pod;
+        let oom = self.owner.and_then(|_| {
+            pod.containers
+                .iter()
+                .filter(|c| check::container_detection(pod, c) == Some(Detection::D003))
+                .find_map(|c| c.memory_limit.map(|limit| (c, limit)))
         });
         match oom {
             Some((c, from)) => RowD003::RaiseMemoryLimit(RaiseMemoryLimit {
@@ -279,7 +286,7 @@ impl PodRow<'_, '_> {
     }
 
     pub(crate) fn d009(self) -> RowD009 {
-        match rules::evicted(self.incident, self.live, self.pod, self.pre) {
+        match rules::evicted(self.incident, self.live, self.pod, self.owner, self.pre) {
             Some(delete) => RowD009::DeleteEvictedPods(delete),
             None => RowD009::NoSafeAction,
         }

@@ -11,6 +11,7 @@ use super::*;
 mod allowed;
 mod catalog;
 mod guard_order;
+mod identity;
 mod preconditions;
 mod walk;
 
