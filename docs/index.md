@@ -5,9 +5,9 @@ controller that detects failing workloads: it is meant to take the incidents kau
 them again on the live objects, and propose one remediation from a closed list (v0.1), and later
 apply two of them, off by default and only for workloads that opt in (v0.2).
 
-Status as of 2026-11-24: **in development, not released.** The repository holds a skeleton: a
-binary that prints its version, a decision library the binary does not call (nothing reads a
-cluster), the CI checks, the community files and the first ADRs (scope,
+Status as of 2026-11-24: **in development, not released.** The repository holds a skeleton: a binary
+that prints its version, a decision library and the library of its record, which the binary does not
+call (nothing reads a cluster), the CI checks, the community files and the first ADRs (scope,
 language and license, English, the name, the publication checklist, the security model, the
 decider). The scope and positioning are decided ([0001](adr/0001-scope-and-positioning.md)), after a
 survey of existing remediation tools and decision models, and so are the threat model and the action
@@ -15,16 +15,17 @@ catalog of v0.1, which only proposes ([0006](adr/0006-security-model-and-action-
 execution has a planned design, not decided. The decider of v0.1 is the rules table alone, and since
 it did not meet the bars measured against labelled cases, no action is marked for execution
 ([0007](adr/0007-the-decider.md)). The contract with kausa is proposed, not accepted
-([0008](adr/0008-contract-with-kausa.md)); kausa's half, the machine-readable incident that
-kurita would read, is being written at the same time as kausa's ADR 0028, the number kausa will
-give it; acceptance waits for their bars to be measured and for kausa's 0028 to be accepted.
-Pending: the execution ADR with the experiments in kind it depends on (K1 to K9 in 0006), not in
-this round of work.
+([0008](adr/0008-contract-with-kausa.md)); kausa's half, the machine-readable incident that kurita
+would read, is being written at the same time as kausa's ADR 0028, the number kausa will give it;
+acceptance waits for their bars to be measured and for kausa's 0028 to be accepted. Pending: the
+execution ADR with the experiments in kind it depends on (K1 to K9 in 0006), not in this round of
+work.
 
 ## Key facts
 
 - **What it is:** a Rust project, one static binary for linux/amd64 and linux/arm64. The
-  `Dockerfile` builds a minimal non-root image of it; no image is published. No chart yet.
+  `Dockerfile` builds a minimal non-root image of it; no image is published. No chart yet: only
+  the Remediation's schema, which the chart will include.
 - **URL:** none: kurita is meant to run in its users' clusters.
 - **Repository:** [`fedeam/kurita`](https://github.com/fedeam/kurita) on GitHub, private as of
   2026-11-24. A private copy on the maintainer's Gitea instance runs the arm64 CI.
@@ -59,6 +60,8 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
 - [Architecture](explanation/architecture.md): what kurita is meant to be and how it would work
   with kausa.
 - [ARCHITECTURE.md](../ARCHITECTURE.md): the map of the code and its invariants.
+- [The Remediation resource](reference/remediation-resource.md): the record kurita writes for
+  every outcome, its schema and CEL rules, and how the proposal budget is counted from it.
 - [Why kurita is a separate project](explanation/why-a-separate-project.md): why remediation does
   not live inside kausa.
 - [Security policy](../SECURITY.md): reporting, the threat model today, and the design

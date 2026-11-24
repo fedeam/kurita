@@ -2,12 +2,12 @@
 
 What kurita is meant to be, what it will not be, and how it is meant to work with kausa. Status as
 of 2026-11-24: **none of this runs.** The binary prints its version and exits; a decision library
-exists that the binary does not call, and nothing reads a cluster. The scope and
-positioning are decided in [0001. Remediate kausa's incidents in a separate controller that
-proposes first, from a fixed table](../adr/0001-scope-and-positioning.md); where this page and
-an ADR differ, the ADR holds. The rest of this page is the starting design, which later ADRs will
-confirm or change. The map of the code
-is in [ARCHITECTURE.md](../../ARCHITECTURE.md).
+and the library of its record exist, which the binary does not call, and nothing reads a cluster.
+The scope and positioning are decided in [0001. Remediate kausa's incidents in a separate
+controller that proposes first, from a fixed table](../adr/0001-scope-and-positioning.md); where
+this page and an ADR differ, the ADR holds. The rest of this page is the starting design, which
+later ADRs will confirm or change. The map of the code is in
+[ARCHITECTURE.md](../../ARCHITECTURE.md).
 
 ## What kurita is
 
@@ -72,6 +72,13 @@ Incident, kurita records its outcome in a Remediation. What triggers an executio
 through kausa's webhook, travels in a resource that only the two controllers can write (RBAC);
 Kubernetes Events stay as signals for people, because anyone allowed to create Events can forge
 one.
+
+The Remediation's schema, the mapping from a decision to its create body and the budget counted
+from the listed Remediations exist as code that nothing calls: [The Remediation
+resource](../reference/remediation-resource.md) has the schema, its CEL rules, the writer's rules
+and the ledger's. Its create is the claim: one Remediation per Incident, named after it, so two
+replicas cannot both decide the same Incident. The proposal budget is counted from the records,
+by the time the API server gave them, so a restart does not refill it.
 
 **Decided in [0001](../adr/0001-scope-and-positioning.md):** a fixed table comes before any
 model. Each kind of incident has its allowed actions and their preconditions, written
