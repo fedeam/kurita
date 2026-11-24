@@ -13,6 +13,16 @@ exits; there is no controller yet, so there is no flow to draw.
 | File | What it does | Change it when |
 |---|---|---|
 | `src/main.rs` | The command line (no argument, `-V`/`--version`, `-h`/`--help`; anything else is a usage error, status `2`), the write to stdout that treats a closed pipe as success, and the unit tests, among them the one that keeps `LICENSES/` equal to the root license files | A command or option is added or changed ([Command line](docs/reference/command-line.md)) |
+| `src/lib.rs` | The library target that holds the decision core; nothing calls it yet, and the binary does not use it | A module is added to the library |
+| `src/decision/mod.rs` | `decide`: one incident, its live observations and the guards to one `Decision`, in the order of ADR 0007 point 1 (live check, change since detection, budget, the row's candidates, `no-safe-action`); the public re-exports | The order of the guards or the dispatch of a detection changes (an ADR first) |
+| `src/decision/ids.rs` | The validated identifiers and numbers the core carries: UID, namespace, object and container names, revision, byte size | A new kind of identifier or bound is needed |
+| `src/decision/incident.rs` | The typed facts of one kausa incident: detection, owner, sample Pod, Deployment at detection, `regarding`, the missing-data flags | kausa's incident gains a field the decision reads |
+| `src/decision/live.rs` | The typed live observations (Pod, Deployment, ReplicaSets, Pods, template comparisons, Job, claim, autoscaler) and the guard inputs (budget used, `managed_by`) | A row reads a new live field |
+| `src/decision/outcome.rs` | The closed vocabulary of ADR 0006 §2 as types: `Outcome`, its parameters, `Mode` (proposed only), `Decider` (table only), the preconditions and whether each held | The vocabulary changes (an ADR first) |
+| `src/decision/check.rs` | The live check of each detection (ADR 0006 §5, with E1, C1, C2), the change since detection and the proposal budget (§9), with their readings | A live check, the change check or the budget changes |
+| `src/decision/rules.rs` | R1 to R6 for `rollout-undo` and E2 to E4 for `delete-evicted-pods` (ADR 0006 §4, 0007 point 5), each recorded with whether it held | A precondition changes (an ADR first) |
+| `src/decision/rows.rs` | The candidates of each catalogue row in order, as one type per row whose variants are the only outcomes it can give | A row's candidates change (an ADR first) |
+| `src/decision/tests.rs`, `src/decision/tests/` | The unit tests: each row, rule and guard holding and failing, the missing-data cases, and the walk of every detection checked against the allowed table in `tests/allowed.rs`, written from the ADRs and not from the code | Any of the above changes; `tests/allowed.rs` only when an ADR changes the catalogue |
 | `Cargo.toml`, `Cargo.lock` | The crate: no dependencies, `publish = false`, `unsafe_code = "forbid"`, the release profile | A dependency is added (with its reason in the pull request) |
 | `rust-toolchain.toml` | The Rust release, with clippy and rustfmt; the `Dockerfile`'s `rust` image names the same release | Dependabot moves both together |
 | `deny.toml` | The dependency policy: licenses, advisories, bans, sources (crates.io only) | A dependency brings a new license or source (with its reason) |

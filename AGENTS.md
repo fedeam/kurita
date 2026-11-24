@@ -87,8 +87,9 @@ cargo run --locked -- --help
 ```
 
 `rust-toolchain.toml` pins the compiler; rustup installs it the first time `cargo` runs in the
-checkout. The binary reads nothing and connects to nothing. The code is one file, `src/main.rs`,
-with its unit tests; there is no `tests/` directory yet.
+checkout. The binary reads nothing and connects to nothing. The code is `src/main.rs` (the
+binary) and the decision core under `src/decision/` (a library the binary does not call yet),
+each with its unit tests; there is no `tests/` directory yet.
 
 ## Verification (same as CI)
 

@@ -14,3 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The decider of v0.1, decided in [ADR 0007](docs/adr/0007-the-decider.md): the rules table
   alone, with no model and no action marked for execution, after a measurement against 104
   labelled cases (`tests/cases/`, with the prototype and evaluator in `proto/`).
+- The decision core, as a library the binary does not call yet: one pure function from a typed
+  incident, typed live observations and the guards to one proposed outcome of the closed
+  vocabulary of [ADR 0006](docs/adr/0006-security-model-and-action-catalog.md), in the order of
+  [ADR 0007](docs/adr/0007-the-decider.md), with the preconditions it evaluated.
