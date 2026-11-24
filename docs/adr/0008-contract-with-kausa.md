@@ -1,7 +1,8 @@
 # 0008. Read kausa's incidents from an immutable Incident that only kausa writes, and record every outcome in an immutable Remediation that only kurita writes, whose create is the claim
 
-- Status: proposed. Acceptance needs the bars of "Conditions of acceptance" measured, and kausa's
-  ADR 0028, the other half of this contract, accepted. Until then [0006. Propose from a closed,
+- Status: proposed. Acceptance needs the bars of "Conditions of acceptance" measured, which
+  recorded outcomes count in the budget's windows decided ("Not verified"), and kausa's ADR 0028,
+  the other half of this contract, accepted. Until then [0006. Propose from a closed,
   typed catalog checked again on live objects, and leave execution to a later ADR bounded by an
   admission policy](0006-security-model-and-action-catalog.md) and [0007. Decide with the rules
   table alone in v0.1, keep a model as an optional extension, and mark no action for
@@ -124,12 +125,14 @@ to a workload, or gives a model anything new.
 kurita watches `incidents.kausa.fedeam.com/v1alpha1`, across the cluster or in each listed
 namespace, and has no `get` on them. An Incident is one immutable object per occurrence, in the
 workload's namespace, named `kausa.<fingerprint>.<firstSeenUnix>`, and deleted by kausa's
-retention (kausa's ADR 0028). kausa creates one at most once per fingerprint per `--dedup-hours`,
-and at most 500 in any 6 hours per process: while its table of the Incidents it created holds 500
-entries younger than 6 hours, it creates none. With `--dedup-hours` above 6, that table can drop
-an entry older than 6 hours to make room, and then a second Incident for the fingerprint inside the
-window is possible. Its `spec` is required at the root of the schema and immutable, as point 2 has
-it for the Remediation; as kurita reads it:
+retention (kausa's ADR 0028). kausa creates one at most once per fingerprint per `--dedup-hours`
+(kausa's flag for how many hours it treats the same fingerprint coming back as the same incident:
+6 by default, and `0` turns that off, so every occurrence counts), and at most 500 in any 6 hours
+per process: while its table of the Incidents it created holds 500 entries younger than 6 hours,
+it creates none. With `--dedup-hours` above 6, that table can drop an entry older than 6 hours to
+make room, and then a second Incident for the fingerprint inside the `--dedup-hours` window is
+possible. The Incident's `spec` is required at the root of the schema and immutable, as point 2
+has it for the Remediation; as kurita reads it:
 
 - `detection` (`D001` to `D014`), `fingerprint` (16 hexadecimal characters), `firstSeen` and
   `settledAt` (RFC 3339 times in UTC, at most 20 characters).
@@ -219,9 +222,12 @@ The CEL rules, all over enums:
 kausa keeps a copy of the actions each detection allows in its source, equal to these rules and
 to `inspect.what` by detection: `none` and `needs-human` for every detection, `inspect` for every
 detection but `D009` and `D014`, and the acting ids as above. It checks each Remediation against
-that copy before it sends anything (kausa's ADR 0028). So a change to this table, a new action id
-or an existing id for one more detection, needs a change in kausa too; until kausa makes it, kausa
-counts the record (`unknown-action` or `invalid`) and sends nothing (point 9).
+that copy before it sends anything (kausa's ADR 0028). So a change to these rules, a new action
+id or an existing id for one more detection, needs a change in kausa too; until kausa makes it,
+kausa counts the record and sends nothing: as `unknown-action` for an action id it does not know
+(point 9), and as `invalid` for one it knows but its copy does not allow for that detection.
+kausa's ADR 0028 ("Reporting a remediation") also counts as `invalid` a record that fails its
+strict parse or whose `incident.detection` or `incident.fingerprint` differs from kausa's.
 
 `target` is always the Incident's `object`. An acting id (0006 point 3) is recorded only when a
 live read confirmed the target's UID equal to the Incident's `object.uid`; another UID gives
@@ -483,11 +489,12 @@ a new create, or a create with any valid `spec`.
   kausa reports only from what it holds in memory.
 - **A writer of Remediations in N can:** make kausa send one false "kurita proposed X", where X is
   an action id allowed for a real incident kausa detected in N, at most once per Incident and
-  within kausa's bound on `remediation` messages (at most `--notify-max-per-hour` of them in any
-  60 minutes, counted apart; kausa's ADR 0028), which no `detected` or `explained` message
-  shares; take kurita's claim first, so that kurita's create answers `AlreadyExists` and kurita
-  proposes nothing for that Incident, unable to tell that the record is not its own; and, outside
-  N:
+  within kausa's bound on `remediation` messages: at most the value of `--notify-max-per-hour`
+  (kausa's flag for how many `detected` messages may start in any 60 minutes, 30 by default)
+  start in any 60 minutes, counted apart from the `detected` ones (kausa's ADR 0028), a bound no
+  `detected` or `explained` message shares; take kurita's claim first, so that kurita's create
+  answers `AlreadyExists` and kurita proposes nothing for that Incident, unable to tell that the
+  record is not its own; and, outside N:
   - create 60 valid records with acting ids, which kurita cannot tell from its own, and so spend
     the cluster's budget of 60 an hour for kurita's next term, for up to an hour after their
     `creationTimestamp`, which the writer cannot set; this only moves kurita towards not
@@ -516,10 +523,10 @@ owner kausa holds for a Pod of N it has seen.
 - **What that achieves:** Incidents in N with those objects. Each makes kurita record an outcome,
   which spends kurita's budget for its namespace and fingerprint if that outcome counts (point 8),
   and takes a place in kausa's table of created Incidents (point 1). 500 of them in 6 hours stop
-  new Incidents in every namespace, for 6 hours after the last of them and for as long as the
-  writer goes on: one create every 6 × 3,600 / 500 = 43.2 seconds holds the stop. With
+  new Incidents in every namespace until the oldest of them passes 6 hours, and for as long as
+  the writer goes on: one create every 6 × 3,600 / 500 = 43.2 seconds holds the stop. With
   `--dedup-hours` at 6 or more each of those creates takes a new fingerprint; with less, fewer
-  fingerprints do, down to one that recurs at `0`.
+  fingerprints do, down to one fingerprint that recurs when `--dedup-hours` is set to `0`.
 - **And a sent `remediation` message** "kurita proposed needs-human" about an object the writer
   chose in N, for the outcomes kurita gives without a live read that confirms the failure. Those
   are `needs-human{unconfirmable}` (0006 point 5): `D006` when the live Pod has no container with
@@ -528,11 +535,16 @@ owner kausa holds for a Pod of N it has seen.
   and whenever kurita cannot identify the object, which it decides before reading anything: a
   `D012` or `D013` whose `object` has no UID or is not of the kind the row reads; a `D008` whose
   `object` is the Job itself with no UID, whose `regarding` is not a Job, or which has no
-  `regarding` under another owner; and a `D011` with no `regarding` whose owner has no UID.
-- **Every other outcome follows a live read of the object:** one that does not fail gives
-  `none{not-reproduced}`, which kausa does not send; a forged UID gives `none{target-replaced}`;
-  and a Pod that fails in another way gives `needs-human{live-differs}`, about a failure the read
-  confirms.
+  `regarding` under another owner; a `D011` with no `regarding` whose owner has no UID; and a
+  `D006`, `D007` or `D010` without `sample`. That last case is true of kurita's core, but not
+  reachable from kausa as far as its current code shows: kausa builds an incident from a Pod's
+  Event only for a Pod it has seen, so it always has the Pod to sample.
+- **Every other outcome comes after a live read of the object.** Among them: `none{not-reproduced}`
+  for an object that does not fail, which kausa does not send; `none{target-replaced}` for a forged
+  UID; `needs-human{live-differs}` for a Pod that fails in another way, a failure the read
+  confirms; `needs-human{unreadable}` for a read that fails; and, once the read confirms the
+  failure, `needs-human{cooldown}` or `needs-human{budget}` and the row's own outcomes, such as
+  `inspect`.
 - **What it cannot:** an Event alone never yields an acting id, since kurita records one only after
   a live read confirms the target's UID (point 2); it reaches nothing outside N; and it is bounded
   by kausa's create gate and table (point 1) and by kausa's bound on `remediation` messages.
@@ -609,7 +621,7 @@ before this ADR and kausa's ADR 0028 are accepted:
 4. 1024 `Detected` Events and 1024 Incident creates in a row: no watch error, relist or restart in
    kausa or kurita; the drain time recorded against the 7.9 to 21.5 seconds of Events alone.
 5. A sweep of 1,000 Incidents, kausa's worst case between two sweeps (kausa's ADR 0028), deletes
-   the 500 beyond the cap within its 30 seconds and causes no relist.
+   the 500 beyond the cap within the sweep's 30-second deadline and causes no relist.
 6. The stored sizes of both resources, `managedFields` included, on k3s with its default
    datastore, recorded against the estimates of 2.5 KB and 7 KB above. Observational: it does not
    condition acceptance by itself, and a size over the estimate amends the costs.
@@ -624,7 +636,7 @@ before this ADR and kausa's ADR 0028 are accepted:
 10. More than 500 fingerprints settle inside an hour, in kind: creates stop at 500, each refusal
     is counted, the incidents' Events and `detected` messages are all written and posted (within
     `--notify-max-per-hour`), and after a restart that adds 500 more, one sweep returns the count
-    to 500 inside its 30 seconds.
+    to 500 inside the sweep's 30-second deadline.
 
 Bars 1 to 7 are kausa's ADR 0028's bars 1 to 7, and bar 10 is its bar 8; bars 8 and 9 are this
 ADR's own.
@@ -681,8 +693,8 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   proposed X" per incident, when kausa's reporting is on (0006 point 1), within kausa's bound on
   `remediation` messages. Those messages are best effort and last in kausa's queue (point 2): a
   `detected` or an `explained` message waits for one only when it is already being sent, at most
-  10 + 30 + 10 = 50 seconds (an attempt, the wait before the one retry, and the retry; kausa's ADR
-  0028).
+  10 + 30 + 10 = 50 seconds: an attempt of at most 10 seconds, kausa's 30-second wait before its
+  one retry, and a retry of at most 10 seconds (kausa's ADR 0028).
 - **A writer of Events in a namespace gains, besides the forged detection it had,** Incidents about
   objects of its choice there and, for the outcomes kurita gives without a live confirmation, a
   sent "kurita proposed needs-human" about them (trust statement); never an acting id, and

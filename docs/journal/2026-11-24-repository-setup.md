@@ -391,3 +391,28 @@ was settled in kurita's favour: kurita's ADR is the authority on kurita's own be
   the Remediations before 0008 is accepted, and its sentences that depended on one reading now
   say so.
 - No rule the decision core implements changed.
+
+## Later still: a review of the two sections above
+
+The request: correct what a review of 0008 found in the work of the two sections above, and add
+what those sections left out, without rewriting them.
+
+- **Left out above:** the second section's request, in one line: align 0008 with 0028 after its
+  second security round, and close the items 0008 had left open. Follow-ups of the first section:
+  the trust statement's paragraph on Event writers, which the second section then wrote. Those of
+  the second: decide which recorded outcomes the budget counts before 0008 is accepted; 0028 to
+  follow 0008's list of the outcomes reached without a confirming read, and to make its sentence
+  that kurita's budget per fingerprint absorbs a writer conditional on that decision.
+- **Done in 0008:** the stop that a writer of Events holds on kausa's creates ends when the oldest
+  of its 500 entries passes 6 hours, not 6 hours after the last; `--dedup-hours` and
+  `--notify-max-per-hour` say what they are where they first appear; `invalid` is defined where
+  point 2 uses it; the two 30-second spans are named, the sweep's deadline in bars 5 and 10 and
+  the wait before kausa's one retry in Consequences; "these rules" names 0008's CEL rules and
+  "table" only kausa's table of created Incidents there; the outcomes after a live read are a rule
+  with examples; a `D006`, `D007` or `D010` without `sample` is listed as `unconfirmable` before
+  any read, as the core does, though kausa's current code does not produce one. The Status, and
+  the index with it, say that acceptance also waits for the budget item of "Not verified".
+- No rule the decision core implements changed.
+- **Follow-ups:** the ones above. `inspect{node}` for `D003` and `D010`, undecided in the decision
+  core's section, is not among 0008's open items; it still has to be settled before 0008 is
+  accepted.
