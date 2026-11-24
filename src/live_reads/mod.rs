@@ -207,6 +207,13 @@ impl Reader<'_> {
     /// A Pod detection: the sample Pod, then the incident's owner when it is a Deployment, as the
     /// core's live check and change since detection read them (`check::pod`, `check::owner`,
     /// `check::change_since_detection`).
+    ///
+    /// The walk starts from the sample Pod only when the reads tie it to the incident's object as
+    /// `check::owner` identifies that object: the Pod has the UID the sample carries, its live
+    /// controller is the one kausa saw, and the object, with the UID the incident carries, is the
+    /// Pod itself, its controller, or a Deployment read live that controls the Pod's ReplicaSet in
+    /// the list. Anything else leaves the walk without a start: `managed_by` is about the
+    /// incident's object, and is `unknown` when the reads did not establish it.
     async fn pod_detection(&mut self) -> Option<Uid> {
         let incident = self.incident;
         let sample = incident.sample?;
@@ -221,16 +228,31 @@ impl Reader<'_> {
                 .is_some_and(|c| c.kind == seen.kind && c.uid == seen.uid)
         });
         let undo_row = incident.detection.has_rollout_undo();
-        let Some(owner) = incident.object.uid else {
-            return start;
+        // Without its UID the core cannot identify the incident's object: no walk.
+        let owner = incident.object.uid?;
+        let controller = match incident.object.kind {
+            ObjectKind::Deployment => None,
+            ObjectKind::Pod => return start.filter(|_| as_seen && pod.uid == owner),
+            ObjectKind::ReplicaSet => Some(ControllerKind::ReplicaSet),
+            ObjectKind::StatefulSet => Some(ControllerKind::StatefulSet),
+            ObjectKind::DaemonSet => Some(ControllerKind::DaemonSet),
+            ObjectKind::Job => Some(ControllerKind::Job),
+            ObjectKind::CronJob
+            | ObjectKind::PersistentVolumeClaim
+            | ObjectKind::HorizontalPodAutoscaler
+            | ObjectKind::Other => return None,
         };
-        if incident.object.kind != ObjectKind::Deployment || !(undo_row || as_seen) {
-            return start;
+        if let Some(kind) = controller {
+            let tied = pod
+                .controller
+                .is_some_and(|c| c.kind == kind && c.uid == owner);
+            return start.filter(|_| as_seen && tied);
         }
-        // Gone, replaced or unreadable, the core stops there; the Pod is still the target.
-        let Some(deployment) = self.read_deployment(owner).await else {
-            return start;
-        };
+        if !(undo_row || as_seen) {
+            return None;
+        }
+        // Gone, replaced or unreadable: the core stops there, and the walk has no start.
+        let deployment = self.read_deployment(owner).await?;
         // The owner check needs the list when the Pod's controller is a ReplicaSet.
         let for_owner = pod
             .controller
@@ -248,8 +270,9 @@ impl Reader<'_> {
         let change_revision = seen_revision
             .filter(|_| undo_row && shown && !missing)
             .filter(|&(_, revision)| deployment.revision.is_none_or(|live| live == revision));
+        // Without the list the Pod is not under a ReplicaSet: not tied to the Deployment.
         if !(for_owner || change_revision.is_some()) {
-            return start;
+            return None;
         }
         // The templates matter only to an undo: the change check unchanged (the live revision the
         // sample's) and the sample Pod still under the controller kausa saw.
@@ -261,7 +284,15 @@ impl Reader<'_> {
             templates.then_some(deployment.uid),
         )
         .await;
-        start
+        // The list keeps only the ReplicaSets the Deployment controls.
+        let tied = pod
+            .controller
+            .filter(|c| c.kind == ControllerKind::ReplicaSet)
+            .is_some_and(|c| match &self.live.replica_sets {
+                Listed::Items(kept) => kept.iter().any(|rs| rs.uid == c.uid),
+                _ => false,
+            });
+        start.filter(|_| as_seen && tied)
     }
 
     /// `D008`: the Job, by the name `regarding` gives when the incident carries it, else by the

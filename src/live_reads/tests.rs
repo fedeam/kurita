@@ -810,7 +810,8 @@ async fn pod_detections_stop_where_the_core_stops() {
     assert_eq!(reading.managed_by, Some(ManagedBy::Unknown));
 
     // Not an undo row, and the Pod's controller is not the one kausa saw: the core stops at the
-    // Pod, and only the walk reads on from it. An undo row reads on (0008 point 5 decides it).
+    // Pod, and the Pod is not tied to the incident's object, so no walk either. An undo row reads
+    // on (0008 point 5 decides it), and the Pod is still not tied: `unknown`.
     let mut moved = world();
     moved.put(pod_object(
         POD,
@@ -819,27 +820,22 @@ async fn pod_detections_stop_where_the_core_stops() {
         None,
         "Always",
     ));
-    let (plan, _) = run(
+    let (plan, reading) = run(
         moved.clone(),
         incident(D::D006, K::Deployment, Some(DEPLOY)),
         names("web"),
     )
     .await;
-    assert_eq!(
-        plan,
-        [
-            "get pods/web-abc",
-            "get replicasets/web-old",
-            "get deployments/web"
-        ]
-    );
-    let (plan, _) = run(
+    assert_eq!(plan, ["get pods/web-abc"]);
+    assert_eq!(reading.managed_by, Some(ManagedBy::Unknown));
+    let (plan, reading) = run(
         moved,
         incident(D::D001, K::Deployment, Some(DEPLOY)),
         names("web"),
     )
     .await;
     assert_eq!(plan, ["get pods/web-abc", "get deployments/web", LIST]);
+    assert_eq!(reading.managed_by, Some(ManagedBy::Unknown));
 
     // An owner that is not a Deployment: the Pod only, then the walk reads its owners.
     let (plan, reading) = run(
@@ -858,24 +854,17 @@ async fn pod_detections_stop_where_the_core_stops() {
     );
     assert_eq!(reading.managed_by, Some(ManagedBy::Argocd));
 
-    // A Deployment owner without a UID cannot be identified: the Pod only.
-    let (plan, _) = run(
+    // A Deployment owner without a UID cannot be identified: the Pod only, and no walk.
+    let (plan, reading) = run(
         world(),
         incident(D::D001, K::Deployment, None),
         names("web"),
     )
     .await;
-    assert_eq!(
-        plan,
-        [
-            "get pods/web-abc",
-            "get replicasets/web-new",
-            "get deployments/web"
-        ]
-    );
+    assert_eq!(plan, ["get pods/web-abc"]);
+    assert_eq!(reading.managed_by, Some(ManagedBy::Unknown));
 
-    // The Deployment read with another UID: no list. The Pod is still the target, so the walk
-    // runs, and the Deployment its ReplicaSet names is not the one read: `unknown`.
+    // The Deployment read with another UID: no list, and no walk.
     let mut other = world();
     let mut replacement = deployment_object(Some(2), 3, Some(3), None);
     replacement["metadata"]["uid"] = json!(uid(OTHER).to_string());
@@ -886,17 +875,71 @@ async fn pod_detections_stop_where_the_core_stops() {
         names("web"),
     )
     .await;
-    assert_eq!(
-        plan,
-        [
-            "get pods/web-abc",
-            "get deployments/web",
-            "get replicasets/web-new",
-            "get deployments/web"
-        ]
-    );
+    assert_eq!(plan, ["get pods/web-abc", "get deployments/web"]);
     assert_eq!(reading.observations.replica_sets, Listed::Failed);
     assert_eq!(reading.managed_by, Some(ManagedBy::Unknown));
+}
+
+/// The judge's cases: the Deployment read fails or is gone, and the Pod's live chain no longer
+/// passes through it (its ReplicaSet is an orphan, annotated by Argo CD in the last case). The
+/// incident's object is not established, so `managed_by` is `unknown`, never absent nor the
+/// orphan's tool, and the Deployment is not read a second time.
+#[tokio::test]
+async fn a_deployment_not_established_leaves_managed_by_unknown() {
+    use Detection as D;
+    use ObjectKind as K;
+    for detection in [D::D001, D::D003] {
+        for (what, code, annotated) in [
+            ("403, an orphan chain", 403, false),
+            ("404, an orphan chain", 404, false),
+            ("404, an annotated orphan", 404, true),
+        ] {
+            let mut w = world();
+            let mut orphan = replica_set_object(
+                "web-new",
+                RS_NEW,
+                None,
+                Some(2),
+                (0, 0),
+                false,
+                "registry.example.com/app:2",
+            );
+            if annotated {
+                orphan["metadata"]["annotations"]["argocd.argoproj.io/tracking-id"] =
+                    json!("shop:apps/ReplicaSet:shop/web-new");
+            }
+            w.put(orphan);
+            w.objects
+                .remove(&("deployments".to_owned(), "web".to_owned()));
+            if code == 403 {
+                w.faults
+                    .insert("deployments".to_owned(), Fault::Status(403));
+            }
+            let incident = incident(detection, K::Deployment, Some(DEPLOY));
+            let fake = serve(w);
+            let reading = read(&fake.client, &incident, &names("web"), &[]).await;
+            assert_eq!(
+                fake.plan(),
+                ["get pods/web-abc", "get deployments/web"],
+                "{detection:?}, {what}"
+            );
+            assert_eq!(
+                reading.managed_by,
+                Some(ManagedBy::Unknown),
+                "{detection:?}, {what}"
+            );
+            let decision = decide(
+                &incident,
+                &reading.observations,
+                &guards(reading.managed_by),
+            );
+            assert_eq!(
+                decision.managed_by,
+                Some(ManagedBy::Unknown),
+                "{detection:?}, {what}"
+            );
+        }
+    }
 }
 
 #[tokio::test]
@@ -923,18 +966,14 @@ async fn the_list_is_read_for_the_owner_check_or_the_change_check() {
     .await;
     assert_eq!(
         fake.plan(),
-        [
-            "get pods/web-abc",
-            "get deployments/web",
-            LIST,
-            "get jobs/nightly"
-        ]
+        ["get pods/web-abc", "get deployments/web", LIST]
     );
     // No template comparison: the Pod is not under the ReplicaSet kausa saw.
     assert!(reading.observations.template_diffs.is_empty());
-    // The CronJob above the Job is not read: unknown.
+    // The Pod is not under the Deployment: no walk, unknown.
     assert_eq!(reading.managed_by, Some(ManagedBy::Unknown));
 
+    // In the three cases below the Pod, under a Job, is not tied to the Deployment: no walk.
     // The live revision already differs from the sample's: a change whatever the list holds.
     let mut moved_on = under_job;
     moved_on.put(deployment_object(Some(3), 3, Some(3), None));
@@ -946,14 +985,7 @@ async fn the_list_is_read_for_the_owner_check_or_the_change_check() {
         &[],
     )
     .await;
-    assert_eq!(
-        fake.plan(),
-        [
-            "get pods/web-abc",
-            "get deployments/web",
-            "get jobs/nightly"
-        ]
-    );
+    assert_eq!(fake.plan(), ["get pods/web-abc", "get deployments/web"]);
 
     // A failed lookup at detection: the change check cannot run, no list for it.
     let mut world_job = world();
@@ -968,14 +1000,7 @@ async fn the_list_is_read_for_the_owner_check_or_the_change_check() {
     missing.missing.revision_lookup_failed = true;
     let fake = serve(world_job.clone());
     read(&fake.client, &missing, &names("web"), &[]).await;
-    assert_eq!(
-        fake.plan(),
-        [
-            "get pods/web-abc",
-            "get deployments/web",
-            "get jobs/nightly"
-        ]
-    );
+    assert_eq!(fake.plan(), ["get pods/web-abc", "get deployments/web"]);
 
     // The Pod does not show the detection: the core stops before the change check.
     let mut healthy = world_job;
@@ -994,14 +1019,7 @@ async fn the_list_is_read_for_the_owner_check_or_the_change_check() {
         &[],
     )
     .await;
-    assert_eq!(
-        fake.plan(),
-        [
-            "get pods/web-abc",
-            "get deployments/web",
-            "get jobs/nightly"
-        ]
-    );
+    assert_eq!(fake.plan(), ["get pods/web-abc", "get deployments/web"]);
 }
 
 #[tokio::test]
@@ -1247,7 +1265,7 @@ async fn the_walk_starts_only_from_the_incident_target() {
         w.put(job_object(true, false));
         w.put(pod_object(
             POD,
-            None,
+            POD_UNDER_NEW,
             PodState::CrashLoop("Error"),
             None,
             "Always",
@@ -2002,10 +2020,46 @@ fn established_target<'w>(
         }
         D::D014 if object.kind == K::Deployment => deployment(),
         D::D012 | D::D013 | D::D014 => None,
+        // A Pod detection: the sample Pod, when it ties to the incident's object as 0008 point 5
+        // and `check::owner` identify that object: its controller the one kausa saw, and the
+        // object, with its UID, the Pod, its controller, or a Deployment that answers its UID and
+        // controls the Pod's ReplicaSet.
         _ => {
             let sample = incident.sample?;
-            get("pods", names.sample_pod.as_ref(), |v| map::pod(v).is_some())
-                .filter(|v| uid_of(v) == Some(sample.pod_uid))
+            let pod = get("pods", names.sample_pod.as_ref(), |v| map::pod(v).is_some())
+                .filter(|v| uid_of(v) == Some(sample.pod_uid))?;
+            let controller = map::pod(pod).unwrap().controller;
+            if sample.controller.is_some_and(|seen| {
+                controller.is_none_or(|c| (c.kind, c.uid) != (seen.kind, seen.uid))
+            }) {
+                return None;
+            }
+            let want = object.uid?;
+            let controlled_as = |kind| controller.is_some_and(|c| c.kind == kind && c.uid == want);
+            let tied = match object.kind {
+                K::Pod => uid_of(pod) == Some(want),
+                K::ReplicaSet => controlled_as(ControllerKind::ReplicaSet),
+                K::StatefulSet => controlled_as(ControllerKind::StatefulSet),
+                K::DaemonSet => controlled_as(ControllerKind::DaemonSet),
+                K::Job => controlled_as(ControllerKind::Job),
+                K::Deployment => {
+                    deployment().is_some()
+                        && controller
+                            .filter(|c| c.kind == ControllerKind::ReplicaSet)
+                            .is_some_and(|c| {
+                                let listed: Option<Vec<_>> = world
+                                    .listable("replicasets")
+                                    .and_then(|l| l.into_iter().map(map::replica_set).collect());
+                                listed.is_some_and(|l| {
+                                    l.iter().any(|rs| {
+                                        rs.uid == c.uid && rs.controller_uid == Some(want)
+                                    })
+                                })
+                            })
+                }
+                _ => false,
+            };
+            tied.then_some(pod)
         }
     }
 }
