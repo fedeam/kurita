@@ -1140,6 +1140,200 @@ async fn extra_marker_keys_mark_unknown() {
     assert_eq!(reading.managed_by, Some(ManagedBy::Unknown));
 }
 
+/// The walk starts only from the object the core establishes as the target: read with every UID
+/// the incident carries for it (and, for `D011`'s ReplicaSet, under the Deployment owner). Any
+/// other answer leaves `managed_by` unknown, never "not managed". Each case has its control: the
+/// same world with the right object, unmarked, is `None`.
+#[tokio::test]
+async fn the_walk_starts_only_from_the_incident_target() {
+    use Detection as D;
+    use ObjectKind as K;
+    /// A world without any GitOps marker, the Job without a CronJob, the ReplicaSets under `web`.
+    fn unmarked() -> World {
+        let mut w = world();
+        w.put(deployment_object(
+            Some(2),
+            3,
+            Some(3),
+            Some(("False", "ProgressDeadlineExceeded")),
+        ));
+        w.put(job_object(true, false));
+        w.put(pod_object(
+            POD,
+            None,
+            PodState::CrashLoop("Error"),
+            None,
+            "Always",
+        ));
+        w
+    }
+    fn with_uid(mut object: Value, n: u8) -> Value {
+        object["metadata"]["uid"] = json!(uid(n).to_string());
+        object
+    }
+    let regarding = |mut i: Incident, kind, n: Option<u8>| {
+        i.regarding = Some(Regarding {
+            kind,
+            uid: n.map(uid),
+        });
+        i
+    };
+    let named = |object: &str, regarding: Option<&str>| {
+        let mut n = names(object);
+        n.regarding = regarding.map(name);
+        n
+    };
+    let pod = incident(D::D001, K::Deployment, Some(DEPLOY));
+    let own_job = incident(D::D008, K::Job, Some(JOB));
+    let cron_job = regarding(
+        incident(D::D008, K::CronJob, Some(CRON)),
+        RegardingKind::Job,
+        Some(JOB),
+    );
+    let rs = regarding(
+        incident(D::D011, K::Deployment, Some(DEPLOY)),
+        RegardingKind::ReplicaSet,
+        Some(RS_NEW),
+    );
+    let claim = incident(D::D012, K::PersistentVolumeClaim, Some(CLAIM));
+    let hpa = incident(D::D013, K::HorizontalPodAutoscaler, Some(HPA));
+    let d014 = incident(D::D014, K::Deployment, Some(DEPLOY));
+    let rs_new = |owner| {
+        replica_set_object(
+            "web-new",
+            RS_NEW,
+            owner,
+            Some(2),
+            (0, 0),
+            true,
+            "registry.example.com/app:2",
+        )
+    };
+    // (what, incident, names, the object that replaces the right one)
+    let cases: Vec<(&str, Incident, Names, Option<Value>)> = vec![
+        (
+            "a Pod of another UID",
+            pod.clone(),
+            names("web"),
+            Some(with_uid(
+                pod_object(OTHER, None, PodState::CrashLoop("Error"), None, "Always"),
+                OTHER,
+            )),
+        ),
+        (
+            "D008, the own Job of another UID",
+            own_job.clone(),
+            names("nightly"),
+            Some(with_uid(job_object(true, false), OTHER)),
+        ),
+        (
+            "D008, the own Job and a regarding of another UID",
+            regarding(own_job.clone(), RegardingKind::Job, Some(SIBLING)),
+            named("nightly", Some("nightly")),
+            None,
+        ),
+        (
+            "D008, the Job regarding names of another UID",
+            cron_job.clone(),
+            named("nightly", Some("nightly")),
+            Some(with_uid(job_object(true, false), OTHER)),
+        ),
+        (
+            "D011, the ReplicaSet of another UID",
+            rs.clone(),
+            named("web", Some("web-new")),
+            Some(with_uid(rs_new(Some(DEPLOY)), OTHER)),
+        ),
+        (
+            "D011, the ReplicaSet not under the Deployment",
+            rs.clone(),
+            named("web", Some("web-new")),
+            Some(rs_new(None)),
+        ),
+        (
+            "D011, the ReplicaSet gone",
+            rs.clone(),
+            named("web", Some("web-gone")),
+            None,
+        ),
+        (
+            "D011, a regarding of another kind",
+            regarding(
+                incident(D::D011, K::Deployment, Some(DEPLOY)),
+                RegardingKind::StatefulSet,
+                None,
+            ),
+            named("web", Some("web-new")),
+            None,
+        ),
+        (
+            "D012, the claim of another UID",
+            claim.clone(),
+            names("data"),
+            Some(with_uid(claim_object("Pending", ""), OTHER)),
+        ),
+        (
+            "D013, the autoscaler of another UID",
+            hpa.clone(),
+            names("web"),
+            Some(with_uid(
+                autoscaler_object(
+                    ("False", "FailedGetResourceMetric"),
+                    ("True", "SucceededGetScale"),
+                ),
+                OTHER,
+            )),
+        ),
+        (
+            "D014, the Deployment of another UID",
+            d014.clone(),
+            names("web"),
+            Some(with_uid(
+                deployment_object(
+                    Some(2),
+                    3,
+                    Some(3),
+                    Some(("False", "ProgressDeadlineExceeded")),
+                ),
+                OTHER,
+            )),
+        ),
+    ];
+    for (what, incident, names, replacement) in cases {
+        let mut w = unmarked();
+        if let Some(replacement) = replacement {
+            w.put(replacement);
+        }
+        let fake = serve(w);
+        let reading = read(&fake.client, &incident, &names, &[]).await;
+        assert_eq!(reading.managed_by, Some(ManagedBy::Unknown), "{what}");
+        let decision = decide(
+            &incident,
+            &reading.observations,
+            &guards(reading.managed_by),
+        );
+        assert_eq!(decision.managed_by, Some(ManagedBy::Unknown), "{what}");
+    }
+    // The controls: the right objects, unmarked, are not managed.
+    for (what, incident, names) in [
+        ("a Pod", pod, names("web")),
+        ("D008, the own Job", own_job, names("nightly")),
+        (
+            "D008, the Job regarding names",
+            cron_job,
+            named("nightly", Some("nightly")),
+        ),
+        ("D011, the ReplicaSet", rs, named("web", Some("web-new"))),
+        ("D012", claim, names("data")),
+        ("D013", hpa, names("web")),
+        ("D014", d014, names("web")),
+    ] {
+        let fake = serve(unmarked());
+        let reading = read(&fake.client, &incident, &names, &[]).await;
+        assert_eq!(reading.managed_by, None, "{what}");
+    }
+}
+
 #[tokio::test]
 async fn the_walk_is_bounded() {
     // A Job owned by a Job owned by a Job...: at most MAX_WALK_READS owner reads, then unknown.

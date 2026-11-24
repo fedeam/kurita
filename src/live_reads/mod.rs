@@ -266,13 +266,20 @@ impl Reader<'_> {
         if own && incident.object.uid.is_none() {
             return None;
         }
-        let name = match (incident.regarding.is_some(), own) {
-            (true, _) => self.names.regarding.clone(),
-            (false, true) => Some(self.names.object.clone()),
+        let regarding = incident.regarding.and_then(|r| r.uid);
+        // The UIDs the core compares the Job read with (`check::job`): the walk starts from it
+        // only when they all match.
+        let (name, expected) = match (incident.regarding.is_some(), own) {
+            (true, true) => (
+                self.names.regarding.clone(),
+                [incident.object.uid, regarding],
+            ),
+            (true, false) => (self.names.regarding.clone(), [regarding, None]),
+            (false, true) => (Some(self.names.object.clone()), [incident.object.uid, None]),
             (false, false) => return None,
         };
         let got = self.get(Resource::Jobs, name.as_ref()).await;
-        let (read, start) = self.found(got, map::job);
+        let (read, start) = self.found(got, map::job, expected);
         self.live.job = read;
         start
     }
@@ -298,11 +305,22 @@ impl Reader<'_> {
                 let got = self
                     .get(Resource::ReplicaSets, self.names.regarding.clone().as_ref())
                     .await;
-                let (read, uid) = self.found(got, map::replica_set);
+                let own = owner.filter(|_| kind == ObjectKind::ReplicaSet);
+                let (read, uid) = self.found(got, map::replica_set, [r.uid, own]);
+                // With a Deployment owner, the ReplicaSet is the target only under it.
+                let controlled = match (&read, kind, owner) {
+                    (Read::Found(rs), ObjectKind::Deployment, Some(deployment)) => {
+                        rs.controller_uid == Some(deployment)
+                    }
+                    _ => true,
+                };
                 self.live.replica_set = read;
-                uid.or(start)
+                // A ReplicaSet the core cannot establish leaves the walk without a start, not
+                // with the Deployment's.
+                uid.filter(|_| controlled)
             }
-            Some(_) => start,
+            // The core cannot identify the target (`unconfirmable`): no walk.
+            Some(_) => None,
             None => {
                 let owner = owner?;
                 let keep = match kind {
@@ -333,7 +351,7 @@ impl Reader<'_> {
                 Some(&self.names.object.clone()),
             )
             .await;
-        let (read, start) = self.found(got, map::claim);
+        let (read, start) = self.found(got, map::claim, [self.incident.object.uid, None]);
         self.live.claim = read;
         start
     }
@@ -349,7 +367,7 @@ impl Reader<'_> {
                 Some(&self.names.object.clone()),
             )
             .await;
-        let (read, start) = self.found(got, map::autoscaler);
+        let (read, start) = self.found(got, map::autoscaler, [self.incident.object.uid, None]);
         self.live.autoscaler = read;
         start
     }
@@ -391,7 +409,8 @@ impl Reader<'_> {
         let got = self
             .get(Resource::Pods, self.names.sample_pod.clone().as_ref())
             .await;
-        let (read, _) = self.found(got, map::pod);
+        // The caller compares the Pod's UID with the sample's.
+        let (read, _) = self.found(got, map::pod, [None, None]);
         self.live.pod = read;
         match &self.live.pod {
             Read::Found(pod) => Some(pod.clone()),
@@ -405,7 +424,7 @@ impl Reader<'_> {
         let got = self
             .get(Resource::Deployments, Some(&self.names.object.clone()))
             .await;
-        let (read, _) = self.found(got, map::deployment);
+        let (read, _) = self.found(got, map::deployment, [Some(owner), None]);
         self.live.deployment = read;
         match &self.live.deployment {
             Read::Found(d) if d.uid == owner => Some(d.clone()),
@@ -422,14 +441,21 @@ impl Reader<'_> {
     }
 
     /// Maps a `get`'s object, keeps what the walk needs of it, and returns the typed read and the
-    /// object's UID.
-    fn found<T>(&mut self, got: Got, map: fn(&Value) -> Option<T>) -> (Read<T>, Option<Uid>) {
+    /// object's UID when it is every UID of `expected` the incident carries (`check::by_name`): an
+    /// object with another UID is read, for the core to compare, but the walk never starts from it.
+    fn found<T>(
+        &mut self,
+        got: Got,
+        map: fn(&Value) -> Option<T>,
+        expected: [Option<Uid>; 2],
+    ) -> (Read<T>, Option<Uid>) {
         match got {
             Got::Found(value) => match (map(&value), gitops::meta(&value, self.extra)) {
                 (Some(typed), Some(meta)) => {
                     let uid = meta.uid;
                     self.metas.insert(uid, meta);
-                    (Read::Found(typed), Some(uid))
+                    let established = expected.iter().flatten().all(|&want| want == uid);
+                    (Read::Found(typed), established.then_some(uid))
                 }
                 _ => (Read::Failed, None),
             },

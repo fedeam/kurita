@@ -122,8 +122,24 @@ object the plan already read is not read again.
 | An owner of another kind, an owner whose read is gone, fails or answers another UID, more than `MAX_OWNERS` owners, malformed metadata, more than `MAX_WALK_READS` reads | `unknown` |
 
 Argo CD alone is `argocd`, Flux alone is `flux`; both, or `unknown` without a named tool, is
-`unknown`; nothing is absent (`None`). A target the plan could not read, a sample Pod that
-answered another UID and a Deployment that is not the owner are `unknown`.
+`unknown`; nothing is absent (`None`).
+
+The walk starts only from a target the core establishes: the object read with every UID the
+incident carries for it, as the core compares them. Anything else leaves the walk without a start,
+and `managed_by` is `unknown`, never absent:
+
+| Target | Established when |
+|---|---|
+| The sample Pod | It answers the sample's UID |
+| The Deployment (Pod detections, `D011`, `D014`) | It answers the object's UID |
+| The Job (`D008`) | It answers the object's UID when the Job is the object, and `regarding`'s UID when the incident carries one |
+| The ReplicaSet `regarding` names (`D011`) | It answers `regarding`'s UID when there is one, the object's UID when the object is a ReplicaSet, and, under a Deployment object with a UID, its controller is that UID; a `regarding` of another kind establishes nothing |
+| A ReplicaSet from the list (`D011`) | The list keeps it: the object itself, or one the Deployment's UID controls |
+| The claim (`D012`), the autoscaler (`D013`) | It answers the object's UID |
+
+A read that is gone or fails establishes nothing either; `D011` does not fall back to the
+Deployment when the ReplicaSet `regarding` names is not established. The test
+`the_walk_starts_only_from_the_incident_target` pins each row.
 
 ## Memory
 
@@ -179,9 +195,9 @@ Not measured without a cluster; kind comes in a later part.
 
 Made here, each pinned by a test:
 
-- A sample Pod that answers another UID, or a Deployment that is not the owner, ends the plan and
-  the walk: `managed_by` is `unknown`. A target that was read is walked even when the core then
-  stops.
+- A target the core does not establish (another UID, gone, failed, not under the Deployment)
+  ends the walk: `managed_by` is `unknown`. A target that was established is walked even when the
+  core then stops.
 - The walk follows every owner reference, not only the controller.
 - A Pod without `imagePullPolicy` on a container, or with one the core does not know, is malformed;
   a memory limit of `0` is no limit, one over 2^53 bytes is malformed; a Pod with two controllers
