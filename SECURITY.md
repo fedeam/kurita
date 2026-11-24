@@ -50,9 +50,10 @@ from the first code that reads a cluster. Execution is not decided.
 The permissions of v0.1, in short (the exact rules are in 0006, point 11):
 
 - **Reads,** with `get` or `list`: Pods, Deployments, ReplicaSets, Jobs, PersistentVolumeClaims
-  and HorizontalPodAutoscalers, never with `watch`.
+  and HorizontalPodAutoscalers, never with `watch`. [0008](docs/adr/0008-contract-with-kausa.md),
+  proposed and not accepted, adds `list` and `watch` on kausa's incidents, never on a workload.
 - **Writes:** core Events (`create`), its own Lease, and its record, whose rules wait for `0008`,
-  proposed and not accepted; 0008 also proposes `list` and `watch` on kausa's incidents.
+  proposed and not accepted.
   No verb that changes a workload.
 - **Never reads:** Secrets, ConfigMaps, `pods/log`, Nodes or Events.
 

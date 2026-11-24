@@ -654,7 +654,9 @@ that the header and the `0008` bullet of "Left to other ADRs" leave to it. The p
 record what it would change in points 1, 2, 4, 5, 8, 9, 10 and 11 and in the planned design. Each
 takes effect only when 0008 is accepted, which needs its bars measured and kausa's ADR 0028
 accepted; until then the text above holds. Of that bullet, 0008 answers everything except how
-kausa checks the outcome, which stays a kausa ADR.
+kausa checks the outcome, which stays a kausa ADR. The kausa ADR that the header says was not
+written is kausa's ADR 0028, the machine-readable incident and the report of a remediation, now a
+proposal in design together with 0008.
 
 Update 2026-11-24, proposed in 0008 (its point 4): in point 4, the paragraph **Changed since
 detection** compares, for `D014`, the live Deployment's `metadata.generation` and revision
@@ -683,22 +685,24 @@ ReplicaSets; any other owner than a Deployment or a ReplicaSet still gives
 
 Update 2026-11-24, proposed in 0008 (its point 5): E1 no longer reads each Pod by the name in the
 incident. kurita lists the Pods of the namespace with its `list` on Pods, keeps those whose
-controller `ownerReference` has the UID of a ReplicaSet the incident's Deployment controls, and
-fixes each Pod's UID from that read; the incident carries the name and UID of one sample Pod
-only. E3 takes a Pod's failure time from the live Pod, not from kausa, which closes the first half
-of the known gap **E3's clock** in the planned design; which live field gives it is open in 0008.
-The second half, that kausa's 10-minute window leaves no Pod eligible at detection time, is not
-changed, and the `D009` row still yields `needs-human{no-safe-action}`.
+controller `ownerReference` has the UID of a ReplicaSet the incident's Deployment controls, the
+sample's ReplicaSet among them, and fixes each Pod's UID from that read; the incident carries the
+name and UID of one sample Pod only. E3 takes a Pod's failure time from the live Pod, not from
+kausa, which closes the first half of the known gap **E3's clock** in the planned design; which live
+field gives it is open in 0008. The second half, that kausa's 10-minute window leaves no Pod
+eligible at detection time, is not changed, and the `D009` row still yields
+`needs-human{no-safe-action}`.
 
 Update 2026-11-24, proposed in 0008 (its points 2, 10 and 11): kurita's record of point 8 is a
 Remediation (`remediations.kurita.fedeam.com/v1alpha1`), one immutable object per incident, in
 the incident's namespace, written only by kurita, for every outcome. It carries point 2's ids and
-parameters and point 8's fields in camelCase (`fromRevision`, `toRevision`, `managedBy`), and
-`raise-memory-limit`'s `from` as integer bytes, `fromBytes`; the ids and their values do not
+parameters and point 8's fields in camelCase (`fromRevision`, `toRevision`, `managedBy`), with two
+differences: `rollout-undo`'s `deployment` is the Remediation's `target`, not a parameter, and
+`raise-memory-limit`'s `from` is integer bytes, `fromBytes`. The ids and their values do not
 change. Its `decider` is `table` only: a model's choice is for the change that ships a model. The
 Event of point 8 is written after the record, reason `Proposed`, with a fixed note per action.
-The wire format is kausa's ADR 0028's: kausa's webhook may send a Remediation's action and time,
-after its own checks, and nothing else of it.
+The wire format is kausa's ADR 0028's: after its own checks, kausa's webhook sends the action id and
+the time from a Remediation, the result `proposed`, and the object from what kausa holds in memory.
 
 Update 2026-11-24, proposed in 0008 (its trust statement): in the threat model of point 1, the
 row **A compromised kausa** also forges the values the change check compares, and so can suppress

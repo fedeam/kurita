@@ -177,9 +177,10 @@ in kausa.
     bar.
   - Editors of kausa's namespace can read its webhook Secret and post to the receiver directly.
     It is true without this contract, and 0008's trust statement says so.
-- **Not changed:** 0007, whose point 7 list 0008 answers in its point 11; the CHANGELOG, since
-  nothing a user can notice changed; and the Architecture page's note that kausa's ADR 0027 is
-  proposed, which is still true of kausa's `main`.
+- **Not changed:** 0007, whose point 7 list 0008 answers in its point 11; and the CHANGELOG,
+  since nothing a user can notice changed. The Architecture page's "What has to exist first" was
+  left at first and corrected in review: the machine-readable Incident is kausa's ADR 0028, not
+  0027, and the record of a remediation is kurita's Remediation, not a kausa item.
 - **Follow-ups:** the seven bars of 0008, the items it lists as not verified (the metadata read of
   a ReplicaSet's annotations, the watcher's page size, the `/status` behaviour, the CEL cost, and
   which live field gives E3 its time), and then the reference pages, the chart and the code.
