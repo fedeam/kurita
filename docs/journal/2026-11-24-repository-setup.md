@@ -90,3 +90,22 @@ repository becomes public.
   publication. Dependabot alerts were enabled on this day (step 15). Still to do before
   publication: require actions pinned by SHA in the repository's Actions settings, which print
   `sha_pinning_required` `false` today (step 13).
+
+## Later the same day: the security model
+
+The request: decide the threat model and the action catalog, and write down how execution would be
+bounded without deciding it.
+
+- **Decided:** [0006. Propose from a closed, typed catalog checked again on live objects, and leave
+  execution to a later ADR bounded by an admission policy](../adr/0006-security-model-and-action-catalog.md),
+  for v0.1, which only proposes: the threat model, the vocabulary of ids, the catalog for `D001` to
+  `D014`, the GitOps markers, the opt-in keys, the proposal budget, the replicas and the read-only
+  permissions.
+- **Not decided:** execution. 0006 records a planned design (a Role per namespace and an admission
+  policy) and nine hypotheses to run in kind before an execution ADR can decide it.
+- **Found while writing 0006:** kausa keeps an incident's Pods by name, not by UID, and its `D014`
+  yields to a Pod incident of the same Deployment, so a stalled rollout usually arrives as a Pod
+  detection. Both shaped the preconditions; the first is left to `0008`.
+- **Aligned with 0006:** the [Security policy](../../SECURITY.md#threat-model),
+  [ARCHITECTURE.md](../../ARCHITECTURE.md) and the [Architecture](../explanation/architecture.md)
+  page no longer say that the security model ADR is not written. No design commitment changed.
