@@ -40,16 +40,17 @@ The name comes from *curita*, a band-aid in Rioplatense Spanish
 
 The design commitments in the [Security policy](../../SECURITY.md#design-commitments) are fixed:
 they come from invariants the maintainer approved with the plan that created the repository. The
-mechanisms for v0.1, which only proposes, are decided in [0006. Propose from a closed, typed
-catalog checked again on live objects, and leave execution to a later ADR bounded by an admission
-policy](../adr/0006-security-model-and-action-catalog.md): the threat model, the actions, their
-live checks and the permissions. The decider is decided in [0007. Decide with the rules table
-alone in v0.1, keep a model as an optional extension, and mark no action for
+mechanisms for v0.1, which only proposes, are decided in [0006. Propose from a closed, typed catalog
+checked again on live objects, and leave execution to a later ADR bounded by an admission
+policy](../adr/0006-security-model-and-action-catalog.md): the threat model, the actions, their live
+checks and the permissions. The decider is decided in [0007. Decide with the rules table alone in
+v0.1, keep a model as an optional extension, and mark no action for
 execution](../adr/0007-the-decider.md): the table did not meet the bars, so no action is marked for
-execution and the execution ADR is not written in this round of work. The contract between kausa
-and kurita is proposed, not accepted, in [0008](../adr/0008-contract-with-kausa.md) and in kausa's
-ADR 0028; execution is the subject of an ADR not written as of 2026-11-24. Everything below that
-describes one of those is the starting design, to be confirmed or changed by those ADRs.
+execution and the execution ADR is not written in this round of work. The contract between kausa and
+kurita is proposed, not accepted, in [0008](../adr/0008-contract-with-kausa.md), with kausa's half
+being written at the same time as kausa's ADR 0028; execution is the subject of an ADR not written
+as of 2026-11-24. Everything below that describes one of those is the starting design, to be
+confirmed or changed by those ADRs.
 
 ## How it is meant to work with kausa
 
@@ -100,10 +101,11 @@ undo needs, and none before; and two get a change to manifests proposed: the ima
 ## What has to exist first
 
 - **In kausa:** the fact statement (kausa's ADR 0027, proposed as of 2026-11-24); the
-  machine-readable Incident and the report of a remediation (kausa's ADR 0028, proposed); and the
+  machine-readable Incident and the report of a remediation, being written at the same time as
+  0008 as kausa's ADR 0028, the number kausa will give it; and the
   close-of-incident report with its per-action check, a later kausa ADR.
 - **In kurita:** the contract with kausa ([0008](../adr/0008-contract-with-kausa.md), proposed,
   not accepted), with the Remediation that records what kurita proposed, designed together with
-  kausa's ADR 0028, with the
+  kausa's half, with the
   typed data [0007](../adr/0007-the-decider.md) found missing; and, for execution, a new
   measurement on cases the table's author has not seen.

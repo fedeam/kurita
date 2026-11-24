@@ -182,20 +182,22 @@ in kausa.
   left at first and corrected in review: the machine-readable Incident is kausa's ADR 0028, not
   0027, and the record of a remediation is kurita's Remediation, not a kausa item.
 - **Changed in review,** each towards proposing less, refining the chosen design:
-  - **The cap of 500 records is shared across namespaces** and evicts by `creationTimestamp`. A
-    tenant with about 600 incidents could push out another namespace's records still inside the
-    6-hour window, and the next term would rebuild the budget without them. So a term that starts
-    at the cap, with its oldest record younger than 6 hours, proposes no acting id in the cluster
-    until 6 hours after that record; the cost, a tenant silencing acting proposals for that long,
+  - **The cap of 500 records is shared across namespaces.** As first written, the sweep evicted
+    the oldest past the cap, so a tenant with about 600 incidents could push out another
+    namespace's records still inside the 6-hour window, and the next term would rebuild the budget
+    without them. A first fix, a rule read at the start of a term, could be defeated by deleting
+    a single record, and was replaced in the second round: the sweep never deletes a record
+    younger than 6 hours, and while 500 records exist kurita creates none. Retention can no longer
+    widen the budget; the cost, 500 young records silencing kurita until the oldest passes 6 hours,
     is stated in 0008.
-  - **The trust statement names what a writer of Remediations does outside its namespace:**
-    forged records spend the next term's cluster budget, and push genuine records out through the
-    cap. The budget counts a record at its server-set `creationTimestamp`, not at `proposedAt`,
-    which a writer sets.
+  - **The trust statement names what a writer of Remediations does outside its namespace:** forged
+    records spend the next term's cluster budget, and, until the second round changed the sweep,
+    could push genuine records out through the cap. The budget counts a record at its server-set
+    `creationTimestamp`, not at `proposedAt`, which a writer sets.
   - **kurita decides an Incident only while it is younger than 6 hours,** because a claim can live
     less than its Incident (7 days against kausa's up to 30, or the cap), and an old Incident with
-    no record would be decided again after a restart. What remains, a deleted record decided
-    again in a new term, is in the trust statement.
+    no record would be decided again after a restart. What remains, one more decision for each
+    record deleted while its Incident is younger than 6 hours, is in the trust statement.
   - **The reader roles:** the first text said no verb was aggregated to `edit` or `admin`, which is
     false, since the built-in `view` aggregates to `edit` and `edit` to `admin`. Only read verbs
     reach them, and the `can-i` test checks the three roles.
@@ -212,6 +214,23 @@ in kausa.
     a term skips Incidents already claimed, with a bar counting the creates after a relist; and an
     acting id needs the target's UID confirmed live, and for `D001` to `D005` a sample Pod still
     controlled by one of the Deployment's ReplicaSets.
+- **Changed in the second round of review:**
+  - **`delete-evicted-pods` is a candidate for no detection in v0.1,** and `D009` yields
+    `needs-human{no-safe-action}` whatever the live list holds. The Incident carries a sample Pod,
+    not the failing Pods, so 0008 departs from 0006 E1 and lists the Pods live; a live list holds
+    Pods evicted before the incident, which could satisfy E3, so the first text's "`D009` still
+    yields `needs-human{no-safe-action}`" did not follow without the rule.
+  - **The residue of not comparing the generation for `D001` to `D005`** is stated: a scale other
+    than to 0, and changes of `strategy`, `minReadySeconds`, `progressDeadlineSeconds` or
+    `revisionHistoryLimit`, pass unflagged; none changes the Pod template the undo restores. The
+    first text said the revision erred only towards not acting.
+  - **The CEL rules bound `needs-human`'s reasons too,** which the first text left open to
+    `not-reproduced` and `target-replaced`.
+  - **Smaller corrections:** kausa's ADR 0028 is described as being written, not as an existing
+    proposal; the 1.80 MiB of kausa's prototype was measured in kind, for the queue and the table
+    of notified fingerprints together, not on the Raspberry Pis, so the upper ratio errs high; the
+    rejected 3 MiB bar is in Alternatives; bar 8 is pass or fail and bar 6 is observational; how
+    kausa looks its Incident up is left to its ADR.
 - **Follow-ups:** the nine bars of 0008, the items it lists as not verified (the metadata read of
   a ReplicaSet's annotations, the watcher's page size, the `/status` behaviour, the CEL cost, and
   which live field gives E3 its time), and then the reference pages, the chart and the code.

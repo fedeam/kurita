@@ -65,7 +65,8 @@ repository. For v0.1, which only proposes, the mechanisms are decided in
 [0006](docs/adr/0006-security-model-and-action-catalog.md) and, for the decider and what it
 receives, in [0007](docs/adr/0007-the-decider.md), except the record that carries what kurita
 proposes (`0008`). That record and the contract between kausa and kurita are proposed, not
-accepted, in [0008](docs/adr/0008-contract-with-kausa.md) and in kausa's ADR 0028; the mechanisms
+accepted, in [0008](docs/adr/0008-contract-with-kausa.md), with kausa's half being written at the
+same time as kausa's ADR 0028, the number kausa will give it; the mechanisms
 of execution are the subject of an ADR not written as of 2026-11-24; whether a model may receive
 what kurita derives is left by 0007 to the change that ships one.
 Each commitment will be backed by tests, and by end-to-end checks where it can be, before the

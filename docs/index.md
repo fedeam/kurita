@@ -14,8 +14,9 @@ catalog of v0.1, which only proposes ([0006](adr/0006-security-model-and-action-
 execution has a planned design, not decided. The decider of v0.1 is the rules table alone, and since
 it did not meet the bars measured against labelled cases, no action is marked for execution
 ([0007](adr/0007-the-decider.md)). The contract with kausa is proposed, not accepted
-([0008](adr/0008-contract-with-kausa.md)), together with kausa's ADR 0028, the machine-readable
-incident that kurita would read; acceptance waits for their bars to be measured. Pending: the
+([0008](adr/0008-contract-with-kausa.md)); kausa's half, the machine-readable incident that
+kurita would read, is being written at the same time as kausa's ADR 0028, the number kausa will
+give it; acceptance waits for their bars to be measured. Pending: the
 execution ADR with the experiments in kind it depends on (K1 to K9 in 0006), not in this round of
 work.
 
