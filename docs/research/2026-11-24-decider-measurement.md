@@ -243,7 +243,9 @@ that agree at the action level:
 - **The model runs did not measure the draft's candidate set.** The draft made `none` a candidate
   for every detection; the table does not add it (see [The earlier draft of
   0006](#the-earlier-draft-of-0006)). So a model could only choose among the row's own candidates,
-  on the 21 cases where there were two or more, and never decline.
+  on the 21 cases where there were two or more, and was never offered `none`. It could still
+  choose the row's last candidate, which does not act: an `inspect`, or
+  `needs-human{no-safe-action}` for `D009`.
 - **The model received what kurita derives.** The options were the table's candidates and the
   state held kurita's live reads, not only kausa's facts. Whether a model may receive those is
   left open by 0006 (point 12).
@@ -278,14 +280,21 @@ differences:
   fields). Proposed only.
 - `set-image-pull-policy`: `container`, `Never` → `IfNotPresent`. Proposed only.
 
-The table never emits `not-opted-in`, `gitops-managed`, `policy-missing` or `controller-owned`:
-the schema carries no data for them.
+The table never emits `controller-owned`, `policy-missing`, `not-opted-in` or `gitops-managed`.
+For `controller-owned` and `policy-missing` the schema carries no data: no `ownerReference` of the
+Deployment, nothing about an admission policy. `not-opted-in` and `gitops-managed` are different:
+the schema has `live.opt_in` and `live.gitops`, and the table does not read them. In the draft
+both bear on execution only: "A managed object still gets its proposal, with `managed_by`" (point
+6), and "Until then, a v0.1 proposal says nothing about opt-in" (point 7). The table only
+proposes, so it gives the row's candidates whatever those two fields say, and adds no
+`managed_by`.
 
 **A standing `none` candidate.** The draft made `none` a candidate for every detection, where the
 merged text puts `needs-human{no-safe-action}`. The table does not implement it: it answers
 `none{no-candidate}` only for a detection with no row, or when a row yields no candidate, and
 never adds a do-nothing candidate to a row's list. So a model, asked only when the row gave two or
-more candidates, could never decline (Limits).
+more candidates, was never offered `none`; the last candidate of each such row does not act
+(Limits).
 
 **Rollout preconditions.** In the draft, R1: the live Deployment has the incident's owner UID, is
 not paused, and its observed generation is at least its generation. R2 and R3: as in the merged
