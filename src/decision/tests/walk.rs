@@ -3,9 +3,9 @@
 //! decisions). Every decision must be in [`allowed`]'s table for its detection, and the walk must
 //! reach every allowed outcome except the ones listed as unreachable.
 //!
-//! The invariants do not use the preconditions the implementation recorded: for each proposal they
-//! recompute from the inputs, as 0006 §4, §5 and §9 and ADR 0008 (proposed) write them, the owner's
-//! identity, R1 to R6 and the change since detection for an undo, E1 to E4 and the exact Pods for
+//! The invariants do not use the preconditions the implementation recorded: for each proposal
+//! they recompute from the inputs, as 0006 §4, §5 and §9 and ADR 0008 (proposed) write them, the
+//! owner's identity, R1 to R6 and the change since detection for an undo, E1 to E4 and the exact Pods for
 //! a deletion, the container and its live value for the other acting ids, and the object of an
 //! `inspect`.
 
@@ -597,8 +597,8 @@ fn highest_below(
 }
 
 /// Recomputes, from the inputs and 0006 §4's text, everything a `rollout-undo` needs: the change
-/// since detection unchanged (ADR 0008 (proposed), point 4), R1 to R4, a non-empty `differs`, and
-/// R5 and R6 on the rows 0007 point 5 makes strict.
+/// since detection unchanged (ADR 0008 (proposed), the change check), R1 to R4, a non-empty
+/// `differs`, and R5 and R6 on the rows 0007 point 5 makes strict.
 fn check_undo(world: &World, undo: &RolloutUndo) -> Result<(), &'static str> {
     let incident = &world.incident;
     let detection = incident.detection;

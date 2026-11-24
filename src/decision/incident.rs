@@ -1,8 +1,8 @@
 //! The typed facts of one kausa incident that the decision uses.
 //!
-//! A subset of the `Incident` spec that `0008` will record (section 5 of the design judgment for
-//! kausa 0028 and kurita 0008): the detection selects the row, and the other facts name the
-//! objects to check and carry the values of the change since detection. The fingerprint, the
+//! A subset of the `Incident` spec of ADR 0008 (proposed), not what kausa sends today; change it
+//! when 0008 changes the `Incident` spec. The detection selects the row, and the other facts name
+//! the objects to check and carry the values of the change since detection. The fingerprint, the
 //! times, the counts and the container name are not here: the decision does not use them, and the
 //! part that writes the record takes them from the incident itself. No field holds text.
 

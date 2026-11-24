@@ -6,7 +6,7 @@
 use std::fmt;
 
 /// The largest value the record's integers may hold: 2^53, so that every reader of the JSON
-/// record sees the exact number (the bound of the judgment's §5 `Remediation` spec).
+/// record sees the exact number (the bound of the `Remediation` spec of ADR 0008 (proposed)).
 pub const MAX_RECORD_INTEGER: u64 = 1 << 53;
 
 /// A Kubernetes object UID, kept as its 16 bytes. Compared only for equality.
@@ -142,7 +142,7 @@ impl Revision {
     }
 }
 
-/// A memory limit in bytes: 1 to 2^53 (`raiseMemoryLimit.fromBytes` in the judgment's §5).
+/// A memory limit in bytes: 1 to 2^53 (`raiseMemoryLimit.fromBytes` in ADR 0008 (proposed)).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct Bytes(u64);
 

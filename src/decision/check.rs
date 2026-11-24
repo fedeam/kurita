@@ -274,8 +274,8 @@ fn by_uid<T>(read: &Read<T>, uid: Uid, uid_of: impl Fn(&T) -> Uid) -> Result<&T,
 
 /// Finds the incident's object among what was read, by kind and UID.
 ///
-/// Reading: the `Incident` spec makes the object's UID optional (judgment §5). Without it, the
-/// object read by name cannot be told from a replacement, so kurita cannot identify it:
+/// Reading: ADR 0008 (proposed) makes the object's UID optional in the `Incident` spec. Without
+/// it, the object read by name cannot be told from a replacement, so kurita cannot identify it:
 /// `needs-human{unconfirmable}` (0006 §5), the closest listed reason, rather than a guess.
 fn identify<'a, T>(
     incident: &Incident,
@@ -295,9 +295,9 @@ fn identify<'a, T>(
 /// `D008`: the Job's `Failed` condition, read by the owner's name and UID.
 ///
 /// Reading: only a Job that is its own owner is read. 0006 §4 gives `needs-human{unconfirmable}`
-/// for a Job with a controller of any kind; the judgment's §5 ("`regarding` closes `D008`") would
-/// let `0008` carry that Job's name, but no ADR has amended the row yet, so `regarding` changes
-/// nothing here: the reading that proposes less.
+/// for a Job with a controller of any kind; ADR 0008 (proposed) would read the Job that
+/// `regarding` names, but it is not accepted, so `regarding` changes nothing here: the reading that
+/// proposes less.
 pub(crate) fn job<'a>(incident: &Incident, live: &'a Observations) -> Result<&'a LiveJob, Stop> {
     let job = identify(incident, ObjectKind::Job, &live.job, |j| j.uid)?;
     if job.failed {
@@ -312,9 +312,9 @@ pub(crate) fn job<'a>(incident: &Incident, live: &'a Observations) -> Result<&'a
 ///
 /// Readings: a Deployment owner is read live with its UID first, as for a Pod detection
 /// ([`owner`]): another UID or gone is `none{target-replaced}`. When the incident carries
-/// `regarding` (judgment §5, "`regarding` closes `D011`"), only the ReplicaSet it names, by UID,
-/// counts; a `regarding` of another kind, or without a UID, is unconfirmable. Without
-/// `regarding`, 0006's rule applies as written.
+/// `regarding` (ADR 0008 (proposed): the object an Event incident is about), only the ReplicaSet
+/// it names, by UID, counts; a `regarding` of another kind, or without a UID, is unconfirmable.
+/// Without `regarding`, 0006's rule applies as written.
 pub(crate) fn replica_failure<'a>(
     incident: &Incident,
     live: &'a Observations,
@@ -433,12 +433,12 @@ pub(crate) enum Change {
     /// A live value differs: `needs-human{changed-since-detection}` before any candidate.
     Changed,
     /// The check cannot run: the row's undo candidates are skipped (0006 §4, "Until `0008`
-    /// lands"; judgment §5, kurita 0008 point 4).
+    /// lands"; ADR 0008 (proposed), the change check).
     CannotRun,
 }
 
-/// The change since detection, for the rows with a `rollout-undo` candidate (judgment §5,
-/// kurita 0008 point 4): `D014` compares the live Deployment's generation and revision with the
+/// The change since detection, for the rows with a `rollout-undo` candidate (ADR 0008 (proposed),
+/// the change check): `D014` compares the live Deployment's generation and revision with the
 /// incident's `deployment`; `D001` to `D005` compare the live Deployment's revision with
 /// `sample.controller.revision`, and the newest live ReplicaSet with `sample.controller.uid`.
 ///
