@@ -755,6 +755,7 @@ extends its window. "Records the outcome once" is once per Incident: each Incide
 spent limit gets one `needs-human{cooldown}` or `needs-human{budget}` record and nothing more.
 So in point 1, a tenant's forged Event incident "spends the budget" only when kurita's live read
 confirms the failure it names, and one namespace spends at most 10 of the cluster's 60 in an
-hour while the holder decides one Incident at a time (0008 point 8). In point 2, `inspect{node}`
-names the Pod whose node to look at, not a Node, which kurita never reads (point 11); its fixed
-command checks the Pod's UID, then reads its `spec.nodeName`.
+hour while the holder decides one Incident at a time (more by the creates in flight across a Lease
+handover, 0008 point 8). In point 2, `inspect{node}` names the Pod whose node to look at, not a
+Node, which kurita never reads (point 11); its fixed command reads the Pod's UID and
+`spec.nodeName` in one `get` and describes the node only when the UID is the recorded one.

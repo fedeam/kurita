@@ -294,8 +294,9 @@ names in `inspect.object` the object its command starts from, identified live by
 differ from the target (the Job of a CronJob's incident, the sample Pod of a Deployment's). For
 `what: node` it is that Pod, never a Node: kurita reads no Node (0006 point 11), and the fixed
 command reads the Pod's `spec.nodeName`, which the API server does not let change once set, and
-describes that node, so the person who runs it needs read on Nodes. The command first compares
-the Pod's `metadata.uid` with the recorded `uid` and describes no node when they differ: the
+describes that node, so the person who runs it needs read on Nodes. The command reads the Pod's
+`metadata.uid` and `spec.nodeName` in one `get`, compares that UID with the recorded `uid`, and
+describes no node when they differ, so a replacement between two reads cannot pass the check: the
 record is kept `remediations.days` days, and a Pod of the same name, a StatefulSet's for one, can
 replace the Pod named in that time. The command's text is the reference page's, written with the
 code. No node name is written by kurita or sent by kausa. The other parameters are 0006 point
@@ -340,9 +341,9 @@ gives the Incidents already claimed, and kurita skips them without a create. Wha
 deletion: for each Remediation that a principal deletes (the trust statement lists who can) while
 its Incident still exists and is younger than 6 hours, the next term decides that Incident once
 more; a later Incident of the same namespace and fingerprint inside the window is counted
-without the deleted record; and, for a record deleted within the last hour, the namespace and
-cluster windows of that hour count one record fewer, for any fingerprint in any namespace. kurita's
-own sweep never causes this (point 8).
+without the deleted record; and, for a counted record (point 8) deleted within the last hour, the
+namespace and cluster windows of that hour count one record fewer, for any fingerprint in any
+namespace. kurita's own sweep never causes this (point 8).
 
 ### 4. Changed since detection
 
@@ -459,18 +460,18 @@ its table and this point's cap bound the work. Within a term, one namespace adds
 kurita's records to the cluster's 60 in any hour, since its eleventh is `needs-human{budget}`,
 under the holder's rule below. A record counts while it is younger than the window (a default).
 Its per-fingerprint window is keyed by the namespace and the fingerprint, never by the fingerprint
-alone: kausa's fingerprint
-is not cryptographic and, for an Event incident, hashes text that the Event's writer chooses. A
-record counts at its `metadata.creationTimestamp`, which the API server sets, never at its
-`proposedAt`, which any writer of Remediations sets. The holder of the Lease lists the
-Remediations at the start of its term, so a restart or a failover does not refill a window; during
-the term it counts from that list and its own creates and deletes. The holder decides one
-Incident at a time, or counts a create in flight before the next decision reads the counts, so no
-two decisions read the same counts. Records that others create or delete during a term count from
-the next term's list. So do the creates of the previous holder that land after the new holder's
-list, and for that term the counts can be short by them: by at most one create, if the previous
-holder decides one Incident at a time and sends no create once its term has ended, which rests
-on the Lease's timings and is not verified ("Not verified").
+alone: kausa's fingerprint is not cryptographic and, for an Event incident, hashes text that the
+Event's writer chooses. A record counts at its `metadata.creationTimestamp`, which the API server
+sets, never at its `proposedAt`, which any writer of Remediations sets. The holder of the Lease
+lists the Remediations at the start of its term, so a restart or a failover does not refill a
+window; during the term it counts from that list and its own creates and deletes. The holder
+decides one Incident at a time, or counts a create in flight before the next decision reads the
+counts, so no two decisions read the same counts. Records that others create or delete during a
+term count from the next term's list. So do the creates of the previous holder that land after
+the new holder's list, and for that term the counts can be short by them: by the creates the
+previous holder had in flight, one if it decides one Incident at a time, provided it sends no
+create once its term has ended, which rests on the Lease's timings and is not verified ("Not
+verified").
 
 The part that lists the Remediations, written with the code, is tested on these rules: `none`
 and `needs-human` records, every reason, count in no window; an `inspect` record counts in all
@@ -621,12 +622,13 @@ a new create, or a create with any valid `spec`.
   - delete Remediations: for each deleted record whose Incident still exists and is younger than 6
     hours, kurita's next term decides that Incident once more, and a later Incident of the same
     namespace and fingerprint inside the window is counted without the deleted record (point 3).
-    Whatever its Incident, a record deleted within the last hour also leaves the namespace and
-    cluster windows of that hour counting one record fewer, for any fingerprint in any namespace: so
-    deleting up to 60 records made within the last hour lets the next term propose up to 60 more in
-    that hour, above the cluster limit. It is the one case here that can make kurita propose more
-    than 0006 point 9 allows, in any of its windows. Whoever can delete a namespace does the same
-    for that namespace's records, and its Incidents go with them.
+    Whatever its Incident, a counted record (point 8) deleted within the last hour also leaves the
+    namespace and cluster windows of that hour counting one record fewer, for any fingerprint in
+    any namespace: so deleting up to 60 counted records made within the last hour lets the next
+    term propose up to 60 more in that hour, above the cluster limit. It is the one case here
+    that can make kurita propose more than 0006 point 9 allows, in any of its windows. Whoever can
+    delete a namespace does the same for that namespace's records, and its Incidents go with
+    them.
 
 **Whoever can create Events in N**, which the built-in `edit` role in N can, writes no Incident but
 chooses, through kausa, what some of kausa's Incidents in N say (kausa's ADR 0028): the
@@ -639,9 +641,9 @@ owner kausa holds for a Pod of N it has seen.
   which spends kurita's budget for its namespace and fingerprint, and the cluster's, only when it
   is an `inspect`, that is when the live read confirmed a failing object of N: one such object,
   named with its UID in Events with new fingerprints, is enough to spend N's 10 an hour, and N
-  adds at most 10 an hour to the cluster's 60 while kurita decides one Incident at a time
-  (point 8). Each also takes a place in kausa's table
-  of created Incidents (point 1). 500 of them in 6 hours stop new Incidents in every namespace
+  adds at most 10 an hour to the cluster's 60 while kurita decides one Incident at a time (more by
+  the creates in flight across a Lease handover, point 8). Each also takes a place in kausa's
+  table of created Incidents (point 1). 500 of them in 6 hours stop new Incidents in every namespace
   until the oldest of them passes 6 hours, and for as long as the writer goes on: one create
   every 6 × 3,600 / 500 = 43.2 seconds holds the stop. The records
   kurita makes of those Incidents also bring it to its cap of 500 (point 8) for as long. With
@@ -686,8 +688,9 @@ owner kausa holds for a Pod of N it has seen.
      with `edit`), the writer picks a new fingerprint per Event, which sidesteps the
      per-fingerprint window, and gets up to 10 counted `inspect` an hour in N, 10 of the
      cluster's 60; N's eleventh is `needs-human{budget}`, since kurita decides one Incident at a
-     time (point 8). Filling the cluster window, so that
-     genuine incidents of every namespace get `needs-human{budget}`, takes that in 6 namespaces.
+     time (more by the creates in flight across a Lease handover, point 8). Filling the cluster
+     window, so that genuine incidents of every namespace get `needs-human{budget}`, takes that in
+     6 namespaces.
 
   It is bounded by kausa's create gate and table (point 1) and by kausa's bound on `remediation`
   messages.
@@ -816,11 +819,12 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   adds at most 10 to the cluster's window" rests. Test, with the part that lists the
   Remediations: deliver 100 confirmable Incidents in N concurrently in one term, and expect 10
   counted records and a cluster count of 10.
-- **What the previous holder still creates after a handover** (point 8): at most one create, if
-  it decides one Incident at a time and sends none once its term has ended, which rests on the
-  Lease's timings. Test: in kind with two replicas, pause the holder while it decides, let the
-  other take the Lease and list the Remediations, resume the first, and count the creates it
-  sends after that list; expect at most one.
+- **What the previous holder still creates after a handover** (point 8): the creates it had in
+  flight, one if it decides one Incident at a time, provided it sends none once its term has
+  ended, which rests on the Lease's timings. Test: in kind with two replicas, pause the holder
+  while it decides, let the other take the Lease and list the Remediations, resume the first, and
+  count the creates it sends after that list; expect no more than it had in flight, one when it
+  decides one Incident at a time.
 - **That an OOM kill of a container with no memory limit produces a `SystemOOM` Event on the
   Node.** It matters only to whether `node` is the right `what` for `D003`. Test: in kind, cap a
   node's memory, run a container with no limit that exhausts it, and compare the Node's Events
