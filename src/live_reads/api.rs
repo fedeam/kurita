@@ -701,3 +701,30 @@ impl<'de> de::Deserialize<'de> for MetaKey {
         deserializer.deserialize_str(V)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::mem::size_of;
+
+    use serde_json::{Map, Number, Value};
+
+    use super::{ENTRY_BYTES, NODE_BYTES};
+
+    // Why this test exists: `NODE_BYTES` and `ENTRY_BYTES` count the nodes of the standard
+    // library's B-tree with a 32-byte `Value`, which holds only while `serde_json` is built without
+    // `preserve_order` (a `Map` would be an `IndexMap`, with other nodes) and without
+    // `arbitrary_precision` (a `Number` would hold a `String`). Kurita asks for neither, but any
+    // dependency can turn either on through cargo's feature unification, and the value budget
+    // would then undercount the heap without anything else failing.
+    #[test]
+    fn the_node_arithmetic_holds_for_this_serde_json() {
+        // Without `preserve_order`, a map is a B-tree: its keys iterate sorted, not in text order.
+        let map: Map<String, Value> = serde_json::from_str(r#"{"b":1,"c":2,"a":3}"#).unwrap();
+        assert_eq!(map.keys().collect::<Vec<_>>(), ["a", "b", "c"]);
+        // Without `arbitrary_precision`, a number is a `u64`, an `i64` or an `f64` and a tag.
+        assert_eq!(size_of::<Number>(), 16);
+        // The sizes the arithmetic multiplies, on a 64-bit target: 728 and 146 bytes.
+        assert_eq!(size_of::<Value>(), 32);
+        assert_eq!((NODE_BYTES, ENTRY_BYTES), (728, 146));
+    }
+}
