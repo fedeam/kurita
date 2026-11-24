@@ -46,7 +46,8 @@ pub enum InspectWhat {
     PreviousLogs,
     /// The Pod's Events.
     PodEvents,
-    /// The Pod's node.
+    /// The node of the Pod named, which the command reads from the Pod's `spec.nodeName`; kurita
+    /// names the Pod, never a Node.
     Node,
     /// The namespace's quotas.
     Quota,
@@ -183,6 +184,13 @@ impl Outcome {
             self,
             Outcome::None(_) | Outcome::NeedsHuman(_) | Outcome::Inspect(_)
         )
+    }
+
+    /// Whether the record counts in the budget's windows (0008 point 8): a proposal, that is
+    /// `inspect` or an acting id. `none` and every `needs-human`, `cooldown` and `budget`
+    /// included, count in none, so a record that reports a limit never extends it.
+    pub fn spends_budget(&self) -> bool {
+        self.is_acting() || matches!(self, Outcome::Inspect(_))
     }
 }
 

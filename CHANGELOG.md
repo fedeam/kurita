@@ -18,5 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [ADR 0008](docs/adr/0008-contract-with-kausa.md) is accepted: one pure function from a typed
   incident, typed live observations and the guards to one proposed outcome of the closed
   vocabulary of [ADR 0006](docs/adr/0006-security-model-and-action-catalog.md), in the order of
-  [ADR 0007](docs/adr/0007-the-decider.md), with every rule as 0008 (proposed) states it but
-  `inspect{node}`'s target, left undecided.
+  [ADR 0007](docs/adr/0007-the-decider.md), with every rule as 0008 (proposed) states it.
+- ADR 0008 decides its two open items: a record counts in the proposal budget's windows only when
+  its action is `inspect` or an acting id (`Outcome::spends_budget`), so a limit's own
+  `needs-human` record never extends its window, and `inspect{node}` names the sample Pod, never
+  a Node.

@@ -919,7 +919,7 @@ fn check_invariants(world: &World, decision: &Decision) -> Result<(), &'static s
     {
         return Err("the decision's fields");
     }
-    let proposes = outcome.is_acting() || matches!(outcome, Outcome::Inspect(_));
+    let proposes = outcome.spends_budget();
     let budget = world.guards.budget;
     let (fingerprint, namespace, cluster) = ADR_BUDGET;
     if proposes

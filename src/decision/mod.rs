@@ -2,9 +2,7 @@
 //!
 //! It implements
 //! [ADR 0008](https://github.com/fedeam/kurita/blob/main/docs/adr/0008-contract-with-kausa.md)
-//! as merged, while 0008 is `proposed`, in every rule but one left undecided: `inspect{node}` for
-//! `D003` and `D010` names the Pod, where 0008 point 2 says an `inspect` names the object its
-//! command reads. The docs cite 0008 as "0008 point N".
+//! as merged, while 0008 is `proposed`. The docs cite 0008 as "0008 point N".
 //! Nothing runs the core: the binary does not call it, and no release wires it before 0008 is
 //! accepted.
 //!
@@ -28,8 +26,9 @@
 //! The rules on clocks and counts belong to the part that reads Incidents and Remediations, not
 //! to the core: deciding an Incident only while it is younger than 6 hours by its
 //! `creationTimestamp` (0008 point 3), creating nothing while 500 or more records exist (0008
-//! point 8), and counting the budget's windows from the Remediations, the fingerprint's keyed by
-//! namespace and fingerprint, each record at its `creationTimestamp` (0008 point 8). The budget
+//! point 8), and counting the budget's windows from the Remediations, counting only proposals,
+//! `inspect` and acting ids (0008 point 8), the fingerprint's keyed by namespace and fingerprint,
+//! each record at its `creationTimestamp` (0008 point 8). The budget
 //! reaches the core only as the counts of [`BudgetUse`].
 //!
 //! Every outcome is proposed only ([`Mode::Proposed`]). Opt-in (0006 §7) is not an input: it

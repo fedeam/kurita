@@ -747,3 +747,15 @@ on `remediations`, and `remediations/status`. The `watch` is on kausa's incident
 workload, so the "Never" line below the table stands. A ClusterRole with `get`, `list` and `watch`
 on `remediations` is aggregated to `view` only, and so reaches `edit` and `admin` through the
 aggregation of the built-in roles; no write verb is aggregated.
+
+Update 2026-11-24, proposed in 0008 (its points 2 and 8): in point 9, a proposal is a record
+whose action is `inspect` or an acting id, and only those count in each window; `none` and every
+`needs-human`, `cooldown` and `budget` included, count in none, so a limit's own record never
+extends its window. "Records the outcome once" is once per Incident: each Incident that meets a
+spent limit gets one `needs-human{cooldown}` or `needs-human{budget}` record and nothing more.
+So in point 1, a tenant's forged Event incident "spends the budget" only when kurita's live read
+confirms the failure it names, and one namespace spends at most 10 of the cluster's 60 in an
+hour while the holder decides one Incident at a time (more by the creates in flight across a Lease
+handover, 0008 point 8). In point 2, `inspect{node}` names the Pod whose node to look at, not a
+Node, which kurita never reads (point 11); its fixed command reads the Pod's UID and
+`spec.nodeName` in one `get` and describes the node only when the UID is the recorded one.
