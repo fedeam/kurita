@@ -5,7 +5,7 @@
 - Amends: [0006. Propose from a closed, typed catalog checked again on live objects, and leave
   execution to a later ADR bounded by an admission policy](0006-security-model-and-action-catalog.md),
   on the rows `D001`, `D004` and `D014` only (point 5); 0006 records it in `Update 2026-11-24`
-  paragraphs next to its vocabulary and its catalog.
+  paragraphs at its end.
 
 ## Context
 
@@ -40,9 +40,10 @@ cases](../research/2026-11-24-decider-measurement.md). In short:
   candidates.
 - **The prototype follows an earlier draft of 0006,** not the merged text. The merged 0006 differs
   where it matters most here: it proposes no `rollout-undo` until `0008`, it has no `tune-probe`,
-  and `D006`, and `D008` for a Job with a controller, give `needs-human{unconfirmable}` where the
-  draft gave a probe change or an `inspect`. So the numbers describe the draft's table, not v0.1
-  as decided.
+  `D006` gives `inspect{pod-events}` when a readiness probe exists and the container is not ready
+  and `needs-human{unconfirmable}` otherwise, where the draft gave a probe change, and `D008` for a
+  Job with a controller gives `needs-human{unconfirmable}` where the draft gave an `inspect`. So
+  the numbers describe the draft's table, not v0.1 as decided.
 - The labels use the earlier vocabulary, not 0006's ids. The bars are read at the "normalized"
   level, which compares object references by name and maps the table's `needs-human` reasons onto
   the labels' with a fixed dictionary. That level, and the "action" level, were added after the
@@ -103,7 +104,9 @@ decision stays within.
    receive the candidates and a typed state with kurita's live reads (the `live` part of the
    measurement's schema, among others `opt_in`, `gitops`, `recent_proposal_for_fingerprint`,
    `deployment.previous_replicaset_ready` and `deployment.template_diff`); that is how they were
-   measured, not a permission. What the measurement showed:
+   measured, not a permission. The table did not add the draft's standing `none` candidate, so a
+   model was asked only where the row itself gave two or more candidates, 21 of the 104 cases, and
+   could never decline. What the measurement showed:
    - **B3, not met by either model.** At the normalized level, `d1-omni:600m-q8_0` matched 63/104
      (60.6%) and `laya:421m-typed-decisions-bf16` 64/104 (61.5%), against 72/104 (69.2%) for the
      table alone; on the label alone, 58/104 (55.8%) each against 63/104 (60.6%). B2 improved:
@@ -139,7 +142,7 @@ decision stays within.
    | `D014` without a previous revision | `d014-04`, `d014-14` | The table follows the texts, which do not act (the draft's `precondition-failed`, the merged `no-safe-action`). The label's `inspect` is in no `D014` row of either text |
    | A repeated proposal | `d014-08` | The table follows both texts' proposal budget (`budget`; the merged text says `cooldown` for a fingerprint). The label asks for the same undo again |
    | `D006` | `d006-01` (costly), `d006-06` | The table follows the draft's `tune-probe`. The merged 0006 already removes it: `D006` gives `inspect{pod-events}` or `needs-human{unconfirmable}`, never an acting id. `d006-06`'s undo is in no `D006` row of either text |
-   | `D008` | `d008-02`, `d008-03`, `d008-04`, `d008-05` | `d008-02` and `-03`: the table's `inspect{previous-logs}` follows both texts; the labels disagree. `d008-04`: `raise-memory-limit` is not in the row. `d008-05`, a CronJob's Job: the table's `unconfirmable` follows the merged text; the label's `not-reproduced` needs the Job's name, which the input lacks |
+   | `D008` | `d008-02`, `d008-03`, `d008-04`, `d008-05` | `d008-02` and `-03`: the table's `inspect{previous-logs}` follows both texts; the labels disagree. `d008-04`: `raise-memory-limit` is not in the row. `d008-05`, a CronJob's Job: the table's `unconfirmable` is a reading of the table's own, not in the draft's `D008` row, and agrees with the merged text; the label's `not-reproduced` needs the Job's name, which the input lacks |
    | `D010`: which `inspect` | `d010-01`, `d010-04` | Both texts give `inspect{node}`; the labels say `pod-events` |
    | Others | `d001-11`, `d012-06`, `d013-02` | `d001-11`, paused: R1 fails and the row's next candidate is `inspect{previous-logs}` in both texts; the label disagrees. `d012-06`, claim deleted: the table's `target-replaced` and the label's `not-reproduced` are both readings of point 5. `d013-02`, `FailedGetScale`: the merged C2 gives `inspect{metrics-api}`; the label disagrees |
 

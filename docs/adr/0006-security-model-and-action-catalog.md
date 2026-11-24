@@ -2,11 +2,10 @@
 
 - Status: accepted for v0.1, which only proposes. The execution design in "Planned design for
   execution" is not decided. The rows `D001`, `D004` and `D014` are amended by
-  [0007](0007-the-decider.md) (the `Update 2026-11-24` paragraphs below).
+  [0007](0007-the-decider.md) (the `Update 2026-11-24` paragraphs at the end).
 - Date: 2026-11-24
-- Depends on, not decided here: `0008` (the contract with kausa), designed together with a kausa
-  ADR not written as of 2026-11-24; a later ADR for execution. The decider is
-  [0007](0007-the-decider.md), accepted on 2026-11-24.
+- Depends on, not decided here: `0007` (the decider); `0008` (the contract with kausa), designed
+  together with a kausa ADR not written as of 2026-11-24; a later ADR for execution.
 
 Citations of kausa are to commit
 [`f245665`](https://github.com/fedeam/kausa/tree/f2456657fafdb6a134b775cd9af8b9ec34c91a03), its
@@ -162,17 +161,6 @@ judgement, so they name the field and its current value and leave the new one to
 admission policy can bound them (commitment 10), and under GitOps a change in the cluster would be
 reverted. Every proposal also carries `managed_by` (point 6).
 
-Update 2026-11-24: [0007. Decide with the rules table alone in v0.1, keep a model as an optional
-extension, and mark no action for execution](0007-the-decider.md) amends this table on one point
-and changes what its "Execution" column means. R5 and R6, which `rollout-undo`'s row leaves to "the
-planned execution", are now also a condition for proposing an undo, in `D001`, `D004` and `D014`
-only (0007 point 5, and the update after the catalog in point 4); `D002`, `D003` and `D005` still
-propose one if R. And since the table did not meet the bars fixed before its measurement, v0.1
-marks no action for execution and the execution ADR is not written in this round of work (0007
-point 3). So "A candidate (planned)" in this table, and "(the planned execution's candidate)" in
-the catalog, name a plan that no version carries out, not a mark v0.1 puts on a proposal: in v0.1
-every acting id is proposed only, the same way.
-
 ### 3. What counts as acting
 
 `none`, `needs-human` and `inspect` count as not acting. Any other id counts as acting, whether it
@@ -261,23 +249,6 @@ are skipped and its next candidate applies.
 | `D012` Volume claim cannot be provisioned | `inspect{storage-class}` | C1 | — (`get` on the claim) |
 | `D013` Autoscaler cannot get metrics | `inspect{metrics-api}` | C2 | — (`get` on the autoscaler) |
 | `D014` Rollout does not progress | With R2 in its `False` form: `rollout-undo` if R, R5 and R6 (the planned execution's candidate); `rollout-undo`, proposed only, if R holds and R5 or R6 does not; `needs-human{controller-owned}` if the Deployment has a controller `ownerReference`; else `needs-human{no-safe-action}` | R1, R2, and the change since detection, first | `src/record.rs:775-792` |
-
-Update 2026-11-24: [0007](0007-the-decider.md) amends the rows `D001`, `D004` and `D014` (its
-point 5), after the measurement of the table found undos proposed where the labelled cases did not
-act. In each, every `rollout-undo` candidate requires R, R5 and R6, all read live; when they fail,
-the row's next candidate applies, as for R. So `D001` and `D014` lose the candidate
-"`rollout-undo`, proposed only, if R holds and R5 or R6 does not", and `D004`'s first candidate
-becomes "`rollout-undo` (proposed) if R, R5 and R6". The three rows now read:
-
-- `D001`: `rollout-undo` if R, R5 and R6; else `inspect{previous-logs}`.
-- `D004`: `rollout-undo` (proposed) if R, R5 and R6; else `inspect{pod-events}`.
-- `D014`: with R2 in its `False` form, `rollout-undo` if R, R5 and R6;
-  `needs-human{controller-owned}` if the Deployment has a controller `ownerReference`; else
-  `needs-human{no-safe-action}`.
-
-Every other row, the live checks, and the rule that no `rollout-undo` is proposed until `0008`
-lands stay as above. The planned design for execution below already asks for R5 and R6 for these
-undos (R5, and R6 as `differs` = {`image`} with the same repository).
 
 **Event incidents about a workload.** kausa keys an Event about an object that is not a Pod to that
 object's top-level owner, a Job's to its CronJob and a ReplicaSet's to its Deployment (kausa
@@ -582,11 +553,9 @@ On kind with Kubernetes v1.36, before the execution ADR:
 
 ## Left to other ADRs
 
-- **Whether a model may receive what kurita derives** (point 12), and kurita's live reads: left
-  open by [0007](0007-the-decider.md) (its point 2) to the change that ships a model, and it needs
-  the maintainer's confirmation. Update 2026-11-24: 0007, accepted, decides the decider (the rules
-  table alone in v0.1, with no model) and what the table receives (its point 1); this item used to
-  leave all of that to `0007`.
+- **`0007`:** the decider, which model if any, and which of kausa's allowlisted facts it receives;
+  if it introduces a model, whether the model may also receive what kurita derives (point 12),
+  which needs the maintainer's confirmation.
 - **`0008`, with a kausa ADR:** the contract with kausa: how kurita reads an incident, whether the
   incident carries Pod UIDs or kurita keeps fixing them by name (E1), the Deployment's generation
   and revision at detection time (point 4), the name and UID of the object an Event incident is
@@ -641,3 +610,35 @@ ran, and triggering an Argo CD sync or a Flux reconcile.
   action back to proposed only, as commitment 10 requires.
 - **The threat model of the [Security policy](../../SECURITY.md#threat-model) points here** for the
   controller; it changes with the code that reads a cluster.
+
+Update 2026-11-24: [0007. Decide with the rules table alone in v0.1, keep a model as an optional
+extension, and mark no action for execution](0007-the-decider.md) is accepted and decides the
+decider, which the header and "Left to other ADRs" above leave to `0007`: the rules table alone in
+v0.1, with no model, and what the table receives (its point 1). What stays open from that bullet
+is whether a model may receive what kurita derives (point 12) and kurita's live reads; 0007 (its
+point 2) leaves both to the change that ships a model, with the maintainer's confirmation.
+
+Update 2026-11-24: 0007 amends the catalog of point 4 on the rows `D001`, `D004` and `D014` only
+(its point 5), after the measurement of the table found undos proposed where the labelled cases
+did not act. In each, every `rollout-undo` candidate requires R, R5 and R6, all read live; when
+they fail, the row's next candidate applies, as for R. So `D001` and `D014` lose the candidate
+"`rollout-undo`, proposed only, if R holds and R5 or R6 does not", and `D004`'s first candidate
+becomes "`rollout-undo` (proposed) if R, R5 and R6". The three rows now read:
+
+- `D001`: `rollout-undo` if R, R5 and R6; else `inspect{previous-logs}`.
+- `D004`: `rollout-undo` (proposed) if R, R5 and R6; else `inspect{pod-events}`.
+- `D014`: with R2 in its `False` form, `rollout-undo` if R, R5 and R6;
+  `needs-human{controller-owned}` if the Deployment has a controller `ownerReference`; else
+  `needs-human{no-safe-action}`.
+
+`D002`, `D003` and `D005` still propose an undo if R. Every other row, the live checks, and the
+rule that no `rollout-undo` is proposed until `0008` lands stay as point 4 has them. In the
+vocabulary of point 2, `rollout-undo`'s row leaves R5 and R6 to "the planned execution"; for these
+three rows they are now also a condition for proposing. The planned design for execution already
+asks for them for these undos (R5, and R6 as `differs` = {`image`} with the same repository).
+
+Update 2026-11-24: since the table did not meet the bars fixed before its measurement, v0.1 marks
+no action for execution and the execution ADR is not written in this round of work (0007 point 3).
+So "A candidate (planned)" in the vocabulary of point 2, and "(the planned execution's candidate)"
+in the catalog of point 4, name a plan that no version carries out, not a mark v0.1 puts on a
+proposal: in v0.1 every acting id is proposed only, the same way.
