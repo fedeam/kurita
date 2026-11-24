@@ -22,8 +22,9 @@
 //! - **Failures.** `404` on a `get` is [`Read::Gone`](crate::decision::Read::Gone). Anything else
 //!   that is not a `200` with the object asked for (denied, timed out, too large, malformed,
 //!   another object) is `Failed`, as is a read the plan needs but cannot make (a name the incident
-//!   does not carry). Each request is sent once: the caller builds the client without kube's
-//!   retry layer (`Config::default_retry = false`, see `docs/reference/live-reads.md`).
+//!   does not carry). Each request is sent once when the client comes from [`client`], which
+//!   builds it without kube's retry layer (`Config::default_retry = false`, see
+//!   `docs/reference/live-reads.md`); [`read`] cannot check a client built elsewhere.
 //! - **Bounds.** Each request: [`REQUEST_TIMEOUT`], and [`MAX_OBJECT_BYTES`] or [`MAX_PAGE_BYTES`].
 //!   Each object's JSON value: [`MAX_VALUE_BYTES`]. Each incident: [`INCIDENT_DEADLINE`] for all
 //!   its requests, [`MAX_PAGES`] pages of [`PAGE_SIZE`] objects in a list, [`MAX_WALK_READS`]
@@ -104,7 +105,27 @@ pub struct Reading {
     pub managed_by: Option<ManagedBy>,
 }
 
+/// Builds the client [`read`] takes from `config`, with kube's retry layer off: the only
+/// supported way to build it.
+///
+/// kube's constructors (`Client::try_default`, `Client::try_from(Config)`) keep
+/// `Config::default_retry`, which is `true` by default, and then resend a request answered `429`,
+/// `503` or `504` up to 15 times, against an API server that is already throttling. A `Client`
+/// does not show whether that layer is there, so [`read`] cannot check it: with this function the
+/// requirement is met by construction. It must run inside a Tokio runtime, as kube's own
+/// constructors.
+///
+/// # Errors
+///
+/// What `Client::try_from(Config)` returns.
+pub fn client(mut config: kube::Config) -> Result<Client, kube::Error> {
+    config.default_retry = false;
+    Client::try_from(config)
+}
+
 /// Reads what the incident's row uses, then walks the target's owners for GitOps markers.
+///
+/// `client` comes from [`client`]: a client built elsewhere may resend requests.
 ///
 /// `extra_markers` are label or annotation keys that also mark an object as managed (0006 §6: the
 /// chart's list, which can only add markers); an object that carries one is `managed_by: unknown`.

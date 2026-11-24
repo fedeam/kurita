@@ -2436,8 +2436,9 @@ async fn a_page_larger_than_the_cap_is_not_read_whole() {
 }
 
 /// The HTTP requests one `get` sends to a loopback server that answers every request `503` with
-/// `Retry-After: 0`, through a client built from a `Config` as the binary will build it.
-async fn requests_on_503(default_retry: bool) -> usize {
+/// `Retry-After: 0`, through a client built from a default `Config` by the module's [`client`]
+/// or, for the control, by kube's own `Client::try_from`.
+async fn requests_on_503(through_the_module: bool) -> usize {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -2471,9 +2472,16 @@ async fn requests_on_503(default_retry: bool) -> usize {
             });
         }
     });
-    let mut config = kube::Config::new(format!("http://{address}").parse().unwrap());
-    config.default_retry = default_retry;
-    let client = Client::try_from(config).unwrap();
+    let config = kube::Config::new(format!("http://{address}").parse().unwrap());
+    assert!(
+        config.default_retry,
+        "kube's default, which the module turns off"
+    );
+    let client = if through_the_module {
+        super::client(config).unwrap()
+    } else {
+        Client::try_from(config).unwrap()
+    };
     let ns = namespace();
     // A short deadline: the retries of the control stop at it.
     let api = Api::new(&client, &ns, Instant::now() + Duration::from_secs(1));
@@ -2484,11 +2492,12 @@ async fn requests_on_503(default_retry: bool) -> usize {
 }
 
 #[tokio::test]
-async fn a_client_without_the_default_retry_sends_one_request_per_read() {
-    // What the caller must pass (live-reads.md, Bounds): `default_retry = false`, one request.
-    assert_eq!(requests_on_503(false).await, 1);
-    // The control: kube's default retries a `503` up to 15 times, under the module's timeout.
-    assert!(requests_on_503(true).await > 1);
+async fn the_module_client_sends_one_request_per_read() {
+    // The client `read` supports (live-reads.md, Bounds): kube's retry layer off, one request.
+    assert_eq!(requests_on_503(true).await, 1);
+    // The control: a client built elsewhere keeps kube's default, which retries a `503` up to 15
+    // times, under the module's timeout.
+    assert!(requests_on_503(false).await > 1);
 }
 
 async fn get_with(reply: impl Fn() -> Reply + Send + Sync + 'static) -> Got {
