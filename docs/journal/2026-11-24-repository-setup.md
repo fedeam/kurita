@@ -346,3 +346,29 @@ incident, kurita's typed live observations and the proposal budget, and returns 
   before 0008 is accepted.
 - **Follow-ups:** when 0008 changes, the core changes with it, before anything runs it. The core
   was not measured: the numbers of 0007 are the prototype's.
+
+## Later the same day: 0008 aligned with kausa's reviewed 0028
+
+The request: make [ADR 0008](../adr/0008-contract-with-kausa.md), still proposed, say what kausa's
+ADR 0028 says after a security and a docs review changed it, without redesigning either.
+
+- **Done in 0008:** the Incident and the Remediation have a required `spec`, since a transition
+  rule is not evaluated when there is no old value; kausa creates at most 500 Incidents in any 6
+  hours per process, a restart allows 500 more, and with `--dedup-hours` above 6 a second Incident
+  per fingerprint is possible; kausa keeps a copy of the actions each detection allows, so a
+  change to that table needs a change in kausa; a writer of Incidents can push kausa's sweep past
+  its target; a writer of Remediations stays within kausa's own bound on `remediation` messages;
+  the costs take 0028's ratio, whose arithmetic now computes as written, the creation time in
+  kausa's table and kausa's worst case of 1,000 Incidents; bar 5 is a sweep of 1,000 Incidents and
+  0028's new bar 8 is 0008's bar 10, so 0008 has ten bars; the open item on the watcher's page
+  size became the memory of a relist with large `metadata`.
+- **Corrected:** 0008's Costs said kurita's budget bounds only acting ids. It counts every
+  proposal, as 0006 point 1 and the decision core have it; the rate of records follows kausa's
+  Incidents because kurita records every outcome.
+- **Not done:** the trust statement's paragraph on whoever can create Events, which 0028 added.
+  0028 lists `D006` and `D011` as the only outcomes reached without a live read, but 0006 point 5
+  also gives `needs-human{unconfirmable}` when kurita cannot identify the object, and the core
+  gives it for an Event incident whose object has no UID (`D012`, `D013`, and `D008` about a Job
+  that is its own owner), which an Event's writer can choose. To be settled in both ADRs before
+  0008 takes that paragraph.
+- No rule the decision core implements changed.

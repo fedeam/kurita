@@ -123,9 +123,13 @@ to a workload, or gives a model anything new.
 
 kurita watches `incidents.kausa.fedeam.com/v1alpha1`, across the cluster or in each listed
 namespace, and has no `get` on them. An Incident is one immutable object per occurrence, in the
-workload's namespace, named `kausa.<fingerprint>.<firstSeenUnix>`, created by kausa at most once
-per fingerprint per `--dedup-hours` and deleted by kausa's retention (kausa's ADR 0028). Its
-`spec`, as kurita reads it:
+workload's namespace, named `kausa.<fingerprint>.<firstSeenUnix>`, and deleted by kausa's
+retention (kausa's ADR 0028). kausa creates one at most once per fingerprint per `--dedup-hours`,
+and at most 500 in any 6 hours per process: while its table of the Incidents it created holds 500
+entries younger than 6 hours, it creates none. With `--dedup-hours` above 6, that table can drop
+an entry older than 6 hours to make room, and then a second Incident for the fingerprint inside the
+window is possible. Its `spec` is required at the root of the schema and immutable, as point 2 has
+it for the Remediation; as kurita reads it:
 
 - `detection` (`D001` to `D014`), `fingerprint` (16 hexadecimal characters), `firstSeen` and
   `settledAt` (RFC 3339 times in UTC, at most 20 characters).
@@ -160,7 +164,7 @@ The `spec`, structural and with no field kept unknown (a sketch; the reference p
 the code):
 
 ```yaml
-spec:                      # CEL: self == oldSelf
+spec:                      # required; CEL: self == oldSelf
   incident:                # the Incident this records
     name: ^kausa\.[0-9a-f]{16}\.[0-9]{1,10}$
     uid: UID
@@ -196,7 +200,10 @@ a test walks the schema to check it. kurita's own `reason` ids for the planned e
 
 The CEL rules, all over enums:
 
-- `self == oldSelf` on `spec`: it blocks any change of the `spec`, for every writer.
+- `self == oldSelf` on `spec`, which is required at the root of the schema: it blocks any change
+  of the `spec`, for every writer. The `spec` must be required: a transition rule is not
+  evaluated when there is no old value, so without it an object created with no `spec` could be
+  given one later.
 - One parameter block, the one that matches `action`, and none for `none` and `needs-human`.
 - `reason` only with `none` or `needs-human`; with `none` only `not-reproduced` or
   `target-replaced`; with `needs-human` only the other eight, never `not-reproduced` or
@@ -208,6 +215,13 @@ The CEL rules, all over enums:
   `D004`, `D005`, `D006` and `D007`; `node` for `D003` and `D010`; `quota` for `D011`;
   `storage-class` for `D012`; `metrics-api` for `D013`.
 - `rolloutUndo.toRevision` below `fromRevision`.
+
+kausa keeps a copy of the actions each detection allows in its source, equal to these rules and
+to `inspect.what` by detection: `none` and `needs-human` for every detection, `inspect` for every
+detection but `D009` and `D014`, and the acting ids as above. It checks each Remediation against
+that copy before it sends anything (kausa's ADR 0028). So a change to this table, a new action id
+or an existing id for one more detection, needs a change in kausa too; until kausa makes it, kausa
+counts the record (`unknown-action` or `invalid`) and sends nothing (point 9).
 
 `target` is always the Incident's `object`. An acting id (0006 point 3) is recorded only when a
 live read confirmed the target's UID equal to the Incident's `object.uid`; another UID gives
@@ -243,7 +257,7 @@ point 9, by the Incident's `metadata.creationTimestamp`, which the API server se
 can. An older Incident with no Remediation is skipped without a create and counted in point 1's
 counter with its own reason. The cost: a kurita that was down for longer proposes nothing for the
 incidents it missed; if the failure persists, kausa detects it again after its `--dedup-hours`
-and creates a new Incident.
+and creates a new Incident, if its table of created Incidents has room (point 1).
 
 kurita does not send a create per old Incident after a relist or a restart. During a term it
 remembers the Incidents it decided; at the start of a term, the list of Remediations of point 8
@@ -391,10 +405,12 @@ records; the execution ADR revisits retention for that reason, since G3 would co
 - **Within `v1alpha1` changes are additive only;** each side parses strictly and counts what it
   ignores (point 1).
 - **An action id kausa does not know** is counted by kausa as `unknown-action` and not sent, so
-  kurita can ship a new id without a kausa release.
+  kurita can ship a new id without breaking kausa; kausa sends it only once a kausa change adds it
+  to its copy of the actions each detection allows (point 2).
 - **After a kausa restart or failover,** kausa does not report Remediations of Incidents it created
-  before (`incident-unknown`), and it may create a second Incident for the same fingerprint;
-  kurita's per-fingerprint budget absorbs it (`needs-human{cooldown}`).
+  before (`incident-unknown`), the new process may create 500 Incidents more (point 1), and it may
+  create a second Incident for the same fingerprint; kurita's per-fingerprint budget absorbs it
+  (`needs-human{cooldown}`).
 
 ### 10. The `Proposed` Event
 
@@ -452,12 +468,16 @@ a new create, or a create with any valid `spec`.
 
 - **A writer of Incidents can:** make kurita check the live objects again, in N only; spend
   kurita's proposal budget; suppress an undo proposal, or let one through, by forging the
-  revisions of point 4; and make kausa send nothing about it, since kausa reports only from what
-  it holds in memory.
+  revisions of point 4; push kausa's sweep past its target of 500, so that it deletes older
+  Incidents of every namespace, younger than 6 hours included (kausa's ADR 0028); and make kausa
+  send nothing about it, since kausa reports only from what it holds in memory.
 - **A writer of Remediations in N can:** make kausa send one false "kurita proposed X", where X is
-  an action id allowed for a real incident kausa detected in N, at most once per Incident; take
-  kurita's claim first, so that kurita's create answers `AlreadyExists` and kurita proposes
-  nothing for that Incident, unable to tell that the record is not its own; and, outside N:
+  an action id allowed for a real incident kausa detected in N, at most once per Incident and
+  within kausa's bound on `remediation` messages (at most `--notify-max-per-hour` of them in any
+  60 minutes, counted apart; kausa's ADR 0028), which no `detected` or `explained` message
+  shares; take kurita's claim first, so that kurita's create answers `AlreadyExists` and kurita
+  proposes nothing for that Incident, unable to tell that the record is not its own; and, outside
+  N:
   - create 60 valid records with acting ids, which kurita cannot tell from its own, and so spend
     the cluster's budget of 60 an hour for kurita's next term, for up to an hour after their
     `creationTimestamp`, which the writer cannot set; this only moves kurita towards not
@@ -478,7 +498,7 @@ a new create, or a create with any valid `spec`.
 
 **Already true before this contract, and out of its scope:** editors of kausa's namespace can read
 the webhook's Secret and post anything to the receiver directly; and anyone who can create Events
-can make kausa detect a forged Event incident (kausa's ADR 0027).
+can make kausa detect a forged Event incident and post its `detected` message (kausa's ADR 0027).
 
 Checked in the Kubernetes documentation and source while this was designed: `edit` can create
 Events; `edit` can impersonate service accounts and create their tokens; a `*/status` rule reaches
@@ -496,18 +516,22 @@ bar 2, 3 or 6 measures it.
 - **kausa's fact queue, incidents on, worst case:** about +320 bytes an entry, an estimate carried
   from the design review (dominated by a `regarding` name of up to 253 bytes; the UIDs kept as 16
   binary bytes), not derived field by field here; bar 2 measures it. Then (1,336 + 320) × 1024 =
-  1,695,744 bytes = 1.62 MiB computed, and about 1.82 to 1.88 MiB resident, at the ratio of
-  measured to computed in kausa's prototype of its ADR 0027: in kind, the resident memory grew by
-  1.74 MiB for the queue alone; the 1.80 MiB is for the queue and the table of notified
-  fingerprints together, both in kind (the control group's anonymous memory) and on the Raspberry
-  Pis (`VmRSS`, 1,844 to 1,848 KiB); over 1,583 × 1024 =
-  1,620,992 bytes = 1.55 MiB computed for the queue, a ratio of 1.13 to 1.16. The upper ratio
-  counts the table (40 KiB computed) as if it were the queue's, so it errs high, and 1.88 MiB
-  overstates. On the Raspberry Pis the prototype did not measure the queue alone.
+  1,695,744 bytes = 1.617 MiB computed, and about 1.82 to 1.92 MiB resident, at the ratio of
+  measured to computed in kausa's prototype of its ADR 0027. The queue computed there is
+  1,583 × 1024 = 1,620,992 bytes = 1.5459 MiB (1.546 to three places). In kind the resident memory
+  grew by 1.74 MiB for the queue alone, a ratio of 1.74 / 1.5459 = 1.126; the control group's
+  anonymous memory grew by 1.80, 1.80 and 1.84 MiB for the queue and the table of notified
+  fingerprints together, and the highest reading gives 1.84 / 1.5459 = 1.190. So
+  1.617 × 1.126 = 1.82 MiB and 1.617 × 1.190 = 1.92 MiB, under the bar of 2 MiB by 0.08 MiB at the
+  highest reading, which counts the table (40 KiB computed) as if it were the queue's and so errs
+  high. The bar is not raised. On the Raspberry Pis the prototype did not measure the queue alone.
 - **kausa's table of created Incidents:** about 48 bytes an entry without reporting and at most
   about 750 bytes with it, estimates carried from the design review, not derived here; bar 3
   measures them. Then 500 × 48 = 24,000 bytes, about 23 KiB, and 500 × 750 = 375,000 bytes,
-  0.36 MiB.
+  0.36 MiB. The rule that keeps every entry younger than 6 hours (point 1) keeps a creation time
+  in each, a monotonic instant of 16 bytes on a 64-bit Linux target; whether the review's
+  estimates count it is not known, so at most 500 × 16 = 8,000 bytes more: 383,000 bytes,
+  0.37 MiB, with the report. Bar 3 measures the whole entry.
 - **Writes per incident:** kausa +1 create and +1 delete; kurita +1 create and +1 delete, besides
   0006's Event (points 1 to 3 and 8). **Writes per change of an object:** 0; neither resource is
   patched.
@@ -515,12 +539,17 @@ bar 2, 3 or 6 measures it.
   names, plus metadata) and a Remediation at most about 7 KB, estimates carried from the design
   review; bar 6 measures them with `managedFields`. Of the 7 KB, 20 evicted Pods at about 310 bytes
   each in JSON (a name of 253, a UID of 36 and 21 of keys and punctuation) make 6,200 bytes. At
-  500 of each: 500 × 2.5 KB = 1.25 MB of Incidents and 500 × 7 KB = 3.5 MB of Remediations.
+  500 of each: 500 × 2.5 KB = 1.25 MB of Incidents and 500 × 7 KB = 3.5 MB of Remediations. At
+  kausa's worst case between two of its sweeps, 1,000 Incidents (kausa's ADR 0028: the cap of 500
+  is its sweep's target, and a process creates at most 500 between two sweeps): 1,000 × 2.5 KB =
+  2.5 MB; each kausa start whose sweep does not complete can add 500 × 2.5 KB = 1.25 MB more,
+  until one does.
 - **Watches:** kurita 1 on incidents, or 1 per listed namespace; kausa 1 on remediations. kurita's
   share of the events on kausa's watch is one create and one delete per Incident kausa creates,
-  for every outcome, so it follows kausa's rate of Incidents, which kausa's dedup gate bounds (one
-  per fingerprint per `--dedup-hours`), not kurita's budget, which bounds only acting ids. Writes
-  to remediations by anyone else are not bounded by this ADR.
+  for every outcome, so it follows kausa's rate of Incidents, which kausa's create gate (one per
+  fingerprint per `--dedup-hours`) and its table (at most 500 creates in any 6 hours per process,
+  point 1) bound, not kurita's budget: kurita records every outcome (point 2), a `needs-human`
+  for the budget included. Writes to remediations by anyone else are not bounded by this ADR.
 - **Write latency, for reference:** 7.7 to 21 ms a write, **computed** from Event totals, not
   measured for these resources: 1024 `Detected` Events took 7,906 to 21,487 ms in all on three
   Raspberry Pi 4 Model B (kausa's research for its ADR 0027), and 7,906 / 1024 = 7.7 ms and
@@ -537,7 +566,8 @@ before this ADR and kausa's ADR 0028 are accepted:
 3. kausa's table of created Incidents at 500 entries is at most 0.5 MiB.
 4. 1024 `Detected` Events and 1024 Incident creates in a row: no watch error, relist or restart in
    kausa or kurita; the drain time recorded against the 7.9 to 21.5 seconds of Events alone.
-5. A sweep of 500 objects causes no relist.
+5. A sweep of 1,000 Incidents, kausa's worst case between two sweeps (kausa's ADR 0028), deletes
+   the 500 beyond the cap within its 30 seconds and causes no relist.
 6. The stored sizes of both resources, `managedFields` included, on k3s with its default
    datastore, recorded against the estimates of 2.5 KB and 7 KB above. Observational: it does not
    condition acceptance by itself, and a size over the estimate amends the costs.
@@ -549,6 +579,13 @@ before this ADR and kausa's ADR 0028 are accepted:
    and deletes no record younger than 6 hours; once a record is older than 6 hours, the sweep
    deletes it to make room; and an Incident older than 6 hours is skipped without a create
    (points 3 and 8).
+10. More than 500 fingerprints settle inside an hour, in kind: creates stop at 500, each refusal
+    is counted, the incidents' Events and `detected` messages are all written and posted (within
+    `--notify-max-per-hour`), and after a restart that adds 500 more, one sweep returns the count
+    to 500 inside its 30 seconds.
+
+Bars 1 to 7 are kausa's ADR 0028's bars 1 to 7, and bar 10 is its bar 8; bars 8 and 9 are this
+ADR's own.
 
 If bar 2 fails after the extra data is trimmed, the maintainer chooses between dropping
 `regarding.name`, so that `D008` with a controller and `D011` give `needs-human{unconfirmable}`
@@ -559,8 +596,15 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
 - **Whether kausa's metadata `get` on a ReplicaSet returns its annotations,** where the revision is.
   Test: read a ReplicaSet with a metadata-only `get` in kind and check the
   `deployment.kubernetes.io/revision` annotation.
-- **The page size of the watcher's initial list** in the Kubernetes client kurita would use. Test:
-  read the client's source, or count the list requests against 500 Incidents in kind.
+- **The memory of a relist with objects near the size limit.** kausa's side is settled in kausa's
+  ADR 0028: its watch on `remediations` asks for pages of 50, and since the schema bounds the
+  `spec`, not `metadata`, it computes the worst transient page at 50 × 12 MiB = 600 MiB, past its
+  chart's memory limit, and lists the measurement. kurita's watch on `incidents` has the same
+  exposure to writers of Incidents, but no figure is given here: the page size and the memory per
+  object of the Kubernetes client kurita would use are not known, since there is no code. Test:
+  read the client's source for the page size of its initial list and relists, or count the list
+  requests against 500 Incidents in kind; then, in kind, create a page of Incidents with about
+  1.5 MiB of `metadata` each, force a relist, and read kurita's peak memory.
 - **That a `/status` write cannot change `metadata` or `spec`, and that root CEL rules run on
   `/status` writes:** checked in source only. Test both in kind before the execution ADR, or
   kausa's outcome check, relies on them.
@@ -587,7 +631,8 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
 - **Each project still works alone.** kurita without kausa's Incidents proposes nothing and says
   why; kausa with its defaults is unchanged; neither chart depends on the other.
 - **A kurita-token holder gains one thing:** making kausa's webhook send one false "kurita
-  proposed X" per incident, when kausa's reporting is on (0006 point 1).
+  proposed X" per incident, when kausa's reporting is on (0006 point 1), within kausa's bound on
+  `remediation` messages, which never costs a `detected` or an `explained` message.
 - **500 Remediations younger than 6 hours silence kurita** across the cluster, whoever made
   them, until the oldest passes 6 hours (point 8); kausa still notifies. Retention never widens
   the budget.
