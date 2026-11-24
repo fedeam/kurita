@@ -196,10 +196,11 @@ has it for the Remediation; as kurita reads it:
   `HorizontalPodAutoscaler`), `name`, and an optional `uid`.
 - `missing`: at most `owner-lookup-failed` and `revision-lookup-failed`. `owner-lookup-failed`
   covers the owner lookup of the sample Pod and, for `D008` and `D011`, the lookup of the Event's
-  object; after the latter, `object` equals `regarding`. A name that is not a DNS-1123 subdomain
-  of at most 253 characters is answered as a failed lookup, with no request. The revision is left
-  out with `revision-lookup-failed` when kausa's read fails or finds another UID than the Pod's
-  `ownerReference`, or the annotation is absent or not a whole number in 1 to 2^53.
+  object; after the latter, `object` and `regarding` name the same Job or ReplicaSet. A name that
+  is not a DNS-1123 subdomain of at most 253 characters is answered as a failed lookup, with no
+  request. The revision is left out with `revision-lookup-failed` when kausa's read fails or finds
+  another UID than the Pod's `ownerReference`, or the annotation is absent or not a whole number
+  in 1 to 2^53.
 
 kausa never sends a create the schema would refuse (kausa's ADR 0028, point 2): a value that does
 not fit is never sent. An optional field is left out with its code in `missing` (only `revision`

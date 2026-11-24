@@ -515,3 +515,22 @@ what `inspect{node}` names, taken from two designs and a review that chose betwe
   only a counted record frees a window when deleted, the handover bound covers both branches of
   the holder's rule and is referenced wherever the bound of 10 is repeated, and the `node`
   command's check is one `get`.
+
+## Later still: 0008 aligned with kausa's 0028 as merged
+
+kausa's ADR 0028 merged as `proposed`, and 0008's description of what kausa sends was written
+before that design settled. Text only: no decision of 0008 changed, and it stays `proposed`.
+
+- **`podsSeen` is 0 to 100:** 0 for the detections with no Pod (`D008` and `D011` to `D014`),
+  capped at 100, and `sample` is present exactly when it is above 0.
+- **The revision is as of kausa's read, not of detection.** Point 4 detects changes from that read
+  on. A ReplicaSet recreated under the same name gives `revision-lookup-failed` instead of
+  reaching the change check, since kausa compares the UID its `get` returned.
+- **`missing`:** `owner-lookup-failed` also covers the lookup of the Event's object for `D008` and
+  `D011`, and a name that is not a DNS-1123 subdomain is answered as a failed lookup, with no
+  request.
+- **kausa creates no Incident the schema would refuse:** an optional value that does not fit is
+  left out with its code, a required one means no Incident, counted in
+  `kausa_incidents_refused_total` by `reason`. kurita's strict parse is unchanged.
+- **Bar 4** records the counted `get`s of the revision read and the fact queue's length, as 0028
+  states it.
