@@ -1,7 +1,9 @@
 # Why kurita is a separate project
 
 Why remediation lives in its own controller instead of inside kausa. The short answer: kausa's
-value rests on never acting on the cluster, and remediation is acting.
+value rests on never changing a workload, and remediation is changing workloads. The decision is
+[0001. Remediate kausa's incidents in a separate controller that proposes first, from a fixed
+table](../adr/0001-scope-and-positioning.md).
 
 ## What kausa promises
 
@@ -11,7 +13,7 @@ make that a promise rather than a detail:
 - kausa's ADR 0001 (scope and positioning) defines it as a small, read-only controller: it
   changes no workload and never remediates.
 - kausa's ADR 0026 (facts before the model) keeps it that way while it grows: kausa reports
-  incidents as facts, with or without a model, and still never acts on the cluster.
+  incidents as facts, with or without a model, and still changes no workload.
 
 Its permissions, its threat model and its users' trust are built on that. A cluster administrator
 can install kausa knowing that it never changes a workload and never reads Secrets or ConfigMaps.

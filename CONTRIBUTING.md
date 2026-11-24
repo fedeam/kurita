@@ -41,7 +41,8 @@ writes) starts with a **Feature, docs or question** issue. If the maintainer thi
 scope, the next step is an ADR: a pull request that adds `docs/adr/NNNN-slug.md` with
 `Status: proposed`, in the format of the existing ones (Context, Alternatives considered,
 Decision, Consequences). The code comes once the ADR is accepted, in a pull request of its own or
-together with it. As of 2026-11-24 the scope itself (ADR `0001`) is not decided yet.
+together with it. The scope itself is decided in [0001. Remediate kausa's incidents in a
+separate controller that proposes first, from a fixed table](docs/adr/0001-scope-and-positioning.md).
 
 ## How decisions are made
 

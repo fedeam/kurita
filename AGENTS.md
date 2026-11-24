@@ -22,9 +22,11 @@ again on the live objects and **propose** a remediation from a closed list (v0.1
 
 **Status as of 2026-11-24: a repository skeleton.** The binary prints its version or a short help
 and exits. Nothing reads a cluster, nothing is proposed or applied, there is no chart, no image is
-published and no release exists. The design in
-[Architecture](docs/explanation/architecture.md) has no accepted ADR yet; the accepted ADRs are
-about the language, the license, the language of the docs and the name.
+published and no release exists. The scope and positioning are decided
+([0001](docs/adr/0001-scope-and-positioning.md)); the rest of the design in
+[Architecture](docs/explanation/architecture.md) has no accepted ADR yet. The other accepted ADRs
+are about the language, the license, the language of the docs, the name and the publication
+checklist.
 
 ## How to work
 
@@ -161,7 +163,10 @@ after each sync, is linux/arm64.
   Expected: `allow_squash_merge` `true`, the other two `false`, `squash_merge_commit_title`
   `PR_TITLE`, `squash_merge_commit_message` `PR_BODY`, `delete_branch_on_merge` `true`.
 - **Gitea is a private copy that runs the arm64 CI.** After each merge on GitHub, `main` is synced
-  to it.
+  to it. Its `main` is protected there too, against force pushes, since the repository was
+  created. [0005. Make the repository public, and cut the first release, only after a
+  checklist](docs/adr/0005-publication-checklist.md) does not cover Gitea, because Gitea is not
+  part of publishing: its copy stays private.
 - **The maintainer's clone has two remotes.** `origin` fetches from Gitea and pushes to Gitea and
   GitHub (two push URLs, one `git push`). `github` fetches from GitHub; its push URL is disabled
   on purpose. **Never push to `github`** and never change the remotes: push through `origin`, and
@@ -219,7 +224,7 @@ docs/
   considered (optional, only alternatives that were really evaluated), Decision, Consequences.
   Numbers are never reused and ADRs are never deleted. Once accepted, only the Status changes, or
   an `Update YYYY-MM-DD: …` paragraph is appended; a new decision is a new ADR. Number `0001` is
-  kept for the scope and positioning decision, which follows the survey of existing tools.
+  the scope and positioning decision, which followed the survey of existing tools.
 - **Journal:** `docs/journal/YYYY-MM-DD-slug.md`, H1 `# YYYY-MM-DD — Topic`. One per day, only
   when a session left relevant changes, decisions or incidents. Parts: the request in one line,
   what was done, decisions (linking the ADR), follow-ups. History, not state: never rewritten.
