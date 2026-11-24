@@ -49,7 +49,7 @@ release than the current v1.20.0. Several documentation pages returned 404 (see
 | Robusta | MIT | Proposes; has remediation actions | Playbooks (trigger → action) plus HolmesGPT | Playbook scoping; approval behaviour not confirmed | 0.55.0 (2026-11-21) |
 | HolmesGPT | Apache-2.0 | Investigates; mutations only via approved `kubectl` | LLM agent loop with toolsets | Human approval for mutating commands, read-only tools auto-approved, scoped RBAC | 0.47.0 (2026-11-22); operator mode alpha |
 | kagent | Apache-2.0 | Executes tools the user wires in | LLM agents (CRD-defined) | Human-in-the-loop approval of tool calls | v1.0.1 (2026-11-12) |
-| Datadog Bits AI | Proprietary SaaS | Not confirmed | LLM | Not confirmed from a primary page | Not verified |
+| Datadog Bits AI | Proprietary SaaS | Not confirmed | Not confirmed | Not confirmed from a primary page | Not verified |
 | Komodor | Proprietary SaaS | Executes ("self-healing") | Not described | "Human-in-the-loop option", "guardrails" (press) | Announced Nov 2025 (press) |
 | Kyverno | Apache-2.0 | Executes (policy engine) | Declarative rules | `mutateExisting` scoped by policy | v1.20.0 (2026-11-12) |
 | Descheduler | Apache-2.0 | Executes (evicts pods) | Fixed strategies | Policy config, PDB-respecting (see [the non-LLM executors](#kyverno-descheduler-stackstorm-argo-rollouts)) | chart 0.37.0 (2026-10-04) |

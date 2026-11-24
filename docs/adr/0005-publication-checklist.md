@@ -120,8 +120,10 @@ patterns file matches nothing.
 
    Every command exits 0 and nothing is printed. If the last command names files, each name is the
    id of a run whose log matches: that run is deleted with `gh run delete <id> -R "$R"`, and the
-   step is repeated. A run whose jobs were all skipped has an empty log. The step is run again,
-   for the runs that started after it, right before the visibility change (step 18).
+   step is repeated. A run whose jobs were all skipped has an empty log. A run still in progress
+   has no log yet and the loop prints `failed: run <id>` for it: the step waits for that run to
+   finish and is repeated. The step is run again, for the runs that started after it, right before
+   the visibility change (step 18).
 6. **No private addresses or internal domains in the history:**
 
    ```sh
