@@ -529,8 +529,8 @@ before that design settled. Text only: no decision of 0008 changed, and it stays
 - **`missing`:** `owner-lookup-failed` also covers the lookup of the Event's object for `D008` and
   `D011`, and a name that is not a DNS-1123 subdomain is answered as a failed lookup, with no
   request.
-- **kausa creates no Incident the schema would refuse:** an optional value that does not fit is
-  left out with its code, a required one means no Incident, counted in
+- **kausa creates no Incident the schema would refuse:** only the revision is left out, with
+  `revision-lookup-failed`; any other value that does not fit means no Incident, counted in
   `kausa_incidents_refused_total` by `reason`. kurita's strict parse is unchanged.
 - **Bar 4** records the counted `get`s of the revision read and the fact queue's length, as 0028
   states it.
