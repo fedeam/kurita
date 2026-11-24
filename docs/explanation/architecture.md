@@ -46,9 +46,10 @@ policy](../adr/0006-security-model-and-action-catalog.md): the threat model, the
 live checks and the permissions. The decider is decided in [0007. Decide with the rules table
 alone in v0.1, keep a model as an optional extension, and mark no action for
 execution](../adr/0007-the-decider.md): the table did not meet the bars, so no action is marked for
-execution and the execution ADR is not written in this round of work. Execution and the contract
-between kausa and kurita are the subject of ADRs not written as of 2026-11-24. Everything below
-that describes one of those is the starting design, to be confirmed or changed by those ADRs.
+execution and the execution ADR is not written in this round of work. The contract between kausa and kurita is
+proposed, not accepted, in [0008](../adr/0008-contract-with-kausa.md) and in kausa's ADR 0028;
+execution is the subject of an ADR not written as of 2026-11-24. Everything below that describes
+one of those is the starting design, to be confirmed or changed by those ADRs.
 
 ## How it is meant to work with kausa
 
@@ -63,8 +64,9 @@ The full loop, as designed:
    how the incident ended: resolved, not resolved, or closed with no action. kausa still never
    says a workload is healthy: it says which action there was and what it observed after.
 
-**Starting design, to be confirmed by the contract ADRs:** the coupling is through cluster
-resources, with no HTTP between the two controllers. What triggers an execution, or what goes out
+**Starting design, proposed, not accepted, in [0008](../adr/0008-contract-with-kausa.md):** the
+coupling is through cluster resources, with no HTTP between the two controllers: kausa writes an
+Incident, kurita records its outcome in a Remediation. What triggers an execution, or what goes out
 through kausa's webhook, travels in a resource that only the two controllers can write (RBAC);
 Kubernetes Events stay as signals for people, because anyone allowed to create Events can forge
 one.
@@ -91,8 +93,8 @@ the plan that a new measurement and that ADR would start from.
 
 Everything else stays a proposal. Most detections get only a read-only command for a person
 (`inspect`) or a request for a person (`needs-human`); `D002` to `D005` may also get an undo
-proposed, but only once the contract with kausa (`0008`) carries what the undo needs, and none
-before; and two get a change to manifests proposed: the image pull policy for `D002` and the
+proposed, but only once the contract with kausa (`0008`, proposed, not accepted) carries what the
+undo needs, and none before; and two get a change to manifests proposed: the image pull policy for `D002` and the
 memory limit for `D003`.
 
 ## What has to exist first
@@ -100,6 +102,7 @@ memory limit for `D003`.
 - **In kausa:** a machine-readable incident that does not need a model (kausa's ADR 0027, proposed
   as of 2026-11-24), a record of the remediation that only the two controllers can write, and the
   close-of-incident report with its per-action check. Each is a kausa ADR of its own.
-- **In kurita:** the contract with kausa (`0008`), designed together with a kausa ADR, with the
+- **In kurita:** the contract with kausa ([0008](../adr/0008-contract-with-kausa.md), proposed,
+  not accepted), designed together with kausa's ADR 0028, with the
   typed data [0007](../adr/0007-the-decider.md) found missing; and, for execution, a new
   measurement on cases the table's author has not seen.

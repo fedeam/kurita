@@ -51,7 +51,8 @@ The permissions of v0.1, in short (the exact rules are in 0006, point 11):
 
 - **Reads,** with `get` or `list`: Pods, Deployments, ReplicaSets, Jobs, PersistentVolumeClaims
   and HorizontalPodAutoscalers, never with `watch`.
-- **Writes:** core Events (`create`), its own Lease, and its record, whose rules wait for `0008`.
+- **Writes:** core Events (`create`), its own Lease, and its record, whose rules wait for `0008`,
+  proposed and not accepted; 0008 also proposes `list` and `watch` on kausa's incidents.
   No verb that changes a workload.
 - **Never reads:** Secrets, ConfigMaps, `pods/log`, Nodes or Events.
 
@@ -62,9 +63,10 @@ fixed: they come from invariants the maintainer approved with the plan that crea
 repository. For v0.1, which only proposes, the mechanisms are decided in
 [0006](docs/adr/0006-security-model-and-action-catalog.md) and, for the decider and what it
 receives, in [0007](docs/adr/0007-the-decider.md), except the record that carries what kurita
-proposes (`0008`). That record, the mechanisms of execution, and the contract between kausa and
-kurita in both projects, are the subject of ADRs not written as of 2026-11-24; whether a model may
-receive what kurita derives is left by 0007 to the change that ships one.
+proposes (`0008`). That record and the contract between kausa and kurita are proposed, not
+accepted, in [0008](docs/adr/0008-contract-with-kausa.md) and in kausa's ADR 0028; the mechanisms
+of execution are the subject of an ADR not written as of 2026-11-24; whether a model may receive
+what kurita derives is left by 0007 to the change that ships one.
 Each commitment will be backed by tests, and by end-to-end checks where it can be, before the
 release that needs it. A change that weakens one is a security bug.
 

@@ -2,7 +2,9 @@
 
 - Status: accepted for v0.1, which only proposes. The execution design in "Planned design for
   execution" is not decided. The rows `D001`, `D004` and `D014` are amended by
-  [0007](0007-the-decider.md) (the `Update 2026-11-24` paragraphs at the end).
+  [0007](0007-the-decider.md) (the `Update 2026-11-24` paragraphs at the end). Points 1, 2, 4, 5,
+  8, 9, 10 and 11 would be amended by [0008](0008-contract-with-kausa.md), proposed and not
+  accepted (the last `Update 2026-11-24` paragraphs); until it is accepted, the text here holds.
 - Date: 2026-11-24
 - Depends on, not decided here: `0007` (the decider); `0008` (the contract with kausa), designed
   together with a kausa ADR not written as of 2026-11-24; a later ADR for execution.
@@ -644,3 +646,81 @@ no action for execution and the execution ADR is not written in this round of wo
 So "A candidate (planned)" in the vocabulary of point 2, and "(the planned execution's candidate)"
 in the catalog of point 4, name a plan that no version carries out, not a mark v0.1 puts on a
 proposal: in v0.1 every acting id is proposed only, the same way.
+
+Update 2026-11-24: [0008. Read kausa's incidents from an immutable Incident that only kausa
+writes, and record every outcome in an immutable Remediation that only kurita writes, whose create
+is the claim](0008-contract-with-kausa.md) is proposed, not accepted, as the contract with kausa
+that the header and the `0008` bullet of "Left to other ADRs" leave to it. The paragraphs below
+record what it would change in points 1, 2, 4, 5, 8, 9, 10 and 11 and in the planned design. Each
+takes effect only when 0008 is accepted, which needs its bars measured and kausa's ADR 0028
+accepted; until then the text above holds. Of that bullet, 0008 answers everything except how
+kausa checks the outcome, which stays a kausa ADR.
+
+Update 2026-11-24, proposed in 0008 (its point 4): in point 4, the paragraph **Changed since
+detection** compares, for `D014`, the live Deployment's `metadata.generation` and revision
+annotation with the `deployment.generation` and `deployment.revision` the incident carries; for
+`D001` to `D005`, the live revision annotation with `sample.controller.revision`, the revision of
+the ReplicaSet the sample Pod ran, and the UID of the newest live ReplicaSet with
+`sample.controller.uid`. The generation is not compared for `D001` to `D005`: a pause and an
+unobserved generation are caught by R1, a scale to 0 by `none{not-reproduced}`. The parenthesis
+"kausa keeps both" holds for `D014` only: kausa keeps a Deployment's generation and revision only
+while its rollout rule matches it. The paragraph **Until `0008` lands, v0.1 proposes no
+`rollout-undo`** becomes: no `rollout-undo` is proposed for an incident that does not carry the
+values its row compares, and the row's undo candidates are skipped. The same reading applies
+where `0008` is named as a condition in point 2 (the `changed-since-detection` reason and the
+`rollout-undo` row), in point 5's last bullet, in point 8 and in the second Consequence. No row's
+candidates change.
+
+Update 2026-11-24, proposed in 0008 (its point 6): the paragraph **Event incidents about a
+workload** of point 4 is closed by the incident's `regarding`, which carries the kind, the name
+and, when the Event has one, the UID of the object the Event is about. Row `D008`: a Job with a
+controller is read by the name in `regarding` with the `get` on Jobs, its UID compared when
+present, and gets `inspect{previous-logs}` when its `Failed` condition is `True`, as a Job that is
+its own owner; it no longer gives `needs-human{unconfirmable}`, and point 5's `unconfirmable`
+bullet loses that case. Row `D011`: a ReplicaSet named in `regarding` is read with the `get` on
+ReplicaSets; any other owner than a Deployment or a ReplicaSet still gives
+`needs-human{unconfirmable}`, and no permission is added.
+
+Update 2026-11-24, proposed in 0008 (its point 5): E1 no longer reads each Pod by the name in the
+incident. kurita lists the Pods of the namespace with its `list` on Pods, keeps those whose
+controller `ownerReference` has the UID of a ReplicaSet the incident's Deployment controls, and
+fixes each Pod's UID from that read; the incident carries the name and UID of one sample Pod
+only. E3 takes a Pod's failure time from the live Pod, not from kausa, which closes the first half
+of the known gap **E3's clock** in the planned design; which live field gives it is open in 0008.
+The second half, that kausa's 10-minute window leaves no Pod eligible at detection time, is not
+changed, and the `D009` row still yields `needs-human{no-safe-action}`.
+
+Update 2026-11-24, proposed in 0008 (its points 2, 10 and 11): kurita's record of point 8 is a
+Remediation (`remediations.kurita.fedeam.com/v1alpha1`), one immutable object per incident, in
+the incident's namespace, written only by kurita, for every outcome. It carries point 2's ids and
+parameters and point 8's fields in camelCase (`fromRevision`, `toRevision`, `managedBy`), and
+`raise-memory-limit`'s `from` as integer bytes, `fromBytes`; the ids and their values do not
+change. Its `decider` is `table` only: a model's choice is for the change that ships a model. The
+Event of point 8 is written after the record, reason `Proposed`, with a fixed note per action.
+The wire format is kausa's ADR 0028's: kausa's webhook may send a Remediation's action and time,
+after its own checks, and nothing else of it.
+
+Update 2026-11-24, proposed in 0008 (its trust statement): in the threat model of point 1, the
+row **A compromised kausa** also forges the values the change check compares, and so can suppress
+an undo proposal or let one through. In the row **A holder of kurita's token**, "its record" is
+the Remediations, and the row gains: making kausa's webhook send one false "kurita proposed X" per
+incident when kausa reports remediations, X an action allowed for that incident's detection.
+0008 lists everyone else who can write either resource.
+
+Update 2026-11-24, proposed in 0008 (its points 3 and 8): in point 10, the claim is the create
+of the Remediation named after its incident, not a write "with a `resourceVersion` precondition",
+which a create cannot carry: the server's `AlreadyExists` makes the claim exclusive, and a replica
+that gets it writes nothing more for that incident. kurita's other writes still carry the UID and
+`resourceVersion`. The budget of point 9 is counted from the Remediations, listed at the start of
+each term, and kept `remediations.days` days (default 7) and at most 500. G3 in the planned design
+would count from them; the execution ADR revisits their retention, since removing the resource
+deletes them.
+
+Update 2026-11-24, proposed in 0008 (its point 7): the last row of point 11's table becomes two:
+`kausa.fedeam.com` `incidents` with `list` and `watch`, to read incidents, and
+`kurita.fedeam.com` `remediations` with `create`, `list` and `delete`, for the record, the claim,
+the budget and retention; the sentence that the row is open no longer applies. Never: `get` on
+incidents, any write on `incidents` or `incidents/status`, `update`, `patch` or `deletecollection`
+on `remediations`, and `remediations/status`. The `watch` is on kausa's incidents, not on a
+workload, so the "Never" line below the table stands. A ClusterRole with `get`, `list` and `watch`
+on `remediations` is aggregated to `view` only.

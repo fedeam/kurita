@@ -1,0 +1,442 @@
+# 0008. Read kausa's incidents from an immutable Incident that only kausa writes, and record every outcome in an immutable Remediation that only kurita writes, whose create is the claim
+
+- Status: proposed. Acceptance needs the bars of "Conditions of acceptance" measured, and kausa's
+  ADR 0028, the other half of this contract, accepted. Until then [0006. Propose from a closed,
+  typed catalog checked again on live objects, and leave execution to a later ADR bounded by an
+  admission policy](0006-security-model-and-action-catalog.md) and [0007. Decide with the rules
+  table alone in v0.1, keep a model as an optional extension, and mark no action for
+  execution](0007-the-decider.md) hold as written.
+- Date: 2026-11-24
+- Amends: [0006. Propose from a closed, typed catalog checked again on live
+  objects, and leave execution to a later ADR bounded by an admission
+  policy](0006-security-model-and-action-catalog.md), on points 1, 2, 4, 5, 8, 9, 10 and 11
+  (the change check, the rule that no undo is proposed until `0008`, the `D008` and `D011` rows,
+  E1 and E3, the record, the budget, the claim and the open row of the permissions); 0006
+  records it in `Update 2026-11-24` paragraphs at its end.
+
+kausa is cited by its ADR numbers and sections ([kausa](https://github.com/fedeam/kausa)). Its ADR
+0028, the machine-readable incident and the report of a remediation, is written at the same time
+as this one and decides kausa's half; where this ADR restates that half, it is so that kurita's
+half can be read alone, and kausa's ADR 0028 holds. Every figure of memory, size, writes and
+latency below is **computed, not measured**, unless it says measured.
+
+## Context
+
+**What 0006 and 0007 leave to this ADR.** 0006 leaves to `0008` how kurita reads an incident,
+whether the incident carries Pod UIDs (E1), the Deployment's generation and revision at detection
+time (point 4), the name and UID of the object an Event incident is about (point 4), the record
+and the claim on it (points 8 and 10), the last row of the permissions (point 11), and the format
+of the Event that carries a proposal. Until then v0.1 proposes no `rollout-undo` (0006 point 4,
+"Until `0008` lands"), and an Event incident about a Job with a controller, or about a workload
+other than a Deployment or a ReplicaSet, gives `needs-human{unconfirmable}`. 0007 (its point 7)
+adds the typed data its measurement found missing, for this ADR to decide which of it an incident
+can carry as typed facts.
+
+**What kausa holds, as of 2026-11-24** (kausa's source on that day):
+
+- A Deployment's `metadata.generation` and revision are held only while kausa's rollout rule
+  (`D014`) matches it. For `D001` to `D005` nothing about the Deployment is held, so "kausa keeps
+  both" in 0006 point 4 is true for `D014` only.
+- An incident lists its Pods by name, up to 100; its owner carries a UID. The owner of a Pod
+  incident is reached through a metadata `get` on the Pod's ReplicaSet, cached, which is where
+  the ReplicaSet's revision can be read.
+- An Event incident keeps the kind of the object the Event is about, not its name, and the object's
+  UID may be empty, since whoever writes the Event chooses it.
+- kausa's ADR 0027, the fact statement, is `proposed` on kausa's `main` as of 2026-11-24. The
+  change that implements it, not merged that day, accepts it in an `Update 2026-11-24` paragraph,
+  which says that an entry of its fact queue of 1024 (its §3) is 1,336 bytes and a full queue
+  1,368,064 bytes (1.30 MiB), pinned by a unit test, against the bar of its §10 that a full queue
+  adds at most 2 MiB; and that within the webhook's `v2` (its §5), not yet released, a value of
+  `type` may be added, and a receiver must ignore a message whose `type` it does not know.
+
+**Why not an Event.** kausa already writes a `Detected` Event per settled incident (kausa's ADR
+0027, §2), but anyone who can create Events can forge one, and the built-in `edit` role can create
+Events in its namespace; Events are kept one hour by default (`kube-apiserver --event-ttl`); and
+kurita reads none (0006 point 5). Commitment 9 of the [Security policy](../../SECURITY.md#design-commitments)
+asks for a resource that only the two controllers can write.
+
+**How the design was reached.** Two complete designs were written against the same brief and fixed
+limits, and a review chose between them point by point, checking each one's claims against
+kausa's source, kurita's ADRs and the Kubernetes documentation and source. The design below is the
+result; "Alternatives considered" lists what was rejected and why. Two points the review left to
+the maintainer are decided: `v2` is amended before its first release so that `type: remediation`
+is `v2`, and the change check of 0006 point 4 compares the ReplicaSet's revision and UID for
+`D001` to `D005` (point 4 below).
+
+## Alternatives considered
+
+- **The `Detected` Event as the carrier.** Forgeable by every Event creator, `edit` included; kept
+  one hour by default; kurita reads no Events and would need `list` and `watch` on them, which 0006
+  point 11 rules out.
+- **One mutable Incident per fingerprint, with kurita's record in its `status`.** It needs `patch`
+  and `watch` on incidents for kausa; the values at detection time move under the record that
+  cites them; and the object kausa would report is read back from a record that its writers can
+  change. Rejected for the separate, immutable Remediation of point 2.
+- **The result of kausa's later outcome check written into `Remediation.status`.** Two writers on
+  one object, and kausa gains a write on another project's resource. kausa's outcome check
+  attaches to `Incident.status` instead (kausa's ADR 0028).
+- **An `ownerReference` from each Remediation to its Incident.** kausa's retention would delete
+  kurita's records through the garbage collector, and the planned G3 counts executions from them
+  (0006, "Planned design for execution").
+- **Cluster-scoped resources, or one central namespace.** They need a ClusterRole, which kausa's
+  namespaced install mode avoids; tenants lose `view` on their own incidents; an `ownerReference`
+  cannot cross namespaces.
+- **A third chart that ships both resources.** An install dependency between the projects. Each
+  chart ships the resource its controller writes.
+- **A table of every Deployment's generation and revision, kept by kausa.** It closes the change
+  check for `D001` to `D005` exactly, at a cost in kausa's memory proportional to the cluster.
+  Neither it nor the ReplicaSet revision of point 4 gives a forger less or a controller fewer
+  permissions, so the cost decided: the revision errs only towards not acting, and the changes it
+  misses are caught live (point 4). Kept as the execution ADR's fallback, keyed by R2's
+  `Progressing` reasons.
+- **Carrying the incident's Pods with their UIDs.** Up to 100 Pods at about 290 bytes each, which
+  breaks kausa's memory bar. kurita lists the Pods live (point 5).
+- **A `probe` field taken from the text of an `Unhealthy` Event.** An enum derived from text that
+  whoever writes the Event chooses, and no row of 0006's catalog consumes it (`D006` reads `ready`
+  live).
+- **The memory limit as a quantity string.** The pattern proposed for it rejected valid quantities
+  (`512Ki`) and accepted invalid ones (`1ki`). Integer bytes instead (point 2).
+- **kausa reporting any valid Remediation.** It would send data read back from a writable
+  resource, against kausa's rule that nothing read back leaves, and after a restart it could not
+  tell which records it had already sent without a write. kausa reports only for Incidents it
+  created in its own process (kausa's ADR 0028).
+- **`get` on incidents for kurita.** Not needed: kurita reads incidents from its watch.
+- **A new webhook version `v3` for the remediation message.** `v2` is not released, so its
+  compatibility text is amended instead (kausa's ADR 0027 and 0028).
+- **ConfigMaps, or annotations on workloads.** kausa reads no ConfigMap and writes no workload
+  (commitment 1).
+
+## Decision
+
+Proposed on 2026-11-24. v0.1 still only proposes: nothing here decides execution, adds a write
+to a workload, or gives a model anything new.
+
+### 1. Reading incidents
+
+kurita watches `incidents.kausa.fedeam.com/v1alpha1`, across the cluster or in each listed
+namespace, and has no `get` on them. An Incident is one immutable object per occurrence, in the
+workload's namespace, named `kausa.<fingerprint>.<firstSeenUnix>`, created by kausa at most once
+per fingerprint per `--dedup-hours` and deleted by kausa's retention (kausa's ADR 0028). Its
+`spec`, as kurita reads it:
+
+- `detection` (`D001` to `D014`), `fingerprint` (16 hexadecimal characters), `firstSeen` and
+  `settledAt` (RFC 3339 times in UTC, at most 20 characters).
+- `object`: `apiVersion`, `kind`, `name` and an optional `uid`: the incident's top-level owner.
+- `facts`: kausa's fact vocabulary (kausa's ADR 0027, §5): `reason` from kausa's closed list,
+  `exitCode`, `container`, `podsSeen` (1 to 100), `podsSeenIsMinimum`, `podsNow`.
+- `sample`, optional: `pod` (`name`, `uid`) and `controller` (`kind`, one of `ReplicaSet`, `Job`,
+  `StatefulSet`, `DaemonSet`, `Other`; `uid`; and, for a ReplicaSet only, its `revision`).
+- `deployment`, for `D014` only: `generation` and `revision` at detection time.
+- `regarding`, for an Event incident about something other than a Pod: `kind` (`Job`,
+  `ReplicaSet`, `StatefulSet`, `DaemonSet`, `CronJob`, `PersistentVolumeClaim`,
+  `HorizontalPodAutoscaler`), `name`, and an optional `uid`.
+- `missing`: at most `owner-lookup-failed` and `revision-lookup-failed`.
+
+kurita parses each Incident strictly against its own copy of that schema. An Incident with an
+unknown detection, a field whose shape or bounds differ, or another version is ignored whole and
+counted in `kurita_incidents_ignored_total{reason}`; a field kurita does not know is skipped and
+counted, so that kausa can add fields within `v1alpha1`. The namespace is taken from
+`metadata.namespace` only: the `spec` has no namespace. kurita reads no label or annotation of an
+Incident, since the schema does not bound them.
+
+### 2. The Remediation resource
+
+kurita records every outcome, acting or not, in `remediations.kurita.fedeam.com/v1alpha1`:
+namespaced, in the Incident's namespace, named `kurita.<fingerprint>.<firstSeenUnix>` after its
+Incident, so one per Incident. kurita's chart ships the resource, as kausa's ships the Incident.
+The `status` subresource is declared and empty: it is the execution ADR's place. No
+`ownerReference` points across the two kinds. Nobody patches either resource in this contract.
+
+The `spec`, structural and with no field kept unknown (a sketch; the reference page comes with
+the code):
+
+```yaml
+spec:                      # CEL: self == oldSelf
+  incident:                # the Incident this records
+    name: ^kausa\.[0-9a-f]{16}\.[0-9]{1,10}$
+    uid: UID
+    detection: D001..D014
+    fingerprint: ^[0-9a-f]{16}$
+  target: ObjectRef        # equal to the Incident's object
+  action: none | needs-human | inspect | rollout-undo | delete-evicted-pods
+          | raise-memory-limit | set-image-pull-policy
+  mode: proposed
+  proposedAt: Time
+  reason: not-reproduced | target-replaced | no-safe-action | controller-owned | cooldown
+          | budget | live-differs | unreadable | changed-since-detection | unconfirmable
+  inspect:
+    what: previous-logs | pod-events | node | quota | storage-class | metrics-api
+    object: {kind: Pod | Node | Job | ReplicaSet | Deployment | PersistentVolumeClaim
+                   | HorizontalPodAutoscaler, name: Name, uid: UID (optional)}
+  rolloutUndo: {fromRevision: int64 >= 2, toRevision: int64 >= 1,
+                differs: set of at most 7 of image | env | resources | probes | command
+                         | volumes | other}
+  deleteEvictedPods: {owner: {name: Name, uid: UID}, pods: at most 20 of {name, uid}}
+  raiseMemoryLimit: {container: DNS label, fromBytes: int64 1..2^53}
+  setImagePullPolicy: {container: DNS label, from: Never}
+  preconditions: at most 12, a list keyed by id (R1..R6, E1..E4, C1, C2), each {id, held: bool}
+  decider: table
+  managedBy: argocd | flux | unknown   # optional, absent when no marker is found
+```
+
+`Time` is the pattern `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$` with at most 20 characters; `UID`
+a UID pattern of 36 characters; `Name` a DNS-1123 subdomain of at most 253; `ObjectRef` the same
+type as the Incident's `object`. Every string is an enum, or a pattern with a maximum length, and
+a test walks the schema to check it. kurita's own `reason` ids for the planned execution
+(`policy-missing`) and a model's choice in `decider` are additions for the ADRs that bring them.
+
+The CEL rules, all over enums:
+
+- `self == oldSelf` on `spec`: it blocks any change of the `spec`, for every writer.
+- One parameter block, the one that matches `action`, and none for `none` and `needs-human`.
+- `reason` only with `none` or `needs-human`, and with `none` only `not-reproduced` or
+  `target-replaced`.
+- The actions each detection allows, as 0006 point 4: `rollout-undo` for `D001` to `D005` and
+  `D014`; `delete-evicted-pods` for `D009`; `raise-memory-limit` for `D003`;
+  `set-image-pull-policy` for `D002`.
+- `inspect.what` by detection: `previous-logs` for `D001` and `D008`; `pod-events` for `D002`,
+  `D004`, `D005`, `D006` and `D007`; `node` for `D003` and `D010`; `quota` for `D011`;
+  `storage-class` for `D012`; `metrics-api` for `D013`.
+- `rolloutUndo.toRevision` below `fromRevision`.
+
+`target` is always the Incident's `object`; an `inspect` names the object its command reads in
+`inspect.object`, which may differ (the Job of a CronJob's incident, a Pod's Node). The parameters
+are 0006 point 2's, in the resource's camelCase; `raise-memory-limit`'s `from` is the limit in
+integer bytes, `fromBytes`; the namespace of every parameter is the Remediation's own. kausa's
+webhook may send a Remediation's `action` and `proposedAt`, after its checks, and nothing else of
+it (kausa's ADR 0028).
+
+### 3. The claim is the create
+
+The replica that holds the Lease of 0006 point 10 decides an Incident, then creates its
+Remediation with the name of point 2. That create is the claim and the record in one write. If
+the server answers `AlreadyExists`, the Incident is already claimed and kurita writes nothing more
+for it, no Event included. This replaces 0006 point 10's claim "with a `resourceVersion`
+precondition": a create cannot carry one. kurita's deletes, for retention (point 8), carry the
+UID and `resourceVersion` preconditions.
+
+### 4. Changed since detection
+
+For every row with a `rollout-undo` candidate (0006 point 4), before any candidate:
+
+- **`D014`** compares the live Deployment's `metadata.generation` and
+  `deployment.kubernetes.io/revision` with the Incident's `deployment.generation` and
+  `deployment.revision`.
+- **`D001` to `D005`** compare the live Deployment's revision annotation with
+  `sample.controller.revision`, the revision of the ReplicaSet the sample Pod ran, and the UID of
+  the newest live ReplicaSet with `sample.controller.uid`. The generation is not compared: the
+  changes that move only the generation are caught live, a pause and an unobserved generation by
+  R1, a scale to 0 by `none{not-reproduced}`.
+- A newer live revision, another newest ReplicaSet, or a newer generation for `D014`, gives
+  `needs-human{changed-since-detection}`, as 0006 point 5 has it.
+- **When an Incident does not carry these values** (no `deployment` for `D014`; no
+  `sample.controller` of kind `ReplicaSet` with a revision, or `missing` names a failed lookup,
+  for `D001` to `D005`), the row's undo candidates are skipped and its next candidate applies.
+
+kausa reads the ReplicaSet's revision through its cached owner lookup, so it can be up to 600
+seconds older than the live object. A stale value is an older revision, and an older revision
+pushes only towards `changed-since-detection`, that is towards not proposing. With this check,
+0006's rule that no `rollout-undo` is proposed "until `0008` lands" becomes: no `rollout-undo` is
+proposed for an Incident that does not carry the values its row compares.
+
+### 5. The Pods are listed live
+
+kurita no longer reads Pods by the names in an incident (0006 E1). It lists the Pods of the
+namespace with its existing `list` on Pods and keeps those whose controller `ownerReference` has
+the UID it is looking for (the sample's ReplicaSet, or the ReplicaSets the Deployment controls),
+fixing each Pod's UID from its own read. The sample Pod's name and UID come from kausa; the rest
+from that list. E3 takes a Pod's failure time from live data, not from kausa; which live field
+gives it is open ("Not verified"). The other half of 0006's gap for `D009`, that kausa's
+ten-minute window leaves no Pod eligible at detection time, is not changed here: `D009` still
+yields `needs-human{no-safe-action}`.
+
+### 6. Event incidents about a workload
+
+`regarding` carries the name, and the UID when the Event has one, of the object an Event incident
+is about. So:
+
+- **`D008` with a controller** (a CronJob's Job, a custom resource's) becomes confirmable: kurita
+  reads the Job named in `regarding` with its existing `get` on Jobs, compares the UID when there
+  is one, and checks the `Failed` condition, as for a Job that is its own owner.
+- **`D011` of a ReplicaSet** is read by name with the existing `get` on ReplicaSets.
+- **`D011` of any other owner** (a StatefulSet, a DaemonSet, a Job, a CronJob) stays
+  `needs-human{unconfirmable}`: `regarding` names it, but nothing kurita may read confirms the
+  refusal, and no permission is added.
+
+### 7. Permissions
+
+The open row of 0006 point 11 becomes, in every namespace or in the listed ones:
+
+| API group | Resource | Verbs | For |
+|---|---|---|---|
+| `kausa.fedeam.com` | `incidents` | `list`, `watch` | Point 1 |
+| `kurita.fedeam.com` | `remediations` | `create`, `list`, `delete` | `create`: points 2 and 3. `list`: point 8. `delete`: retention |
+
+- **Never:** `get` on incidents; any write on `incidents` or `incidents/status`; `update`,
+  `patch` or `deletecollection` on `remediations`; `remediations/status`, until the execution ADR.
+- **Reader role:** kurita's chart ships a ClusterRole with `get`, `list` and `watch` on
+  `remediations`, aggregated to `view` only. No verb on either resource is aggregated to `edit` or
+  `admin`. kausa's chart does the same for `incidents`.
+- The chart's test in kind checks both rows, and what each must refuse, with `kubectl auth can-i`,
+  `--subresource=status` included.
+
+kausa's side (kausa's ADR 0028): `create`, `list` and `delete` on `incidents` when incidents are
+enabled, `list` and `watch` on `remediations` only when it reports them, and never `get`, `watch`,
+`patch`, `update` or `deletecollection` on incidents, nor `incidents/status` until its outcome
+check adds `patch` there.
+
+### 8. Budget and retention
+
+The proposal budget of 0006 point 9 is counted from the Remediations: the holder of the Lease
+lists them at the start of its term, so a restart or a failover does not refill a window. They
+are kept by age, `remediations.days` days (default 7, at least 1, since the budget's windows are
+6 hours and less and G3's is a day), and at most 500, the oldest deleted first past that, as
+kausa's sweep of its own resources. The resource is part of kurita's chart, so turning it off or
+uninstalling deletes the records; the execution ADR revisits retention for that reason, since
+G3 would count from them.
+
+### 9. Without kausa, and out of step
+
+- **No Incident resource installed:** kurita logs `kausa's Incident resource is not installed:
+  install kausa with incidents.enabled=true`, sets the gauge `kurita_incident_source_ready` to 0,
+  retries every 60 seconds, and writes nothing.
+- **kausa with its defaults** creates no Incident, so kurita proposes nothing; kausa behaves as
+  before this contract.
+- **Within `v1alpha1` changes are additive only;** each side parses strictly and counts what it
+  ignores (point 1).
+- **An action id kausa does not know** is counted by kausa as `unknown-action` and not sent, so
+  kurita can ship a new id without a kausa release.
+- **After a kausa restart or failover,** kausa does not report Remediations of Incidents it created
+  before (`incident-unknown`), and it may create a second Incident for the same fingerprint; kurita's
+  per-fingerprint budget absorbs it (`needs-human{cooldown}`).
+
+### 10. The `Proposed` Event
+
+After a successful create, kurita writes one Event, reason `Proposed`, `regarding` the target, with
+a fixed note per action filled only with values the schema of point 2 validated. It is a notice
+for people, never the source of truth: anyone who can create Events can write one that looks like
+it (0006 point 8).
+
+### 11. Who supplies each item
+
+| Item | Supplied by | How, or why not |
+|---|---|---|
+| The Deployment's generation and revision at detection | kausa, `deployment` | `D014` only, from the record kausa holds while the rule matches |
+| The revision the failing Pods run | kausa, `sample.controller.revision` | kausa's metadata `get` on the ReplicaSet; up to 600 seconds stale (point 4). For `D001` to `D005`, with `sample.controller.uid`, the change check's values |
+| The name and UID of an Event incident's object | kausa, `regarding` | The UID is optional; kurita compares it when present (point 6) |
+| The owner's UID | kausa, `object.uid` | Already held |
+| The Pods' UIDs | The sample Pod: kausa. The others: kurita, live | Point 5 |
+| The cause found only in an Event's message | Not carried | Free text; `inspect{pod-events}` points a person to it |
+| Quota usage | Not carried | Neither side reads ResourceQuotas; `inspect{quota}` |
+| The ready history of the previous revision | Not carried | Nobody records it; R5 reads the previous ReplicaSet's `readyReplicas` now |
+| The memory limit of the previous revision | kurita, live | The previous ReplicaSet's template, with the `list` on ReplicaSets |
+| The probe type of an `Unhealthy` Event | Not carried | Dropped (Alternatives considered) |
+| A claim's Events | Not carried | Free text, and kurita reads no Events; `inspect{storage-class}` |
+| A Deployment's controller `ownerReference` | kurita, live | R1 |
+| The newest ReplicaSet's `availableReplicas` | kurita, live | R2 |
+| A claim's `volumeName` | kurita, live | C1 |
+| A failed read | kausa, `missing`, for its own lookups | A read of kurita's own that fails gives `needs-human{unreadable}` (0006 point 5) |
+
+**`other` in `differs`** is every field of `spec.template` outside `image`, `env`, `resources`,
+`probes`, `command` and `volumes`, with the `pod-template-hash` label excepted. It appears only as
+that enum value.
+
+### Trust statement
+
+"Among principals with no wildcard or cluster-admin grant, the charts give write verbs on
+`incidents` only to kausa's service account and on `remediations` only to kurita's."
+
+The others who can write either resource in a namespace N:
+
+- cluster admins, and holders of roles with `*` resources or verbs, or with `*/status`;
+- holders of cluster-admin, or of a wildcard role, through a RoleBinding in N;
+- anyone who can run Pods as either service account, impersonate it, or mint tokens for it, which
+  includes `edit` in that controller's namespace;
+- whoever can update the CustomResourceDefinitions.
+
+The schema bounds the `spec` for every writer. It does not bound `metadata`, a delete followed by
+a new create, or a create with any valid `spec`.
+
+- **A writer of Incidents can:** make kurita check the live objects again, in N only; spend
+  kurita's proposal budget; suppress an undo proposal, or let one through, by forging the
+  revisions of point 4; and make kausa send nothing about it, since kausa reports only from what
+  it holds in memory.
+- **A writer of Remediations can:** make kausa send one false "kurita proposed X", where X is an
+  action id allowed for a real incident kausa detected, at most once per Incident; and take
+  kurita's claim first, so that kurita's create answers `AlreadyExists` and kurita proposes
+  nothing for that Incident, unable to tell that the record is not its own.
+
+**Already true before this contract, and out of its scope:** editors of kausa's namespace can read
+the webhook's Secret and post anything to the receiver directly; and anyone who can create Events
+can make kausa detect a forged Event incident (kausa's ADR 0027).
+
+Checked in the Kubernetes documentation and source while this was designed: `edit` can create
+Events; `edit` can impersonate service accounts and create their tokens; a `*/status` rule reaches
+the `status` subresource of every resource, and a rule on `incidents` alone does not. Checked in
+the source only, not on a cluster: a write through `/status` cannot change `metadata` or `spec`,
+and rules at the root of a CRD's schema run on `/status` writes.
+
+### Costs, computed
+
+| What | Figure | Arithmetic |
+|---|---|---|
+| kausa's fact queue, incidents off | +8 bytes an entry, 8 KiB full | 8 × 1024 = 8,192 bytes; the extra data sits behind one optional pointer |
+| kausa's fact queue, incidents on, worst case | 1.62 MiB full; about 1.82 to 1.88 MiB resident | (1,336 + 320) × 1024 = 1,695,744 bytes = 1.62 MiB, times 1.13 to 1.16, the ratio of measured to computed in kausa's prototype of its ADR 0027: 1.74 MiB in kind and 1.80 MiB on the Raspberry Pis over 1,583 × 1024 = 1,620,992 bytes = 1.55 MiB |
+| kausa's table of created Incidents | about 23 KiB without reporting; 0.36 MiB with it | 500 × about 48 bytes = 24,000 bytes; 500 × at most about 750 bytes = 375,000 bytes |
+| Writes per incident | kausa +1 create and +1 delete; kurita +1 create and +1 delete, besides 0006's Event | Points 1 to 3 and 8 |
+| Writes per change of an object | 0 | Neither resource is patched |
+| Stored objects | Incidents at most about 1.25 MB; Remediations at most about 3.5 MB | 500 × at most 2.5 KB (a `spec` of about 1.5 KB at the longest names, plus metadata); 500 × at most 7 KB (20 evicted Pods at about 300 bytes each make most of it). `managedFields` not counted |
+| Watches | kurita: 1 on incidents, or 1 per listed namespace. kausa: 1 on remediations, at most about 60 events an hour | kurita proposes at most 60 an hour across the cluster (0006 point 9) |
+| Write latency, for reference | 7.7 to 21 ms a write, **measured for Events**, not for these resources | 1024 `Detected` Event creates took 7.9 to 21.5 seconds on three Raspberry Pi 4 Model B (kausa's research for its ADR 0027); the slowest run patched existing Events |
+
+### Conditions of acceptance
+
+Measured on three Raspberry Pi 4 Model B (8 GB, k3s, about 100 Pods) and in kind with 10,000 Pods,
+before this ADR and kausa's ADR 0028 are accepted:
+
+1. With incidents off: kausa's idle memory within the run-to-run spread of its previous release,
+   and the `kubectl auth can-i` matrix unchanged.
+2. A full fact queue at the longest names adds at most 2 MiB (kausa's ADR 0027, §10, unchanged).
+3. kausa's table of created Incidents at 500 entries is at most 0.5 MiB.
+4. 1024 `Detected` Events and 1024 Incident creates in a row: no watch error, relist or restart in
+   kausa or kurita; the drain time recorded against the 7.9 to 21.5 seconds of Events alone.
+5. A sweep of 500 objects causes no relist.
+6. The stored sizes of both resources, `managedFields` included, on k3s with its default
+   datastore.
+7. Both CustomResourceDefinitions are accepted within the CEL cost budget on the oldest supported
+   k3s.
+
+If bar 2 fails, the choice between narrowing what kausa keeps and changing kausa's bar is kausa's
+to make, in its ADRs; this ADR does not change with it unless `regarding` does.
+
+### Not verified
+
+- **Whether kausa's metadata `get` on a ReplicaSet returns its annotations,** where the revision is.
+  Test: read a ReplicaSet with a metadata-only `get` in kind and check the
+  `deployment.kubernetes.io/revision` annotation.
+- **The page size of the watcher's initial list** in the Kubernetes client kurita would use. Test:
+  read the client's source, or count the list requests against 500 Incidents in kind.
+- **That a `/status` write cannot change `metadata` or `spec`, and that root CEL rules run on
+  `/status` writes:** checked in source only. Test both in kind before the execution ADR, or
+  kausa's outcome check, relies on them.
+- **The CEL cost of the per-detection rules.** Test: install both CustomResourceDefinitions on the
+  oldest supported k3s (bar 7).
+- **Open:** which live field gives E3 a Pod's failure time (point 5).
+- **Not found:** a research note of kurita's on the rules table, which the design brief named;
+  the data 0007 found missing was taken from 0007 point 7 instead.
+- **Nothing above is measured,** except the Event latency marked as such.
+
+## Consequences
+
+- **Undo proposals can come back** for `D001` to `D005` and `D014` once this is accepted and kausa
+  carries the values, under 0006's rows as 0007 amended them; v0.1 still executes none.
+- **kurita's permissions of v0.1 are complete** once this is accepted: the open row of 0006 point
+  11 is filled, and the [Security policy](../../SECURITY.md) changes with the code that uses them.
+- **Each project still works alone.** kurita without kausa's Incidents proposes nothing and says
+  why; kausa with its defaults is unchanged; neither chart depends on the other.
+- **A kurita-token holder gains one thing:** making kausa's webhook send one false "kurita
+  proposed X" per incident, when kausa's reporting is on (0006 point 1).
+- **The records are lost with the chart's resource.** The execution ADR has to settle retention
+  before G3 counts from them.
+- **Reference pages, the chart and the code** (the Remediation resource, kurita's permissions, the
+  command line) come with the implementation, not with this ADR.

@@ -147,3 +147,39 @@ beforehand, and decide the decider.
   `tests/cases/` and 0007. In the same change, 0006 records 0007's amendment in `Update
   2026-11-24` paragraphs, and the README, `AGENTS.md`, the Security policy, the architecture page,
   `ARCHITECTURE.md` and the changelog name 0007 where they said the decider had no ADR.
+
+## Later the same day: the contract with kausa
+
+The request: write kurita's half of the contract with kausa, as decided after a review of two
+complete designs, without redesigning it. kausa's half, its ADR 0028, is written at the same time
+in kausa.
+
+- **Proposed, not accepted:** [0008. Read kausa's incidents from an immutable Incident that only
+  kausa writes, and record every outcome in an immutable Remediation that only kurita writes,
+  whose create is the claim](../adr/0008-contract-with-kausa.md). Acceptance needs its bars
+  measured on the Raspberry Pi cluster and in kind, and kausa's ADR 0028 accepted. 0006 records
+  what 0008 would change in `Update 2026-11-24` paragraphs, each in effect only on acceptance; the
+  README, `AGENTS.md`, the Security policy, the Architecture page and the documentation index say
+  that the contract is proposed in 0008.
+- **Decided by the maintainer before writing:** kausa's webhook `v2` is amended before its first
+  release, so the remediation message is `v2`; and the change check of 0006 point 4 compares the
+  ReplicaSet's revision and UID for `D001` to `D005`, and the generation and revision for `D014`.
+- **Found while writing 0008:**
+  - 0006 point 4 says "kausa keeps both" the generation and the revision of a Deployment; kausa
+    keeps them only while its rollout rule (`D014`) matches, so for `D001` to `D005` they come
+    from the sample Pod's ReplicaSet instead.
+  - kausa's ADR 0027 is `proposed` on kausa's `main`; the change that accepts it, with the
+    figures 0008's costs start from (1,336 bytes an entry, 1.30 MiB a full queue), was not merged
+    that day. The text of 0027's points 3 and 10 still has its prototype's 1,583 bytes an entry,
+    not the 1,336 pinned by kausa's test; 0008 uses 1,336.
+  - The resident memory of a full fact queue with incidents on comes out at about 1.82 to 1.88
+    MiB, computed from the prototype's ratio of measured to computed memory, under kausa's 2 MiB
+    bar.
+  - Editors of kausa's namespace can read its webhook Secret and post to the receiver directly.
+    It is true without this contract, and 0008's trust statement says so.
+- **Not changed:** 0007, whose point 7 list 0008 answers in its point 11; the CHANGELOG, since
+  nothing a user can notice changed; and the Architecture page's note that kausa's ADR 0027 is
+  proposed, which is still true of kausa's `main`.
+- **Follow-ups:** the seven bars of 0008, the items it lists as not verified (the metadata read of
+  a ReplicaSet's annotations, the watcher's page size, the `/status` behaviour, the CEL cost, and
+  which live field gives E3 its time), and then the reference pages, the chart and the code.

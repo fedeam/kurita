@@ -29,7 +29,8 @@ The design and its commitments: [Architecture](docs/explanation/architecture.md)
 [0001](docs/adr/0001-scope-and-positioning.md), and the security model and action catalog of
 v0.1 in [0006](docs/adr/0006-security-model-and-action-catalog.md), and the decider in
 [0007](docs/adr/0007-the-decider.md): the rules table alone, with no model. Execution is not
-decided, and the contract with kausa has no accepted ADR yet.
+decided, and the contract with kausa has no accepted ADR yet: it is proposed in
+[0008](docs/adr/0008-contract-with-kausa.md), not accepted.
 The map of the code: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Build
