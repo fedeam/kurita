@@ -250,62 +250,95 @@ The request: write the pure decision core of v0.1, a library that takes the type
 incident, kurita's typed live observations and the proposal budget, and returns one outcome of
 0006's closed vocabulary, with nothing that reads a cluster and no change to the binary.
 
-- **Done:** `src/decision/` in a new library target that the binary does not call. Each
-  detection is dispatched to its own row type, whose variants are the only outcomes the row can
-  give, so the compiler keeps each closed list; the guards can only stop with `none` or
-  `needs-human`. The order is 0007's: the live check with the owner's identity, the change since
-  detection, the budget, the row's candidates, `no-safe-action`. No input is free text, and
-  there is no I/O and no clock. The input types are what ADR 0008 (proposed) specifies, not what
-  kausa sends today.
+- **Done:** `src/decision/` in a new library target. Each detection is dispatched to its own row
+  type, whose variants are the only outcomes the row can give, so the compiler keeps each closed
+  list; the guards can only stop with `none` or `needs-human`. The order is 0007's: the live
+  check with the owner's identity, the change since detection, the budget, the row's candidates,
+  `no-safe-action`. No input is free text, and there is no I/O and no clock.
+- **The core implements [ADR 0008](../adr/0008-contract-with-kausa.md) as merged, while 0008 is
+  `proposed`.** It is the code 0008's bars will be measured with, and the accepted texts alone
+  cannot be implemented for `D001` to `D005`: the incident carries no generation for a Pod
+  detection, so 0006's change check could never run. What keeps 0006 and 0007 true as accepted
+  is that **nothing runs the core**: the binary does not call it, and no release wires it before
+  0008 is accepted. The module documentation and the Codemap say the same. The rules of 0008 that
+  need a clock or a count (the 6 hours of point 3, the cap of 500 and the budget windows of point
+  8) belong to the part that reads Incidents; the budget reaches the core as counts.
+- **`D009` proposes nothing** (0008 point 5): after the live check, the budget and E1, it yields
+  `needs-human{no-safe-action}` whatever the live list holds. The E2 to E4 code is gone;
+  `delete-evicted-pods` stays in the vocabulary only because 0006 §2 and 0008's schema keep it,
+  and no detection may yield it.
 - **Tested:** every row, rule and guard holding and failing, the missing-data cases, and a walk
-  of 2,163,840 decisions that varies the incident, the live objects and the budget and checks
+  of 2,272,032 decisions that varies the incident, the live objects and the budget and checks
   each one against a table of allowed outcomes transcribed from the ADRs. For every proposal the
-  walk recomputes the owner's identity, R1 to R6, E2 to E4 and the change since detection from
-  the inputs, without using the preconditions the code recorded.
+  walk recomputes the owner's identity, R1 to R6 and the object of each `inspect` from the
+  inputs, without using the preconditions the code recorded; it asserts that
+  `delete-evicted-pods` never appears; and it transcribes 0008 point 4's comparison on its own:
+  whenever the inputs say the Deployment changed since detection, no acting id and no `inspect`.
+  Two tests record decisions of 0008 point 4: on `D001` to `D005` a Deployment whose generation
+  alone moved still gets the undo (the residue below), and on `D014` the generation alone, or the
+  revision alone, stops the decision.
 - **Found in review and fixed:** `D003` could name a healthy container with an old OOM kill, and
-  an undo could be proposed after the incident's owner had been replaced. The core now names only
+  an undo could be proposed after the incident's owner had been replaced; the core now names only
   a container the live check confirms as failing, and identifies the owner live, by UID, before
-  any candidate. The walk now varies those cases.
-- **Readings**, where 0006 or 0007 allowed two, the one that proposes less:
+  any candidate. In the second round: `D009` could propose deleting Pods the incident never named
+  (above); a container terminated with `StartError` after a restart was `D004`, where kausa says
+  `D001`; and object names refused a dot-separated part longer than 63 characters, which
+  Kubernetes accepts (only the 253 total is capped).
+- **Where following 0008 proposes more than 0006 and 0007 as accepted:**
+  1. `rollout-undo` is proposed at all (0008 point 4; 0006 §4 proposes none until 0008 is
+     accepted).
+  2. The change check of `D001` to `D005` compares the live revision and the newest ReplicaSet's
+     UID, never the generation (0008 point 4). A change that moves only the generation passes:
+     `replicas` other than to 0, `strategy`, `minReadySeconds`, `progressDeadlineSeconds`,
+     `revisionHistoryLimit`.
+  3. `D008` of a Job with a controller is confirmed through `regarding`, read by name, its UID
+     compared when there is one (0008 points 6 and 11).
+  4. `D011` of a ReplicaSet is confirmed by reading the ReplicaSet `regarding` names, its UID
+     compared when there is one (0008 points 6 and 11).
+  5. On `D001` to `D005`, a sample Pod no longer controlled by one of the Deployment's
+     ReplicaSets loses the acting ids and gets the row's `inspect`, where the first version gave
+     `none{target-replaced}` (0008 point 5).
+- **Readings that propose less**, where 0006, 0007 or 0008 allowed two:
   1. `D002`, `D003` and `D005` keep the undo "if R"; only `D001`, `D004` and `D014` need R1 to
      R6 (0007).
   2. Every undo needs the two templates compared and something different, since a
      `rollout-undo` carries `differs`.
   3. The change since detection counts any difference, not only a newer value.
   4. The change check cannot run, so the row's undo is skipped, when kausa reports a failed owner
-     or revision lookup, or a value to compare is absent. Two ReplicaSets sharing the top
-     revision name no newest one, so the undo is skipped too.
-  5. An object read by name (`D008`, `D012`, `D013`, `D014`) or a `regarding` without a UID is
-     `needs-human{unconfirmable}`. A Pod that is gone is `none{target-replaced}`.
-  6. A `D006` Pod without a failing readiness probe is unconfirmable, not "not reproduced": no
-     typed field confirms a liveness or startup failure.
-  7. `D008` reads only a Job that is its own owner; `regarding` does not unlock it while ADR 0008
-     is proposed.
-  8. On `D011`, `regarding` narrows the check to the one ReplicaSet it names; of another kind, or
-     without a UID, it is unconfirmable.
-  9. `D014`'s live check is kausa's signal (deadline exceeded, not paused, observed); R1 stays a
-     precondition of the undo.
-  10. A Pod's own detection follows kausa's precedence: `D003` or `D004` wins over `D001`.
-  11. E2 needs the Pod's ReplicaSet listed and controlled by the incident's Deployment. E3 takes
-      the Pods listed by that ReplicaSet's UID, where E1 says "by name", and leaves out every Pod
-      tied at the latest time, Pods without a failure time, Pods newer than 600 s and future
-      times. E4 fails above 20 Pods rather than trimming the list, which is sorted by failure
-      time, then UID.
-  12. C2 does not accept `FailedComputeMetricsReplicas`.
-  13. The budget also stops `inspect`, and names `cooldown` when several limits apply.
-  14. There is no opt-in input; `managed_by` is only passed through.
-  15. A precondition is recorded only when it was evaluated.
-  16. `D003` names only the first container with a limit that shows `D003` now by kausa's rule,
+     or revision lookup (on `D014` too, where 0008 point 4 does not name it), or a value the
+     incident should carry is absent. A value absent live (the revision, or the newest
+     ReplicaSet when two share the top revision or the list failed) silences only its own
+     comparison: any other that differs is a change, and when none differs the check cannot run.
+  5. The change check runs on the Deployment read with the owner's UID even when 0008 point 5
+     leaves the row no acting id: point 4 runs it "before any candidate".
+  6. `D012`, `D013` and `D014` read by name need the object's UID, and `D008` and `D011`
+     without `regarding` keep 0006's rules, which need one: otherwise
+     `needs-human{unconfirmable}`. A `regarding` of a kind kurita does not read is
+     `needs-human{unconfirmable}` too.
+  7. A sample Pod that is gone is `none{target-replaced}` before any candidate: the `inspect`
+     0008 point 5 would leave cannot name it.
+  8. "Still controlled by a ReplicaSet" (0008 point 5) is read as the ReplicaSet kausa saw.
+     Outside `D001` to `D005`, a Pod whose controller changed, or that has none, is
+     `none{target-replaced}`, the outcome 0006 gives another UID.
+  9. An owner of a kind kurita does not read (ReplicaSet, StatefulSet, DaemonSet, Job, Pod) is
+     checked against the Pod's controller by UID and allows no acting id; one of another kind, or
+     without a UID, allows none either (0008 point 2).
+  10. A `D006` Pod without a failing readiness probe is unconfirmable, not "not reproduced": no
+      typed field confirms a liveness or startup failure.
+  11. `D014`'s live check is kausa's signal (deadline exceeded, not paused, observed); R1 stays a
+      precondition of the undo.
+  12. A Pod's own detection follows kausa's `detect_container`: `D003` or `D004` wins over
+      `D001`, a container terminated after a restart with any reason but `Completed` is `D001`,
+      and one terminated without a reason shows nothing.
+  13. C2 does not accept `FailedComputeMetricsReplicas`.
+  14. The budget also stops `inspect`, and names `cooldown` when several limits apply.
+  15. There is no opt-in input; `managed_by` is only passed through.
+  16. A precondition is recorded only when it was evaluated.
+  17. `D003` names only the first container with a limit that shows `D003` now by kausa's rule,
       and `D002` only a container waiting with `ErrImageNeverPull` whose policy is `Never`.
-  17. On every Pod detection the live Pod's controller must be the one kausa saw: a Pod whose
-      controller changed, or that has none, is `none{target-replaced}`, the outcome 0006 gives
-      another UID. A Deployment owner is read by its UID, and the Pod's ReplicaSet must be listed
-      and controlled by that UID; another UID or gone is `none{target-replaced}`, a failed read
-      `needs-human{unreadable}`. `D011` reads a Deployment owner the same way.
-  18. An owner of a kind kurita does not read, or without a UID, allows no acting candidate: the
-      undo is skipped and only an `inspect` remains.
-- **Follow-ups:** until ADR 0008 is accepted, the core keeps the reading that proposes less on
-  `D008` with a controller and on E1's "by name"; when 0008 changes the `Incident` spec, the input
-  types change with it. The core was not measured: the numbers of 0007 are the prototype's. The
-  walk checks proposals only, so a change check that stopped comparing the newest ReplicaSet is
-  caught by the targeted tests, not by the walk.
+  18. Revisions are bounded at 2^53, the bound 0008 point 2 sets for `fromBytes`.
+- **Undecided:** `inspect{node}` for `D003` and `D010` names the Pod, since the live Pod carries
+  no `nodeName`; 0008 point 2 allows "a Pod's Node". Whether it should name the Node is for when
+  the reader of the cluster exists.
+- **Follow-ups:** when 0008 changes, the core changes with it, before anything runs it. The core
+  was not measured: the numbers of 0007 are the prototype's.
