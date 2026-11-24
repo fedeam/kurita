@@ -183,15 +183,28 @@ has it for the Remediation; as kurita reads it:
   `settledAt` (RFC 3339 times in UTC, at most 20 characters).
 - `object`: `apiVersion`, `kind`, `name` and an optional `uid`: the incident's top-level owner.
 - `facts`: kausa's fact vocabulary (kausa's ADR 0027, §5): `reason` from kausa's closed list,
-  `exitCode`, `container`, `podsSeen` (1 to 100), `podsSeenIsMinimum`, `podsNow`.
-- `sample`, optional: `pod` (`name`, `uid`) and an optional `controller` (`kind`, one of
-  `ReplicaSet`, `Job`, `StatefulSet`, `DaemonSet`, `Other`; `uid`; and, for a ReplicaSet only, an
-  optional `revision`), absent for a Pod with no controller `ownerReference`.
+  `exitCode`, `container`, `podsSeen` (0 to 100), `podsSeenIsMinimum`, `podsNow`. `podsSeen` is 0
+  for the detections whose incident has no Pod (`D008` and `D011` to `D014`) and is capped at 100;
+  100 with `podsSeenIsMinimum` means "at least 100".
+- `sample`, optional, present exactly when `podsSeen` is above 0: `pod` (`name`, `uid`) and an
+  optional `controller` (`kind`, one of `ReplicaSet`, `Job`, `StatefulSet`, `DaemonSet`, `Other`;
+  `uid`; and, for a ReplicaSet only, an optional `revision`), the `controller` absent for a Pod
+  with no controller `ownerReference`.
 - `deployment`, for `D014` only: `generation` and `revision` at detection time.
 - `regarding`, for an Event incident about something other than a Pod: `kind` (`Job`,
   `ReplicaSet`, `StatefulSet`, `DaemonSet`, `CronJob`, `PersistentVolumeClaim`,
   `HorizontalPodAutoscaler`), `name`, and an optional `uid`.
-- `missing`: at most `owner-lookup-failed` and `revision-lookup-failed`.
+- `missing`: at most `owner-lookup-failed` and `revision-lookup-failed`. `owner-lookup-failed`
+  covers the owner lookup of the sample Pod and, for `D008` and `D011`, the lookup of the Event's
+  object; after the latter, `object` equals `regarding`. A name that is not a DNS-1123 subdomain
+  of at most 253 characters is answered as a failed lookup, with no request. The revision is left
+  out with `revision-lookup-failed` when kausa's read fails or finds another UID than the Pod's
+  `ownerReference`, or the annotation is absent or not a whole number in 1 to 2^53.
+
+kausa never sends a create the schema would refuse (kausa's ADR 0028, point 2): a value that does
+not fit is never sent. An optional field is left out with its code in `missing` (only `revision`
+has one); a required field means no Incident, counted and logged (this ADR takes kausa's proposed
+`kausa_incidents_refused_total`, with the label `reason`, `table-full` or `schema`).
 
 kurita parses each Incident strictly against its own copy of that schema. An Incident with an
 unknown detection, a field whose shape or bounds differ, or another version is ignored whole and
@@ -375,12 +388,17 @@ For every row with a `rollout-undo` candidate (0006 point 4), before any candida
 
 kausa reads the ReplicaSet's revision through its cached owner lookup, which keeps an entry 600
 seconds and keys it by the hop, the namespace and the name, not by the UID (kausa's source as of
-2026-11-24). A cached value can therefore differ from the live one either way: lower after a new
-rollout, and higher after the ReplicaSet was deleted and recreated under the same name. Because the
-comparison is for equality, either difference gives `changed-since-detection`, towards not
-proposing; a recreation also changes the ReplicaSet's UID, which the check compares. With this
-check, 0006's rule that no `rollout-undo` is proposed "until `0008` lands" becomes: no
-`rollout-undo` is proposed for an Incident that does not carry the values its row compares.
+2026-11-24). The value is as of kausa's read, which can come after detection, so this point detects
+changes from that read on, not from detection (kausa's ADR 0028, point 3). kausa compares the UID
+its `get` returned with the one in the Pod's `ownerReference`: a ReplicaSet deleted and recreated
+under the same name, or a Pod whose reference pairs a name with another's UID, gives
+`revision-lookup-failed` in `missing`, and no revision is sent. What remains is the same
+ReplicaSet's staleness: its revision changes only when a rollback reuses it, which raises it, so
+a cached value is lower than the live one. Because the comparison is for equality, that
+difference gives `changed-since-detection`, towards not proposing, and a missed proposal needs a
+revision that changed in the 600 seconds before kausa's read. With this check, 0006's rule that no
+`rollout-undo` is proposed "until `0008` lands" becomes: no `rollout-undo` is proposed for an
+Incident that does not carry the values its row compares.
 
 ### 5. The Pods are listed live
 
@@ -420,6 +438,9 @@ is about. So:
 - **`D011` of any other owner** (a StatefulSet, a DaemonSet, a Job, a CronJob) stays
   `needs-human{unconfirmable}`: `regarding` names it, but nothing kurita may read confirms the
   refusal, and no permission is added.
+
+When kausa's lookup of the Event's object failed (`missing` names `owner-lookup-failed`), `object`
+and `regarding` name the same Job or ReplicaSet.
 
 ### 7. Permissions
 
@@ -542,7 +563,8 @@ it (0006 point 8).
 - **The Deployment's generation and revision at detection:** kausa, `deployment`. `D014` only,
   from the record kausa holds while the rule matches.
 - **The revision the failing Pods run:** kausa, `sample.controller.revision`, from its metadata
-  `get` on the ReplicaSet, up to 600 seconds stale (point 4). For `D001` to `D005`, with
+  `get` on the ReplicaSet, as of kausa's read and not of detection, from an entry at most 600
+  seconds old (point 4; kausa's ADR 0028, point 3). For `D001` to `D005`, with
   `sample.controller.uid`, the change check's values.
 - **The name and UID of an Event incident's object:** kausa, `regarding`. The UID is optional;
   kurita compares it when present (point 6).
@@ -765,7 +787,9 @@ before this ADR and kausa's ADR 0028 are accepted:
 2. A full fact queue at the longest names adds at most 2 MiB (kausa's ADR 0027, §10, unchanged).
 3. kausa's table of created Incidents at 500 entries is at most 0.5 MiB.
 4. 1024 `Detected` Events and 1024 Incident creates in a row: no watch error, relist or restart in
-   kausa or kurita; the drain time recorded against the 7.9 to 21.5 seconds of Events alone.
+   kausa or kurita; the drain time recorded against the 7.9 to 21.5 seconds of Events alone, with
+   the `get`s of kausa's read of the revision counted and the time they held the slot, and the
+   fact queue's length recorded while they ran.
 5. A sweep of 1,000 Incidents, kausa's worst case between two sweeps (kausa's ADR 0028), deletes
    the 500 beyond the cap within the sweep's 30-second deadline and causes no relist.
 6. The stored sizes of both resources, `managedFields` included, on k3s with its default
