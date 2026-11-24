@@ -7,12 +7,13 @@ apply two of them, off by default and only for workloads that opt in (v0.2).
 
 Status as of 2026-11-24: **in development, nothing implemented.** The repository holds a skeleton:
 a binary that prints its version, the CI checks, the community files and the first ADRs (scope,
-language and license, English, the name, the publication checklist). The scope and positioning
-are decided ([0001](adr/0001-scope-and-positioning.md)), after a survey of existing remediation
-tools and decision models; the rest of the design in [Architecture](explanation/architecture.md)
-has no accepted ADR yet. Pending: the security model and catalog ADR, the decider ADR, the
-contract with kausa, the labelled cases to measure against, and, in kausa, the machine-readable
-incident that kurita would read.
+language and license, English, the name, the publication checklist, the security model). The
+scope and positioning are decided ([0001](adr/0001-scope-and-positioning.md)), after a survey of
+existing remediation tools and decision models, and so are the threat model and the action catalog
+of v0.1, which only proposes ([0006](adr/0006-security-model-and-action-catalog.md)); execution has
+a planned design, not decided. Pending: the decider ADR, the contract with kausa, the labelled cases
+to measure against, the execution ADR with the experiments in kind it depends on (K1 to K9 in
+0006), and, in kausa, the machine-readable incident that kurita would read.
 
 ## Key facts
 
@@ -62,7 +63,9 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   [0003. Write everything in English](adr/0003-english-only.md),
   [0004. Name the project kurita, without a type prefix](adr/0004-name-without-prefix.md),
   [0005. Make the repository public, and cut the first release, only after a
-  checklist](adr/0005-publication-checklist.md).
+  checklist](adr/0005-publication-checklist.md),
+  [0006. Propose from a closed, typed catalog checked again on live objects, and leave execution to
+  a later ADR bounded by an admission policy](adr/0006-security-model-and-action-catalog.md).
 - Research: [Remediation landscape](research/2026-11-24-remediation-landscape.md),
   [Availability of the name kurita](research/2026-11-24-name-availability.md).
 - [2026-11-24 — Repository setup](journal/2026-11-24-repository-setup.md): what was set up first

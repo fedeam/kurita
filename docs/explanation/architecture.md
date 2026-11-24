@@ -40,10 +40,12 @@ The name comes from *curita*, a band-aid in Rioplatense Spanish
 
 The design commitments in the [Security policy](../../SECURITY.md#design-commitments) are fixed:
 they come from invariants the maintainer approved with the plan that created the repository. The
-mechanisms that will enforce them are not decided yet: they are the subject of ADRs not written
-as of 2026-11-24, the security model and action catalog in kurita, and the contract between kausa
-and kurita in both projects. Everything below that describes a mechanism is the starting design,
-to be confirmed or changed by those ADRs.
+mechanisms for v0.1, which only proposes, are decided in [0006. Propose from a closed, typed
+catalog checked again on live objects, and leave execution to a later ADR bounded by an admission
+policy](../adr/0006-security-model-and-action-catalog.md): the threat model, the actions, their
+live checks and the permissions. Execution, the decider and the contract between kausa and kurita
+are the subject of ADRs not written as of 2026-11-24. Everything below that describes one of
+those is the starting design, to be confirmed or changed by those ADRs.
 
 ## How it is meant to work with kausa
 
@@ -69,7 +71,9 @@ model. Each kind of incident has its allowed actions and their preconditions, wr
 as tested rules. A model, if it is used, only chooses among the actions the table allows for that
 incident, or chooses "do nothing, escalate"; it never writes an action.
 
-**The initial catalog to evaluate**, by kausa's detection ids:
+**The actions that could execute in v0.2**, by kausa's detection ids, if the execution ADR
+confirms the planned design of [0006](../adr/0006-security-model-and-action-catalog.md), which
+also has the whole catalog of proposals:
 
 | kausa detection | Candidate action |
 |---|---|
@@ -77,13 +81,17 @@ incident, or chooses "do nothing, escalate"; it never writes an action.
 | `D001` Crash loop, right after a rollout | Undo the rollout |
 | `D009` Pod evicted | Delete the evicted Pods |
 
-Every other detection only gets a proposal, because its fix is a change to manifests.
+Everything else stays a proposal. Most detections get only a read-only command for a person
+(`inspect`) or a request for a person (`needs-human`); `D002` to `D005` may also get an undo
+proposed, but only once the contract with kausa (`0008`) carries what the undo needs, and none
+before; and two get a change to manifests proposed: the image pull policy for `D002` and the
+memory limit for `D003`.
 
 ## What has to exist first
 
 - **In kausa:** a machine-readable incident that does not need a model (kausa's ADR 0027, proposed
   as of 2026-11-24), a record of the remediation that only the two controllers can write, and the
   close-of-incident report with its per-action check. Each is a kausa ADR of its own.
-- **In kurita:** the ADRs for the security model and action catalog (`0006`), the decider (`0007`:
-  table only, or table plus an optional model), decided against labelled cases written before the
-  table, and the contract with kausa (`0008`), designed together with a kausa ADR.
+- **In kurita:** the ADR for the decider (`0007`: table only, or table plus an optional model),
+  decided against labelled cases written before the table, and the contract with kausa (`0008`),
+  designed together with a kausa ADR.

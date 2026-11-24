@@ -29,8 +29,10 @@ accepted ADR. The design commitments in the [Security policy](SECURITY.md#design
 join this list as the code that keeps each one lands.
 
 1. **The binary reads nothing and connects to nothing** as of 2026-11-24: no file, no environment
-   variable, no network, no cluster. The first change that reads a cluster comes with the ADR of
-   the security model and action catalog.
+   variable, no network, no cluster. The first change that reads a cluster follows [0006. Propose
+   from a closed, typed catalog checked again on live objects, and leave execution to a later ADR
+   bounded by an admission policy](docs/adr/0006-security-model-and-action-catalog.md), which
+   decides what v0.1 reads and writes.
 2. **No `unsafe` code** (`unsafe_code = "forbid"` in `Cargo.toml`).
 3. **Every dependency passes `deny.toml`**, and comes from crates.io, built with `--locked`.
 4. **The checks that run no crate code come first** in the `ci` target (secret scan, formatting,

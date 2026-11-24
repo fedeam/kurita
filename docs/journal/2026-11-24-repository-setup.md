@@ -90,3 +90,36 @@ repository becomes public.
   publication. Dependabot alerts were enabled on this day (step 15). Still to do before
   publication: require actions pinned by SHA in the repository's Actions settings, which print
   `sha_pinning_required` `false` today (step 13).
+
+## Later the same day: the security model
+
+The request: decide the threat model and the action catalog, and write down how execution would be
+bounded without deciding it.
+
+- **Decided:** [0006. Propose from a closed, typed catalog checked again on live objects, and leave
+  execution to a later ADR bounded by an admission policy](../adr/0006-security-model-and-action-catalog.md),
+  for v0.1, which only proposes: the threat model, the vocabulary of ids, the catalog for `D001` to
+  `D014`, the GitOps markers, the proposal budget, the replicas and the read-only permissions.
+- **Not decided:** execution. 0006 records a planned design (a Role per namespace and an admission
+  policy) and nine hypotheses to run in kind before an execution ADR can decide it.
+- **Found while writing 0006:** kausa keeps an incident's Pods by name, not by UID, and its `D014`
+  yields to a Pod incident of the same Deployment, so a stalled rollout usually arrives as a Pod
+  detection. Both shaped the preconditions; the first is left to `0008`.
+- **Aligned with 0006:** the [Security policy](../../SECURITY.md#threat-model),
+  [ARCHITECTURE.md](../../ARCHITECTURE.md) and the [Architecture](../explanation/architecture.md)
+  page no longer say that the security model ADR is not written. No design commitment changed.
+- **After a review of 0006:** no probe change is proposed, because no field of a Pod confirms a
+  liveness or startup probe failure, and an acting id needs that; no undo is proposed without a
+  previous revision read live; `D009` yields `needs-human` until E3 is redesigned, since kausa
+  reports an eviction only within the 10 minutes E3 excludes; the opt-in and the model's veto
+  moved to the planned design; what a model may receive beyond kausa's allowlist is left open,
+  for the maintainer to confirm; the planned design lists its known gaps. The README, the
+  security policy (which now summarizes the v0.1 permissions), the
+  [Architecture](../explanation/architecture.md) page and the documentation index follow.
+- **After a second review:** `none` is an outcome of the live check, and the "do nothing and
+  escalate" candidate is `needs-human{no-safe-action}`; the "changed since detection" check runs
+  first, and needs the Deployment's generation and revision at detection time, which kausa's
+  incident does not carry yet, so `0008` has to, and v0.1 proposes no undo until then; an Event
+  incident about a Job with a controller (a CronJob or a custom resource), a StatefulSet or a
+  DaemonSet cannot be confirmed with v0.1's permissions and yields `needs-human{unconfirmable}`; the
+  crash-loop check is as strict as kausa's rule. `AGENTS.md` follows.
