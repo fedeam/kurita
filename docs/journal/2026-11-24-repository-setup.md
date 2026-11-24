@@ -181,6 +181,37 @@ in kausa.
   since nothing a user can notice changed. The Architecture page's "What has to exist first" was
   left at first and corrected in review: the machine-readable Incident is kausa's ADR 0028, not
   0027, and the record of a remediation is kurita's Remediation, not a kausa item.
-- **Follow-ups:** the seven bars of 0008, the items it lists as not verified (the metadata read of
+- **Changed in review,** each towards proposing less, refining the chosen design:
+  - **The cap of 500 records is shared across namespaces** and evicts by `creationTimestamp`. A
+    tenant with about 600 incidents could push out another namespace's records still inside the
+    6-hour window, and the next term would rebuild the budget without them. So a term that starts
+    at the cap, with its oldest record younger than 6 hours, proposes no acting id in the cluster
+    until 6 hours after that record; the cost, a tenant silencing acting proposals for that long,
+    is stated in 0008.
+  - **The trust statement names what a writer of Remediations does outside its namespace:**
+    forged records spend the next term's cluster budget, and push genuine records out through the
+    cap. The budget counts a record at its server-set `creationTimestamp`, not at `proposedAt`,
+    which a writer sets.
+  - **kurita decides an Incident only while it is younger than 6 hours,** because a claim can live
+    less than its Incident (7 days against kausa's up to 30, or the cap), and an old Incident with
+    no record would be decided again after a restart. What remains, a deleted record decided
+    again in a new term, is in the trust statement.
+  - **The reader roles:** the first text said no verb was aggregated to `edit` or `admin`, which is
+    false, since the built-in `view` aggregates to `edit` and `edit` to `admin`. Only read verbs
+    reach them, and the `can-i` test checks the three roles.
+  - **The change check compares for equality,** not "newer". kausa's owner cache is keyed by name,
+    not UID, so after a delete and a recreate the cached revision can be higher than the live one,
+    and the first text's claim that a stale value only pushes towards not proposing was false.
+  - **Figures stated with too much certainty:** the Event latency is computed from measured
+    totals; the bound on kausa's watch of remediations follows kausa's rate of Incidents, not
+    kurita's budget; and that a metadata `get` gives the ReplicaSet's revision is hedged in the
+    Context, as it already was under "Not verified".
+  - **Decided in review:** the per-fingerprint window is keyed by namespace and fingerprint, since
+    kausa's fingerprint is not cryptographic and hashes Event text; kausa reports a Remediation
+    only for an Incident of the same namespace, which kurita relies on; the list at the start of
+    a term skips Incidents already claimed, with a bar counting the creates after a relist; and an
+    acting id needs the target's UID confirmed live, and for `D001` to `D005` a sample Pod still
+    controlled by one of the Deployment's ReplicaSets.
+- **Follow-ups:** the nine bars of 0008, the items it lists as not verified (the metadata read of
   a ReplicaSet's annotations, the watcher's page size, the `/status` behaviour, the CEL cost, and
   which live field gives E3 its time), and then the reference pages, the chart and the code.

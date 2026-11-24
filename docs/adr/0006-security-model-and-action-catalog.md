@@ -663,13 +663,15 @@ detection** compares, for `D014`, the live Deployment's `metadata.generation` an
 annotation with the `deployment.generation` and `deployment.revision` the incident carries; for
 `D001` to `D005`, the live revision annotation with `sample.controller.revision`, the revision of
 the ReplicaSet the sample Pod ran, and the UID of the newest live ReplicaSet with
-`sample.controller.uid`. The generation is not compared for `D001` to `D005`: a pause and an
-unobserved generation are caught by R1, a scale to 0 by `none{not-reproduced}`. The parenthesis
-"kausa keeps both" holds for `D014` only: kausa keeps a Deployment's generation and revision only
-while its rollout rule matches it. The paragraph **Until `0008` lands, v0.1 proposes no
-`rollout-undo`** becomes: no `rollout-undo` is proposed for an incident that does not carry the
-values its row compares, and the row's undo candidates are skipped. The same reading applies
-where `0008` is named as a condition in point 2 (the `changed-since-detection` reason and the
+`sample.controller.uid`. The comparison is for equality, not "newer": any difference gives
+`needs-human{changed-since-detection}` (point 5), since kausa's cached revision, keyed by name, can
+be lower or higher than the live one. The generation is not compared for `D001` to `D005`: a pause
+and an unobserved generation are caught by R1, a scale to 0 by `none{not-reproduced}`. The
+parenthesis "kausa keeps both" holds for `D014` only: kausa keeps a Deployment's generation and
+revision only while its rollout rule matches it. The paragraph **Until `0008` lands, v0.1 proposes
+no `rollout-undo`** becomes: no `rollout-undo` is proposed for an incident that does not carry the
+values its row compares, and the row's undo candidates are skipped. The same reading applies where
+`0008` is named as a condition in point 2 (the `changed-since-detection` reason and the
 `rollout-undo` row), in point 5's last bullet, in point 8 and in the second Consequence. No row's
 candidates change.
 
@@ -687,10 +689,13 @@ Update 2026-11-24, proposed in 0008 (its point 5): E1 no longer reads each Pod b
 incident. kurita lists the Pods of the namespace with its `list` on Pods, keeps those whose
 controller `ownerReference` has the UID of a ReplicaSet the incident's Deployment controls, the
 sample's ReplicaSet among them, and fixes each Pod's UID from that read; the incident carries the
-name and UID of one sample Pod only. E3 takes a Pod's failure time from the live Pod, not from
-kausa, which closes the first half of the known gap **E3's clock** in the planned design; which live
-field gives it is open in 0008. The second half, that kausa's 10-minute window leaves no Pod
-eligible at detection time, is not changed, and the `D009` row still yields
+name and UID of one sample Pod only. For `D001` to `D005`, the live sample Pod must still be
+controlled by a ReplicaSet the incident's Deployment controls, or the row's acting candidates are
+skipped. An acting id needs a live read that confirmed the target's UID equal to the incident's
+owner UID, and an incident whose owner carries no UID gets none. E3 takes a Pod's failure time from
+the live Pod, not from kausa, which closes the first half of the known gap **E3's clock** in the
+planned design; which live field gives it is open in 0008. The second half, that kausa's 10-minute
+window leaves no Pod eligible at detection time, is not changed, and the `D009` row still yields
 `needs-human{no-safe-action}`.
 
 Update 2026-11-24, proposed in 0008 (its points 2, 10 and 11): kurita's record of point 8 is a
@@ -716,7 +721,12 @@ of the Remediation named after its incident, not a write "with a `resourceVersio
 which a create cannot carry: the server's `AlreadyExists` makes the claim exclusive, and a replica
 that gets it writes nothing more for that incident. kurita's other writes still carry the UID and
 `resourceVersion`. The budget of point 9 is counted from the Remediations, listed at the start of
-each term, and kept `remediations.days` days (default 7) and at most 500. G3 in the planned design
+each term, each at its server-set `creationTimestamp`, and kept `remediations.days` days (default
+7) and at most 500, shared across namespaces. The per-fingerprint limit is per namespace and
+fingerprint. If a term starts with 500 records, the oldest younger than 6 hours, no acting id is
+proposed in the cluster until 6 hours after that oldest record (`needs-human{budget}`). kurita
+decides an incident only while it is younger than 6 hours; an older one with no record is
+skipped. G3 in the planned design
 would count from them; the execution ADR revisits their retention, since removing the resource
 deletes them.
 
@@ -727,4 +737,5 @@ the budget and retention; the sentence that the row is open no longer applies. N
 incidents, any write on `incidents` or `incidents/status`, `update`, `patch` or `deletecollection`
 on `remediations`, and `remediations/status`. The `watch` is on kausa's incidents, not on a
 workload, so the "Never" line below the table stands. A ClusterRole with `get`, `list` and `watch`
-on `remediations` is aggregated to `view` only.
+on `remediations` is aggregated to `view` only, and so reaches `edit` and `admin` through the
+aggregation of the built-in roles; no write verb is aggregated.
