@@ -7,7 +7,8 @@ yet:** the binary does not call them, and no release wires them before
 [0008](../adr/0008-contract-with-kausa.md) is accepted.
 
 `live_reads::read` takes one typed incident, the names the incident carries (`Names`: the object,
-the sample Pod, the object `regarding` names), a `kube::Client` and the extra GitOps marker keys.
+the sample Pod, the object `regarding` names), a `kube::Client` built by `live_reads::client` and
+the extra GitOps marker keys.
 It returns the core's `Observations` and the target's `managed_by`, and never fails: a read that
 fails is `Failed` in the observations, and the core decides what that means
 ([0006](../adr/0006-security-model-and-action-catalog.md) point 5).
@@ -58,7 +59,7 @@ with a UID; a read is "the owner" when it answers that UID.
 | `D013` | `get horizontalpodautoscalers/<object>` | The object is a HorizontalPodAutoscaler with a UID |
 | `D014` | 1. `get deployments/<object>` | The object is a Deployment with a UID |
 | | 2. `list replicasets` | The Deployment read is the owner and is seen live (`Progressing` `False` with `ProgressDeadlineExceeded`, not paused, `observedGeneration` at least `generation`), no missing-data flag, and its generation and revision are those at detection |
-| All | The GitOps walk: `get` of the owners not read yet, at most `MAX_WALK_READS` | The target was read (see [GitOps markers](#gitops-markers)) |
+| All | The GitOps walk: `get` of the owners not read yet, at most `MAX_WALK_READS` | The reads established the incident's object (see [GitOps markers](#gitops-markers)) |
 
 A `list replicasets` keeps only the ReplicaSets the owner controls (`D011` on a ReplicaSet: that
 one), and computes the template comparison only when the core can use it: for `D014`, and for a
@@ -83,14 +84,18 @@ The `Observations` a detection never reads stay `Failed`; no row looks at them.
 | `MAX_OWNERS` | 8 | The owner references of one object the walk follows; more is `unknown` |
 | `MAX_CONTAINERS` | 256 | The containers of one Pod, init containers included; more is malformed |
 
-The module sends each request once. **The caller must build the client without kube's retry
-layer** (`Config::default_retry = false`): kube's default adds one that resends a `429`, `503` or
-`504` up to 15 times, honouring `Retry-After`. The timeout wraps the client's whole `send`, so such
-a layer would still end at it, but each request of the module could then be up to 16 HTTP
-requests. The binary that will call `read` sets it where it builds the client, in the change that
-wires the reads; the test `a_client_without_the_default_retry_sends_one_request_per_read` builds a
-client from a `Config` against a loopback server that answers `503`, and counts one request
-without the layer and more than one with it.
+The module sends each request once. **The client must be built without kube's retry layer**
+(`Config::default_retry = false`): kube's constructors (`Client::try_default`,
+`Client::try_from(Config)`) keep the default, `true`, which adds a layer that resends a `429`,
+`503` or `504` up to 15 times, honouring `Retry-After`. The timeout wraps the client's whole
+`send`, so such a layer would still end at it, but each request of the module could then be up to
+16 HTTP requests, against an API server that is already throttling. `live_reads::client(Config)`
+builds the client with the layer off, and is the only supported way to build the one `read` takes:
+when the binary uses it, the requirement is met by construction. `read` cannot check a client
+built elsewhere, since a `Client` does not show whether the layer is there. The test
+`the_module_client_sends_one_request_per_read` builds a client from a default `Config` through
+that function, against a loopback server that answers `503`, and counts one request; the control,
+built with `Client::try_from`, sends more than one.
 
 **Time.** One incident's reads take at most `INCIDENT_DEADLINE`, 30 s, plus the mapping of what
 was already read. Each request takes at most 10 s, and less when the deadline comes first.
@@ -139,22 +144,25 @@ Deployment. An object the plan already read is not read again.
 Argo CD alone is `argocd`, Flux alone is `flux`; both, or `unknown` without a named tool, is
 `unknown`; nothing is absent (`None`).
 
-The walk starts only from a target the core establishes: the object read with every UID the
-incident carries for it, as the core compares them. Anything else leaves the walk without a start,
-and `managed_by` is `unknown`, never absent:
+`managed_by` is about the incident's object. One rule, for every target: **the walk starts only
+when the reads established the incident's object, found with every UID the incident carries for
+it, as the core compares them**. Anything else leaves the walk without a start, and `managed_by`
+is `unknown`, never absent: a read that is gone, fails or answers another UID, an object without
+a UID, or a Pod that the reads do not tie to the object. The target is then established when:
 
 | Target | Established when |
 |---|---|
-| The sample Pod | It answers the sample's UID, whatever the Deployment read after it answers |
-| The Deployment (Pod detections, `D011`, `D014`) | It answers the object's UID |
+| The sample Pod (Pod detections) | It answers the sample's UID, its controller is the one kausa saw (when the incident carries it), and the object, with the incident's UID, is the Pod itself, the Pod's controller (a ReplicaSet, StatefulSet, DaemonSet or Job, compared by kind and UID, unread), or a Deployment that answers its UID and controls, in the list, the ReplicaSet that controls the Pod; an object without a UID, or of another kind, establishes nothing (`check::owner`) |
+| The Deployment (`D011`, `D014`) | It answers the object's UID |
 | The Job (`D008`) | It answers the object's UID when the Job is the object, and `regarding`'s UID when the incident carries one |
 | The ReplicaSet `regarding` names (`D011`) | It answers `regarding`'s UID when there is one, the object's UID when the object is a ReplicaSet, and, under a Deployment object with a UID, its controller is that UID; a `regarding` of another kind establishes nothing |
 | A ReplicaSet from the list (`D011`) | The list keeps it: the object itself, or one the Deployment's UID controls |
 | The claim (`D012`), the autoscaler (`D013`) | It answers the object's UID |
 
-A read that is gone or fails establishes nothing either; `D011` does not fall back to the
-Deployment when the ReplicaSet `regarding` names is not established. The test
-`the_walk_starts_only_from_the_incident_target` pins each row, and the oracle
+`D011` does not fall back to the Deployment when the ReplicaSet `regarding` names is not
+established, and a Pod detection does not walk from the Pod when the Deployment is not, nor read
+the Deployment a second time. The tests `the_walk_starts_only_from_the_incident_target` and
+`a_deployment_not_established_leaves_managed_by_unknown` pin each row, and the oracle
 `the_planned_reads_decide_as_all_the_reads` recomputes `managed_by` from this table and the
 markers above on thousands of generated clusters, with owner chains, failures and malformed
 objects.
@@ -183,17 +191,24 @@ With O = `MAX_OBJECT_BYTES` = 4 MiB, P = `MAX_PAGE_BYTES` = 8 MiB, V = `MAX_VALU
 
 - **A `get`:** the body, the scratch and the value: O + 3O + V = 4O + V = **24 MiB**, dropped once
   mapped, before the next request.
-- **The kept ReplicaSets, K:** 5000 × (about 350 B for the typed value with a 253-byte name, and
-  about 2.5 KiB for eight owners with 253-byte names) ≈ 13.4 MiB, under **16 MiB** with the growth
-  of the vectors and the map; about 1 MiB for 5000 ordinary ones (one owner, short names).
+- **The kept ReplicaSets, K:** an estimate, not a cap: no budget enforces it. It follows from what
+  bounds each kept ReplicaSet: at most `MAX_PAGES` × `PAGE_SIZE` = 5000 of them, names of at most
+  253 bytes (the core's name types reject longer ones), at most eight owners. Each takes about
+  350 B for the typed value with a 253-byte name and about 2.5 KiB for eight owners with 253-byte
+  names: 5000 × 2910 B ≈ 14.6 MB, **about 14 MiB**. The bound counts **16 MiB**, for the growth of
+  the vectors and the map. Measured: 13.29 MiB for 5000 ReplicaSets with eight 253-byte owners
+  each; about 1 MiB for 5000 ordinary ones (one owner, short names).
 - **A list page:** the page, the scratch, the item being built and the two templates kept:
   P + 3P + V + 2V + K = 4P + 3V + K = 32 + 24 + 16 = **72 MiB**.
 - **After the list:** the comparison of the two templates, after the page is dropped (2V and a
   vector of at most V), and the walk's `get`s with K kept: K + 4O + V = 40 MiB at most.
 
-So one incident's reads hold at most about **72 MiB**, against about 1 MiB for a namespace of
-ordinary objects. The bound counts the bytes asked of the allocator: its size classes and
-fragmentation, the frame hyper has in flight and the runtime come on top, and are small against it.
+So one incident's reads ask the allocator for at most about **72 MiB**, against about 1 MiB for a
+namespace of ordinary objects. The allocator gives more than it is asked: its size classes round
+each request up. Measured on macOS (16-byte smallest class) on 2026-11-24, what it gave over what
+was asked was at most 1.29, for the list whose templates hold 1-byte strings, and 1.15 for the
+worst `get`. With that factor the heap of one incident's reads is at most about 72 × 1.3 ≈
+**94 MiB**. Fragmentation, the frame hyper has in flight and the runtime come on top.
 
 `tests/memory.rs` pins it: a counting global allocator, in that test binary only, caps the heap at
 the bound plus 1 MiB around each scenario, so passing the bound aborts the test. The scenarios are
@@ -201,9 +216,17 @@ the shapes that expand most at the caps (`env` entries of `{"name":"a"}` and `{"
 `[]` and of `""`, an annotation that is all escapes), a list whose two templates are near the
 budget, an item past the budget (the list fails), and 5000 ReplicaSets with eight 253-byte owners
 each. Measured on 2026-11-24 (debug build), as the process's highest heap less the heap at the
-scenario's start, an upper bound: at most 9 MiB for the `get`s against 24 MiB, and 22 MiB for the
-lists against 72 MiB. The same bodies built as a plain `serde_json::Value` take 64 to 332 MiB,
-which the test prints as its control.
+scenario's start, an upper bound (the high-water mark never resets, so each figure also covers the
+scenarios before it, and the test labels it cumulative): at most 9 MiB for the `get`s against 24
+MiB, and 22 MiB for the lists against 72 MiB. The same bodies built as a plain `serde_json::Value`
+take 64 to 332 MiB, which the test prints as its control.
+
+**Not measured: the factor of the image's allocator.** The release binary is linked against musl,
+whose allocator (mallocng) has its own size classes. From those classes the factor is estimated at
+1.18, and at 1.27 for glibc's, both under the 1.3 above; neither is measured. Measure: run
+`tests/memory.rs` built for the musl target (in a stage of the `Dockerfile` with the `build`
+stage's toolchain; the `ci` stage's tests run on glibc), or run the release binary in kind, and
+record the process's resident memory next to the heap the test counts, for each scenario.
 
 **What a workload's writer controls.** Whoever can create ReplicaSets or Pods in a watched
 namespace chooses their number, size and shape, up to the API server's limits and quotas. That
@@ -240,9 +263,9 @@ how long a read takes.
 
 Made here, each pinned by a test:
 
-- A target the core does not establish (another UID, gone, failed, not under the Deployment)
-  ends the walk: `managed_by` is `unknown`. A target that was established is walked even when the
-  core then stops.
+- An incident's object the reads do not establish (another UID, gone, failed, no UID, a Pod not
+  tied to it) leaves the walk without a start: `managed_by` is `unknown`. A target that was
+  established is walked even when a later check of the core stops.
 - The walk follows every owner reference, not only the controller.
 - A Pod without `imagePullPolicy` on a container, or with one the core does not know, is malformed;
   a memory limit of `0` is no limit, one over 2^53 bytes is malformed; a Pod with two controllers

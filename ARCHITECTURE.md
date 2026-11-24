@@ -28,7 +28,7 @@ and no release wires them before 0008 is accepted.
 | `src/decision/rules.rs` | R1 to R6 for `rollout-undo` (ADR 0006 §4, 0007 point 5), each recorded with whether it held. E2 to E4 are never evaluated: no row proposes `delete-evicted-pods` | A precondition changes (an ADR first) |
 | `src/decision/rows.rs` | The candidates of each catalogue row in order, as one type per row whose variants are the only outcomes it can give | A row's candidates change (an ADR first) |
 | `src/decision/tests.rs`, `src/decision/tests/` | The unit tests: each row, rule and guard holding and failing, the missing-data cases, and the identification of the owner, and the walk of every detection checked against the allowed table in `src/decision/tests/allowed.rs`, transcribed from the ADRs, with its invariants recomputed from the inputs and the change since detection transcribed from 0008 point 4 on its own | Any of the above changes; `src/decision/tests/allowed.rs` only when an ADR changes the catalogue |
-| `src/live_reads/mod.rs` | `read`: one incident, its names, a Kubernetes client and the extra GitOps marker keys to the core's `Observations` and `managed_by`. The read plan per detection, derived from the core's checks, and the bounds (page size, byte caps, timeout, deadline, walk length) | A row of the core reads a new object, or a bound changes ([Live reads](docs/reference/live-reads.md) in the same change) |
+| `src/live_reads/mod.rs` | `client`: the only supported way to build the client, from a `Config`, with kube's retry layer off. `read`: one incident, its names, that client and the extra GitOps marker keys to the core's `Observations` and `managed_by`. The read plan per detection, derived from the core's checks, and the bounds (page size, byte caps, the heap budget of each JSON value `MAX_VALUE_BYTES`, timeout, deadline, walk length) | A row of the core reads a new object, or a bound changes ([Live reads](docs/reference/live-reads.md) in the same change) |
 | `src/live_reads/api.rs` | The requests: `get` and paginated `list` on the six resources of ADR 0006 §11 only, in the incident's namespace, with the timeout, the deadline and the byte caps; a list page deserialized item by item; each JSON value built under its heap budget; no body read but a `200`'s | A resource or a verb is added (an ADR first) |
 | `src/live_reads/map.rs` | Each object's JSON to the core's typed values, field by field: every string to an enum, a flag, a number or a validated name | The core's live types change |
 | `src/live_reads/template.rs` | The comparison of the newest and the previous ReplicaSets' Pod templates, while the list is read; only the typed `TemplateDiff` leaves | The core's `TemplateDiff` changes |
@@ -72,8 +72,9 @@ join this list as the code that keeps each one lands.
    `get` and `list` on the six resources of `src/live_reads/api.rs`, never `watch`, never a write.
    Every request has a timeout and a byte cap, every JSON value a heap budget, one incident's
    requests a deadline, a list a number of pages, the GitOps walk a number of reads; the module
-   sends each request once, and its caller builds the client without kube's retry layer. No text
-   of the cluster leaves `src/live_reads/`: only the core's typed values.
+   sends each request once through a client built by `live_reads::client`, which turns kube's
+   retry layer off (`read` cannot check a client built elsewhere). No text of the cluster leaves
+   `src/live_reads/`: only the core's typed values.
 8. **What the build downloads is pinned:** images by digest, Actions by commit SHA, downloaded
    tools by version and SHA-256, crates by version and checksum in `Cargo.lock`. Only the Debian
    packages of the images, the RustSec advisory database and the crates.io index are fetched

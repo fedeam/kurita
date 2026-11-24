@@ -30,3 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ReplicaSets; and `managed_by` from the GitOps markers of the target and its owners
   ([Live reads](docs/reference/live-reads.md)). The repository's first dependencies come with
   them: the Kubernetes client `kube`, at kausa's versions.
+- A heap budget for each JSON value the live reads build (`MAX_VALUE_BYTES`, 8 MiB, a `get`'s object
+  or one list item), so one incident's reads ask the allocator for at most about 72 MiB whatever the
+  cluster sends; `tests/memory.rs` pins the bound with the test-only dependency `cap`, a counting
+  allocator.
+- `live_reads::client`, the only supported way to build the client the live reads take: from a
+  `kube::Config`, with kube's retry layer off, so that each request is sent once.
