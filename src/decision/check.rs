@@ -360,30 +360,35 @@ fn by_name<T>(
 
 /// `D008`: the Job's `Failed` condition (0006 §4, 0008 point 6).
 ///
-/// - When the incident's `regarding` names a Job, that Job is read by its name ([`by_name`]), with
-///   `regarding`'s UID and, when the incident's object is a Job, the object's UID: a Job with a
-///   controller (a CronJob's, a custom resource's) or its own owner.
+/// - A Job that is its own owner (the incident's object is the Job) is read by the owner's name
+///   and UID, as 0006 §4 has it: without the object's UID it is `needs-human{unconfirmable}`,
+///   whatever `regarding` holds, and a Job of that name with another UID is never named.
+/// - A Job with a controller (a CronJob's, a custom resource's) is the one `regarding` names, read
+///   by its name ([`by_name`]), its UID compared when there is one (0008 points 6 and 11).
+///   Without `regarding` it cannot be identified: `needs-human{unconfirmable}`.
 /// - A `regarding` of another kind is `needs-human{unconfirmable}`.
-/// - Without `regarding`, only a Job that is its own owner is read, by the object's UID, as 0006
-///   §4 has it.
 ///
-/// Reading: 0008 point 6 compares the UID "when there is one", so a Job named without any UID is
-/// read by name alone and gets its `inspect`. 0008 point 2's UID rule is for acting ids, and the
-/// row has none.
+/// Readings:
+/// - 0008 point 6 changes only `D008` with a controller, so for a Job that is its own owner
+///   `regarding` unlocks nothing: it can only stop the decision, by naming another kind or
+///   another UID.
+/// - 0008 point 6 compares the UID "when there is one", so a Job with a controller named without
+///   a UID is read by name alone and gets its `inspect`. 0008 point 2's UID rule is for acting
+///   ids, and the row has none.
 pub(crate) fn job<'a>(incident: &Incident, live: &'a Observations) -> Result<&'a LiveJob, Stop> {
-    let job = match incident.regarding {
-        None => identify(incident, ObjectKind::Job, &live.job, |j| j.uid)?,
-        Some(Regarding {
-            kind: RegardingKind::Job,
-            uid,
-        }) => {
-            let object = incident
-                .object
-                .uid
-                .filter(|_| incident.object.kind == ObjectKind::Job);
-            by_name(&live.job, [uid, object], |j| j.uid)?
-        }
-        Some(_) => return Err(UNCONFIRMABLE),
+    let regarding = match incident.regarding {
+        Some(r) if r.kind != RegardingKind::Job => return Err(UNCONFIRMABLE),
+        regarding => regarding.and_then(|r| r.uid),
+    };
+    let job = if incident.object.kind == ObjectKind::Job {
+        let Some(uid) = incident.object.uid else {
+            return Err(UNCONFIRMABLE);
+        };
+        by_name(&live.job, [Some(uid), regarding], |j| j.uid)?
+    } else if incident.regarding.is_some() {
+        by_name(&live.job, [regarding, None], |j| j.uid)?
+    } else {
+        return Err(UNCONFIRMABLE);
     };
     if job.failed {
         Ok(job)

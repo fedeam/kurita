@@ -439,8 +439,8 @@ fn d008_without_regarding_reads_only_a_job_that_is_its_own_owner() {
     assert_eq!(world.outcome(), NOT_REPRODUCED);
 }
 
-/// 0008 point 6: `D008` reads the Job `regarding` names, and compares the UID when there is one,
-/// whatever the incident's object is: a Job with a controller gets its `inspect` too.
+/// 0008 point 6: `D008` of a Job with a controller reads the Job `regarding` names, and compares
+/// the UID when there is one: it gets its `inspect` too.
 #[test]
 fn d008_with_regarding_reads_the_job_it_names() {
     let job = |uid| Regarding {
@@ -452,7 +452,6 @@ fn d008_with_regarding_reads_the_job_it_names() {
         ObjectKind::CronJob,
         ObjectKind::Other,
         ObjectKind::Deployment,
-        ObjectKind::Job,
     ] {
         let mut world = World::new(Detection::D008);
         world.incident.object.kind = kind;
@@ -462,6 +461,9 @@ fn d008_with_regarding_reads_the_job_it_names() {
         world.incident.regarding = Some(job(None));
         assert_eq!(inspected(&world.outcome()), expected, "{kind:?}, no UID");
     }
+    let mut world = World::new(Detection::D008);
+    world.incident.regarding = Some(job(Some(JOB)));
+    assert_eq!(inspected(&world.outcome()), expected, "its own owner");
 
     let mut world = World::new(Detection::D008);
     world.incident.object.kind = ObjectKind::CronJob;
@@ -511,6 +513,52 @@ fn d008_with_regarding_reads_the_job_it_names() {
         });
         assert_eq!(world.outcome(), UNCONFIRMABLE, "regarding a {kind:?}");
     }
+}
+
+/// A Job that is its own owner is read by the owner's name and UID (0006 §4); 0008 point 6 changes
+/// only a Job with a controller, so `regarding` unlocks nothing: without the object's UID it is
+/// unconfirmable, and a Job of that name with another UID is never named.
+#[test]
+fn d008_of_a_job_that_is_its_own_owner_needs_the_owners_uid_whatever_regarding_holds() {
+    let job = |uid| Regarding {
+        kind: RegardingKind::Job,
+        uid,
+    };
+    let mut world = World::new(Detection::D008);
+    world.incident.object.uid = None;
+    assert_eq!(world.outcome(), UNCONFIRMABLE, "no regarding");
+    world.incident.regarding = Some(job(None));
+    assert_eq!(world.outcome(), UNCONFIRMABLE, "regarding without a UID");
+    world.incident.regarding = Some(job(Some(JOB)));
+    assert_eq!(world.outcome(), UNCONFIRMABLE, "regarding with a UID");
+
+    // A Job of the same name, created again with another UID.
+    for regarding in [None, Some(job(None)), Some(job(Some(JOB)))] {
+        for object_uid in [None, Some(JOB)] {
+            let mut world = World::new(Detection::D008);
+            world.incident.object.uid = object_uid;
+            world.incident.regarding = regarding;
+            if let Read::Found(live) = &mut world.live.job {
+                live.uid = ELSEWHERE;
+            }
+            let outcome = world.outcome();
+            assert!(
+                inspected(&outcome).is_none() && !outcome.is_acting(),
+                "{regarding:?}, {object_uid:?}: {outcome:?}"
+            );
+        }
+    }
+    // With the owner's UID and a `regarding` without one, the Job is read by the owner's UID.
+    let mut world = World::new(Detection::D008);
+    world.incident.regarding = Some(job(None));
+    assert_eq!(
+        inspected(&world.outcome()),
+        Some((InspectWhat::PreviousLogs, TargetKind::Job, JOB))
+    );
+    if let Read::Found(live) = &mut world.live.job {
+        live.uid = ELSEWHERE;
+    }
+    assert_eq!(world.outcome(), TARGET_REPLACED);
 }
 
 #[test]

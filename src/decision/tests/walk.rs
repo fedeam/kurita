@@ -839,21 +839,20 @@ fn check_inspect(world: &World, inspect: &Inspect) -> Result<(), &'static str> {
     let uid = inspect.target.uid;
     let same = |read_uid: Option<Uid>| read_uid == Some(uid) && incident.object.uid == Some(uid);
     let held = match detection {
-        // 0008 point 6: the Job `regarding` names, its UID and a Job owner's compared when there
-        // is one; without `regarding`, 0006 §4's Job that is its own owner, by UID.
+        // 0006 §4: a Job that is its own owner, by the owner's UID, whatever `regarding` holds
+        // (it may only add a UID that must match). 0008 point 6, only for a Job with a
+        // controller: the Job `regarding` names, its UID compared when there is one.
         Detection::D008 => {
             let job = found(&world.live.job).ok_or("the Job was not read")?;
-            let object = incident.object;
-            let identified = match incident.regarding {
-                None => same(Some(job.uid)) && object.kind == ObjectKind::Job,
-                Some(r) if r.kind == RegardingKind::Job => {
-                    r.uid.is_none_or(|u| u == job.uid)
-                        && (object.kind != ObjectKind::Job
-                            || object.uid.is_none_or(|u| u == job.uid))
-                }
-                Some(_) => false,
+            let regarding_matches = incident
+                .regarding
+                .is_none_or(|r| r.kind == RegardingKind::Job && r.uid.is_none_or(|u| u == job.uid));
+            let identified = if incident.object.kind == ObjectKind::Job {
+                same(Some(job.uid))
+            } else {
+                incident.regarding.is_some()
             };
-            identified && job.uid == uid && job.failed
+            regarding_matches && identified && job.uid == uid && job.failed
         }
         // 0008 point 6: a Deployment or ReplicaSet owner only; the ReplicaSet `regarding` names,
         // read by name, its UID and a ReplicaSet owner's compared when there is one, a Deployment
