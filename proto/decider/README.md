@@ -77,11 +77,15 @@ ones are noted in comments in `table.py`. Where the table departs from the draft
 - **No standing `none` candidate.** The draft makes `none` a candidate for every detection. The
   table answers `none{no-candidate}` only for a detection with no row or a row that yields
   nothing, and never adds it to a row's list; so a decision model, asked only when a row gives
-  two or more candidates, cannot decline.
+  two or more candidates, is never offered `none`. It can still choose the row's last candidate,
+  which does not act.
 - **`D008` with a CronJob owner and no live Job:** `needs-human{unconfirmable}`. The draft's
   `D008` row has only `inspect{previous-logs}`.
 - **Changed since detection** runs as a guard before every row whose owner is a Deployment; the
   draft names it in point 5 and as `D014`'s last candidate.
-- **Not emitted:** `needs-human` with `controller-owned`, `not-opted-in`, `gitops-managed` or
-  `policy-missing`, for lack of data in the schema. An owner that is not a Deployment fails R and
+- **Not emitted:** `needs-human` with `controller-owned` or `policy-missing`, for lack of data in
+  the schema; nor `not-opted-in` or `gitops-managed`: the schema has `live.opt_in` and
+  `live.gitops`, but the table does not read them, since in the draft both bear on execution only
+  and a proposal is made either way (with `managed_by` for a managed object, which the table does
+  not add). An owner that is not a Deployment fails R and
   gets the row's next candidate, not the draft's `needs-human{no-safe-action}`.
