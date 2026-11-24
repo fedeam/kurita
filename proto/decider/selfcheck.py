@@ -163,7 +163,8 @@ def main(argv):
         try:
             first = table.candidates(copy.deepcopy(hint), copy.deepcopy(live))
             second = table.candidates(hint, live)
-        except Exception as exc:  # noqa: BLE001 - report any failure of the table
+        # Any failure of the table counts as a failed input: it is reported, never swallowed.
+        except Exception as exc:
             print("FAIL %s: raised %r" % (name, exc))
             bad += 1
             continue
