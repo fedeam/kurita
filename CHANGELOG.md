@@ -11,3 +11,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Repository skeleton: a binary that prints its version, the CI checks in the `Dockerfile`, the
   community files and the first decision records. Nothing is released.
+- The decider of v0.1, decided in [ADR 0007](docs/adr/0007-the-decider.md): the rules table
+  alone, with no model and no action marked for execution, after a measurement against 104
+  labelled cases (`tests/cases/`, with the prototype and evaluator in `proto/`).

@@ -143,3 +143,7 @@ beforehand, and decide the decider.
   they found missing goes to `0008`.
 - **Not decided:** whether a model may receive what kurita derives (0006 point 12), and whether
   `D002`, `D003` and `D005` need R5 and R6 too.
+- **Follow-ups of the first session, closed here:** the labelled cases and the decider ADR are
+  `tests/cases/` and 0007. In the same change, 0006 records 0007's amendment in `Update
+  2026-11-24` paragraphs, and the README, `AGENTS.md`, the Security policy, the architecture page,
+  `ARCHITECTURE.md` and the changelog name 0007 where they said the decider had no ADR.

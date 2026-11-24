@@ -5,18 +5,17 @@ controller that detects failing workloads: it is meant to take the incidents kau
 them again on the live objects, and propose one remediation from a closed list (v0.1), and later
 apply two of them, off by default and only for workloads that opt in (v0.2).
 
-Status as of 2026-11-24: **in development, nothing implemented.** The repository holds a skeleton:
-a binary that prints its version, the CI checks, the community files and the first ADRs (scope,
+Status as of 2026-11-24: **in development, nothing implemented.** The repository holds a skeleton: a
+binary that prints its version, the CI checks, the community files and the first ADRs (scope,
 language and license, English, the name, the publication checklist, the security model, the
-decider). The
-scope and positioning are decided ([0001](adr/0001-scope-and-positioning.md)), after a survey of
-existing remediation tools and decision models, and so are the threat model and the action catalog
-of v0.1, which only proposes ([0006](adr/0006-security-model-and-action-catalog.md)); execution has
-a planned design, not decided. The decider of v0.1 is the rules table alone, and since it did not
-meet the bars measured against labelled cases, no action is marked for execution
+decider). The scope and positioning are decided ([0001](adr/0001-scope-and-positioning.md)), after a
+survey of existing remediation tools and decision models, and so are the threat model and the action
+catalog of v0.1, which only proposes ([0006](adr/0006-security-model-and-action-catalog.md));
+execution has a planned design, not decided. The decider of v0.1 is the rules table alone, and since
+it did not meet the bars measured against labelled cases, no action is marked for execution
 ([0007](adr/0007-the-decider.md)). Pending: the contract with kausa, the execution ADR with the
-experiments in kind it depends on (K1 to K9 in 0006), not in this round of work, and, in kausa,
-the machine-readable incident that kurita would read.
+experiments in kind it depends on (K1 to K9 in 0006), not in this round of work, and, in kausa, the
+machine-readable incident that kurita would read.
 
 ## Key facts
 

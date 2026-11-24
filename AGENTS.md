@@ -24,9 +24,10 @@ again on the live objects and **propose** a remediation from a closed list (v0.1
 and exits. Nothing reads a cluster, nothing is proposed or applied, there is no chart, no image is
 published and no release exists. The scope and positioning are decided
 ([0001](docs/adr/0001-scope-and-positioning.md)), and so are the security model and action catalog
-of v0.1, which only proposes ([0006](docs/adr/0006-security-model-and-action-catalog.md));
-execution is not decided, and the decider and the contract with kausa in
-[Architecture](docs/explanation/architecture.md) have no accepted ADR yet. The other accepted ADRs
+of v0.1, which only proposes ([0006](docs/adr/0006-security-model-and-action-catalog.md)), and
+the decider, the rules table alone with no model and no action marked for execution
+([0007](docs/adr/0007-the-decider.md)); execution is not decided, and the contract with kausa in
+[Architecture](docs/explanation/architecture.md) has no accepted ADR yet. The other accepted ADRs
 are about the language, the license, the language of the docs, the name and the publication
 checklist.
 

@@ -84,6 +84,11 @@ also has the whole catalog of proposals:
 | `D001` Crash loop, right after a rollout | Undo the rollout |
 | `D009` Pod evicted | Delete the evicted Pods |
 
+As of 2026-11-24 none of them executes, in v0.2 or before: the rules table did not meet the bars
+measured before execution, so v0.1 marks no action for execution and the execution ADR is not
+written in this round of work ([0007](../adr/0007-the-decider.md), point 3). The table above is
+the plan that a new measurement and that ADR would start from.
+
 Everything else stays a proposal. Most detections get only a read-only command for a person
 (`inspect`) or a request for a person (`needs-human`); `D002` to `D005` may also get an undo
 proposed, but only once the contract with kausa (`0008`) carries what the undo needs, and none

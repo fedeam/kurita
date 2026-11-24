@@ -60,10 +60,11 @@ The permissions of v0.1, in short (the exact rules are in 0006, point 11):
 These are commitments of the design, not properties of code: there is no code yet. They are
 fixed: they come from invariants the maintainer approved with the plan that created the
 repository. For v0.1, which only proposes, the mechanisms are decided in
-[0006](docs/adr/0006-security-model-and-action-catalog.md), except what the decider receives
-(`0007`) and the record that carries what kurita proposes (`0008`). Those, the mechanisms of
-execution, and the contract between kausa and kurita in both projects, are the subject of ADRs not
-written as of 2026-11-24.
+[0006](docs/adr/0006-security-model-and-action-catalog.md) and, for the decider and what it
+receives, in [0007](docs/adr/0007-the-decider.md), except the record that carries what kurita
+proposes (`0008`). That record, the mechanisms of execution, and the contract between kausa and
+kurita in both projects, are the subject of ADRs not written as of 2026-11-24; whether a model may
+receive what kurita derives is left by 0007 to the change that ships one.
 Each commitment will be backed by tests, and by end-to-end checks where it can be, before the
 release that needs it. A change that weakens one is a security bug.
 
