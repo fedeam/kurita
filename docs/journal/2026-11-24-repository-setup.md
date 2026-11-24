@@ -346,3 +346,118 @@ incident, kurita's typed live observations and the proposal budget, and returns 
   before 0008 is accepted.
 - **Follow-ups:** when 0008 changes, the core changes with it, before anything runs it. The core
   was not measured: the numbers of 0007 are the prototype's.
+
+## Later the same day: 0008 aligned with kausa's reviewed 0028
+
+The request: make [ADR 0008](../adr/0008-contract-with-kausa.md), still proposed, say what kausa's
+ADR 0028 says after a security and a docs review changed it, without redesigning either.
+
+- **Done in 0008:** the Incident and the Remediation have a required `spec`, since a transition
+  rule is not evaluated when there is no old value; kausa creates at most 500 Incidents in any 6
+  hours per process, a restart allows 500 more, and with `--dedup-hours` above 6 a second Incident
+  per fingerprint is possible; kausa keeps a copy of the actions each detection allows, so a
+  change to that table needs a change in kausa; a writer of Incidents can push kausa's sweep past
+  its target; a writer of Remediations stays within kausa's own bound on `remediation` messages;
+  the costs take 0028's ratio, whose arithmetic now computes as written, the creation time in
+  kausa's table and kausa's worst case of 1,000 Incidents; bar 5 is a sweep of 1,000 Incidents and
+  0028's new bar 8 is 0008's bar 10, so 0008 has ten bars; the open item on the watcher's page
+  size became the memory of a relist with large `metadata`.
+- **Corrected:** 0008's Costs said kurita's budget bounds only acting ids. The rate of records
+  follows kausa's Incidents because kurita records every outcome, whatever the budget counts;
+  which outcomes it counts is open (below).
+- **Not done:** the trust statement's paragraph on whoever can create Events, which 0028 added.
+  0028 lists `D006` and `D011` as the only outcomes reached without a live read, but 0006 point 5
+  also gives `needs-human{unconfirmable}` when kurita cannot identify the object, and the core
+  gives it for an Event incident whose object has no UID (`D012`, `D013`, and `D008` about a Job
+  that is its own owner), which an Event's writer can choose. To be settled in both ADRs before
+  0008 takes that paragraph.
+- No rule the decision core implements changed.
+
+## Later still: 0028's second review, and the open items closed in 0008
+
+kausa's ADR 0028 changed again after a second security round, and the paragraph left out above
+was settled in kurita's favour: kurita's ADR is the authority on kurita's own behaviour.
+
+- **Done in 0008:** the trust statement now has whoever can create Events in N, with every
+  `needs-human{unconfirmable}` it can reach without a live read that confirms the failure, the
+  cases where kurita cannot identify the object included, and Consequences say what that writer
+  gains. A `remediation` message is best effort, last in kausa's queue: a `detected` or an
+  `explained` message waits only for one already being sent, at most 10 + 30 + 10 = 50 seconds.
+  One create every 6 × 3,600 / 500 = 43.2 seconds keeps kausa's table full; with `--dedup-hours`
+  under 6, fewer fingerprints do it. How kausa looks an Incident up, which 0008 had left to 0028,
+  is in point 2: in its own memory.
+- **Opened:** which recorded outcomes count in the budget's windows. 0006 and the decision core
+  do not settle it, so 0008 lists it under "Not verified", to be decided with the part that reads
+  the Remediations before 0008 is accepted, and its sentences that depended on one reading now
+  say so.
+- No rule the decision core implements changed.
+
+## Later still: a review of the two sections above
+
+The request: correct what a review of 0008 found in the work of the two sections above, and add
+what those sections left out, without rewriting them.
+
+- **Left out above:** the second section's request, in one line: align 0008 with 0028 after its
+  second security round, and close the items 0008 had left open. Follow-ups of the first section:
+  the trust statement's paragraph on Event writers, which the second section then wrote. Those of
+  the second: decide which recorded outcomes the budget counts before 0008 is accepted; 0028 to
+  follow 0008's list of the outcomes reached without a confirming read, and to make its sentence
+  that kurita's budget per fingerprint absorbs a writer conditional on that decision.
+- **Done in 0008:** the stop that a writer of Events holds on kausa's creates ends when the oldest
+  of its 500 entries passes 6 hours, not 6 hours after the last; `--dedup-hours` and
+  `--notify-max-per-hour` say what they are where they first appear; `invalid` is defined where
+  point 2 uses it; the two 30-second spans are named, the sweep's deadline in bars 5 and 10 and
+  the wait before kausa's one retry in Consequences; "these rules" names 0008's CEL rules and
+  "table" only kausa's table of created Incidents there; the outcomes after a live read are a rule
+  with examples; a `D006`, `D007` or `D010` without `sample` is listed as `unconfirmable` before
+  any read, as the core does, though kausa's current code does not produce one. The Status, and
+  the index with it, say that acceptance also waits for the budget item of "Not verified".
+- No rule the decision core implements changed.
+- **Follow-ups:** the ones above. `inspect{node}` for `D003` and `D010`, undecided in the decision
+  core's section, is not among 0008's open items; it still has to be settled before 0008 is
+  accepted.
+
+Then 0008 itself lists `inspect{node}` under "Not verified", as the object `inspect.object` names
+for `what: node` in `D003` and `D010`, and its Status names it next to the budget item, so the
+index's "the open items 0008 names" includes it. In the same commit, point 1 makes
+`sample.controller` optional, absent for a Pod with no controller `ownerReference`, and its
+`revision` optional, as kausa's code and the decision core already have them.
+
+## Later still: a security reading of the alignment
+
+The request: apply six findings of a security reader of this branch to 0008, docs only.
+
+- **Done in 0008:** a writer of Events reaches nothing outside N that it chooses, but outside N it
+  has one effect, towards silence: one create every 43.2 seconds stops kausa's new Incidents, and
+  with them kurita's proposals, in every namespace, and the records of those Incidents bring
+  kurita to its cap; the trust statement and Consequences say so, without saying whether those
+  records spend the budget's cluster window, which stays open. A writer of Incidents can bring
+  kurita to its cap too, and can take an Incident's name before kausa creates it. The cap holds
+  for as long as one record comes every 43.2 seconds, and its count is kept as the windows' are,
+  so forged records silence kurita from its next term. kurita's strict parse rejects an Incident
+  whose name does not match its `spec`'s fingerprint and first-seen time, and logs only the
+  namespace, the name and a reason of an ignored Incident. Point 5 now says what the decision core
+  does: a sample Pod that is gone or has another UID gives `none{target-replaced}`.
+- **Decisions:** the name check and what is logged of an ignored Incident, both from the review.
+- No rule the decision core implements changed; the comment in `src/decision/check.rs` that
+  quotes the old text of point 5 is corrected with the next change to the core.
+- **Follow-ups:** test what a ResourceQuota on `count/remediations.kurita.fedeam.com` bounds, now
+  under "Not verified"; the core's parse of an Incident checks the name when that part is written.
+
+## Later still: what a writer of Events reaches outside its namespace
+
+The request: apply a further security reading and the judge's finding to 0008, docs only.
+
+- **Done in 0008:** a writer of Events in N reaches three things outside N, all towards silence,
+  each with its rate: kausa's new Incidents stop in every namespace (one every 43.2 seconds);
+  kausa's one bound on `remediation` messages fills (one every 120 seconds at the default of 30),
+  since kurita's outcomes without a confirming read come before the budget and are sent; and, if
+  those outcomes count in the cluster window, which stays open, kurita's cluster budget fills (one
+  every 60 seconds). The earlier text said "one effect", which settled the open budget item.
+  The 43.2-second hold of kurita's cap holds for records kurita creates itself; forged
+  Remediations count only from a term's list. 0008 reads 0006's appended Update on the cap as
+  kurita's own count. kurita logs an ignored Incident at most once a minute per reason.
+- **Decisions:** the log's rate limit, from the review, as kausa does for ignored Remediations.
+- No rule the decision core implements changed.
+- **Follow-ups:** the budget item of "Not verified" now also decides whether a writer of Events
+  can fill the cluster window.
