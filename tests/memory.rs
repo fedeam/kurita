@@ -225,8 +225,13 @@ fn within(
     HEAP.set_limit(before + bound + SLACK).unwrap();
     let reading = runtime.block_on(read(client, incident, &names, &[]));
     HEAP.set_limit(usize::MAX).unwrap();
+    // `cap` keeps one high-water mark for the whole process and never resets it, so this is the
+    // highest heap of this scenario and of every one before it: an upper bound of this one's.
     let peak = HEAP.max_allocated().saturating_sub(before);
-    eprintln!("{label}: highest heap so far {} MiB above it", peak / MIB);
+    eprintln!(
+        "{label}: highest heap, cumulative over the scenarios so far, {} MiB above its start",
+        peak / MIB
+    );
     reading
 }
 

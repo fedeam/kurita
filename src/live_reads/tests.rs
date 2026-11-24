@@ -1860,6 +1860,13 @@ fn mark(object: &mut Value, mark: Mark) {
 /// The oracle's `managed_by`, from the page's rules (live-reads.md, GitOps markers) and not from
 /// the module: the target the incident establishes, else `unknown`; from it, every owner up the
 /// chain through ReplicaSets, Deployments and Jobs, each read by name and checked by UID.
+///
+/// What it does not cover: it shares the module's mapping layer (`map::uid`, `map::pod`,
+/// `map::replica_set` and the other mappers decide what an object is, here as in the module), and
+/// its world carries a reduced set of markers (Argo CD's annotation, Flux's label,
+/// `app.kubernetes.io/instance`; no `managedFields`, no Helm labels, no extra marker keys, and at
+/// most one owner per object, never near `gitops.rs`'s limit of eight). Those are covered by the
+/// unit tests of `gitops.rs` and `map.rs` only.
 fn expected_managed_by(world: &World, incident: &Incident, names: &Names) -> Option<ManagedBy> {
     let Some(target) = established_target(world, incident, names) else {
         return Some(ManagedBy::Unknown);
