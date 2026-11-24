@@ -62,11 +62,23 @@ separate controller that proposes first, from a fixed table](0001-scope-and-posi
   (`docs/reference/rules.md:240-247`). A stalled rollout therefore often reaches kurita as a Pod
   detection, with `Progressing` already `False`. kausa has no rule for StatefulSets or DaemonSets
   (`docs/reference/rules.md:259-263`).
-- **Events can be forged** by anyone allowed to create them (commitment 9). kurita reads none.
+- **Events can be forged** by anyone allowed to create them (commitment 9). kurita reads none, but
+  kausa does: `D006`, `D007`, `D008` and `D010` to `D013` come from Warning Events
+  (`docs/reference/rules.md:62-64,66-69`).
+- **No field of a Pod says that a probe failed.** A container's status has `ready`, "whether the
+  container is currently passing its readiness check", `started`, whether it "passed its startup
+  probe", and `restartCount`; a restart records how the container ended, not why
+  ([`types.go:3682-3723`](https://github.com/kubernetes/api/blob/ebb493a655914321433e124b059010bce11cdfef/core/v1/types.go#L3682-L3723)).
+- **A Pod stuck before its containers start** shows it in a condition:
+  `PodReadyToStartContainers` becomes `True` once the sandbox is created, networking configured
+  and volumes mounted, stable since Kubernetes v1.37
+  ([Pod readiness to start containers](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-ready-to-start-containers)).
+  No condition says which of those steps failed.
 
 ## Alternatives considered
 
-Two design lines were worked out in full before this decision. Neither is taken as it was.
+Two design lines were considered before this decision, each as a whole design. Neither is taken
+as it was.
 
 - **A minimal catalog bounded field by field.** Two actions, an undo limited to image changes and
   the deletion of evicted Pods, each bounded by an admission policy; `needs-human` for the other
@@ -85,10 +97,10 @@ Two design lines were worked out in full before this decision. Neither is taken 
   - a model that can only lower the outcome can hardly beat the table, so it could never pass
     the bar for entering v0.1.
 - **A typed proposal for every detection, with a looser execution policy.** A concrete action or
-  read-only command for each detection, rechecked live. Taken from it: `inspect`, three manifest
-  proposals, the live check for every detection, the proposal budget, the model choosing among
-  candidates and only vetoing an execution, never undoing a revision kurita produced, and the
-  Flux field-manager marker. Not taken:
+  read-only command for each detection, rechecked live. Taken from it: `inspect`, two of its
+  three manifest proposals, the live check for every detection, the proposal budget, the model
+  choosing among candidates and only vetoing an execution, never undoing a revision kurita
+  produced, and the Flux field-manager marker. Not taken:
   - its policy for the undo admitted any image, `command`, `env` or `volumes`, so the write was
     not bounded on the server (commitment 10);
   - its policy bindings selected namespaces by a label, so a namespace with the write Role and
@@ -120,34 +132,33 @@ sets the limits this decision stays within. v0.1 executes nothing.
 
 | Who | Controls | At most, in v0.1 | At most, with the planned execution |
 |---|---|---|---|
-| A tenant who writes workloads or Events in a watched namespace | Its Pods' failures, names, images, labels and annotations (the workload's opt-in and GitOps markers included); Events | Proposals about its own workloads; a forged Event changes nothing, since kurita reads none | An undo of its own opted-in Deployment to a revision serving now, or the deletion of its own evicted Pods: what it can already do. A fake Pod cannot point to another namespace's owner ([Owners and Dependents](https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/)) |
-| A writer of `pods/status` | A Pod's phase and reason | Proposals | Fake an eviction: one Pod of an opted-in Deployment is deleted and replaced (accepted risk, below) |
+| A tenant who writes workloads or Events in a watched namespace | Its Pods' failures, names, images, labels and annotations (the workload's opt-in and GitOps markers included); Events | Proposals about its own workloads. A forged Warning Event can open one of kausa's Event-based incidents (Context) in its namespace; kurita then checks the live objects and spends the budget, and for those detections proposes only `inspect`, `none` or `needs-human`, never an acting id (points 3 and 4) | An undo of its own opted-in Deployment to a revision serving now, or the deletion of its own evicted Pods: what it can already do. A fake Pod cannot point to another namespace's owner ([Owners and Dependents](https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/)) |
+| A writer of `pods/status` | A Pod's phase and reason | Proposals | Fake an eviction: one Pod of an opted-in Deployment is deleted and replaced (accepted risk, below); fake a crash loop during a rollout (known gaps, below) |
 | A compromised kausa | Which incidents kurita sees, and their facts | Make kurita check objects again; it proposes only for failures it sees live; it can spend the budget, or report nothing | The same, possibly before kausa's settle window; executions stop at their budget |
-| A compromised or wrong model endpoint | Its choice among the candidates | Reorder what is proposed; never add an action or a parameter, never write text that a person sees | Veto an execution, never cause one (point 12) |
-| A holder of kurita's token, or an editor of kurita's namespace (who can run code as kurita) | Everything kurita's permissions allow | Read Pod, Deployment and ReplicaSet specs (inline `env` values included, as kausa can), Jobs, claims and autoscalers; write Events, kurita's Lease and its record | What the admission policy admits: another tag or digest of the same image repository on opted-in Deployments outside GitOps, and the deletion of Pods already `Failed` and `Evicted` |
-| A cluster admin | Everything: permissions, the policy, both opt-in keys | Anything. Not defended | Anything. kurita only refuses to execute when the policy is missing (G6) |
-| A reader of a proposal | Nothing | Sees only typed fields and fixed text (point 8) | The same |
+| A compromised or wrong model endpoint | Its choice among the candidates whose preconditions passed | Propose another of those candidates instead of the table's; never add an action or a parameter, never write text that a person sees (point 12) | Veto an execution, never cause one (planned design) |
+| A holder of kurita's token, or an editor of kurita's namespace (who can run code as kurita) | Everything kurita's permissions allow | Read Pod, Deployment and ReplicaSet specs (inline `env` values included, as kausa can), Jobs, claims and autoscalers; write kurita's Lease and its record; and create Events in every watched namespace, so forged Warning Events become kausa incidents, calls to kausa's provider and webhook posts in any of them, since kausa lists and watches Events (kausa `charts/kausa/templates/_helpers.tpl:179-181`). A tenant can do that only in its own namespace | What the admission policy admits: another tag or digest of the same image repository on opted-in Deployments outside GitOps, and the deletion of Pods already `Failed` and `Evicted` |
+| A cluster admin | Everything: permissions, the policy, both opt-in keys | Anything. Not defended | Anything. kurita only refuses to execute when the policy is missing (G4) |
+| A reader of a proposal | Nothing | Sees only typed fields and fixed text in kurita's record (point 8). An Event that looks like kurita's proposal can be written, with any text, by anyone allowed to create Events: the record, which only the two controllers can write, is the source of truth | The same |
 
 ### 2. The vocabulary
 
 The decider answers with exactly one of these ids. No other id exists. Every parameter is typed and
 derived by the table from live objects; names are validated against their Kubernetes grammar.
 
-| Id | Typed parameters | Changes | Execution | Undo |
-|---|---|---|---|---|
-| `none` | `reason`: `not-reproduced`, `target-replaced`, `no-candidate` | Nothing | Never | — |
-| `needs-human` | `reason`: `no-safe-action`, `not-opted-in`, `gitops-managed` (with `managed_by`: `argocd`, `flux`, `unknown`), `controller-owned`, `cooldown`, `budget`, `live-differs`, `unreadable`, `policy-missing`, `precondition-failed` (with the failed precondition ids), `changed-since-detection`, `unconfirmable` | Nothing | Never | — |
-| `inspect` | `what`: `previous-logs`, `pod-events`, `node`, `quota`, `storage-class`, `metrics-api`; the target | Nothing: proposes one fixed read-only command for a person. kurita does not read what it points to | Never | — |
-| `rollout-undo` | `deployment` (namespace, name, UID), `from_revision`, `to_revision`, `differs` ⊆ {`image`, `env`, `resources`, `probes`, `command`, `volumes`, `other`} | A Deployment's `spec.template`, set to the template of `to_revision` | A candidate (planned), only for `D001` and `D014` with `differs` = {`image`} | An undo to `from_revision`, by a person |
-| `delete-evicted-pods` | `owner` (ReplicaSet: namespace, name, UID), `pods`: at most 20 | Deletes Pods in phase `Failed` with reason `Evicted` | A candidate (planned), only for `D009` | None: the Pods run nothing; the newest is always kept (E3) |
-| `raise-memory-limit` | `container`, `from` (the current limit) | A container's memory limit, in the manifest | Never | Revert the manifest |
-| `tune-probe` | `container`, `probe`: `liveness` or `startup`, `from` (its current timing fields) | One probe, in the manifest | Never | Revert the manifest |
-| `set-image-pull-policy` | `container`, `Never` → `IfNotPresent` | `imagePullPolicy`, in the manifest | Never | Revert the manifest |
+| Id | Typed parameters | Changes | How its effect is bounded | Execution | Undo |
+|---|---|---|---|---|---|
+| `none` | `reason`: `not-reproduced`, `target-replaced` | Nothing | Nothing to bound | Never | — |
+| `needs-human` | `reason`: `no-safe-action`, `controller-owned`, `cooldown`, `budget`, `live-differs`, `unreadable`, `changed-since-detection`, `unconfirmable`; for the planned execution only, `policy-missing` | Nothing | Nothing to bound | Never | — |
+| `inspect` | `what`: `previous-logs`, `pod-events`, `node`, `quota`, `storage-class`, `metrics-api`; the target | Nothing: proposes one fixed read-only command for a person. kurita does not read what it points to | The command is fixed per `what`, filled only with names the API server validated | Never | — |
+| `rollout-undo` | `deployment` (namespace, name, UID), `from_revision`, `to_revision`, `differs` ⊆ {`image`, `env`, `resources`, `probes`, `command`, `volumes`, `other`} | A Deployment's `spec.template`, set to the template of `to_revision` | In v0.1, proposed only: nothing is written, and `to_revision` is a revision read live (R4). The planned execution adds R5 and R6, and V3 and V4 on the server; not decided | A candidate (planned), only for `D001` and `D014` with `differs` = {`image`} | An undo to `from_revision`, by a person |
+| `delete-evicted-pods` | `owner` (ReplicaSet: namespace, name, UID), `pods`: at most 20 | Deletes Pods in phase `Failed` with reason `Evicted` | In v0.1, proposed only. At most 20 Pods the kubelet already failed, of one owner, never the newest (E1 to E4). The planned execution adds V5 on the server; not decided | A candidate (planned), only for `D009` | None: the Pods run nothing; the newest is always kept (E3) |
+| `raise-memory-limit` | `container`, `from` (the current limit) | A container's memory limit, in the manifest | Proposed only, in every version: kurita writes nothing, and no admission policy could bound the change | Never | Revert the manifest |
+| `set-image-pull-policy` | `container`, `from`: `Never` | `imagePullPolicy`, in the manifest | Proposed only, in every version, as above | Never | Revert the manifest |
 
-The three manifest proposals carry no computed value: which limit or threshold is right is a
+The two manifest proposals carry no computed value: which limit or policy is right is a
 judgement, so they name the field and its current value and leave the new one to the person. No
 admission policy can bound them (commitment 10), and under GitOps a change in the cluster would be
-reverted. They are proposed in every version.
+reverted. Every proposal also carries `managed_by` (point 6).
 
 ### 3. What counts as acting
 
@@ -161,7 +172,9 @@ a `needs-human` says that kurita will not propose an action. So they do not brea
 of commitment 9, that an Event is not enough to act on or to report a fix. Its second part holds
 too: every `inspect`, like every acting id, is proposed only after the failure was seen again on
 the live objects (point 4). When that check cannot be made, the outcome is `none` or
-`needs-human`, never an `inspect`.
+`needs-human`, never an `inspect`. An acting id needs more: a typed field of a live object that
+confirms the failure the action addresses. A detection that comes from an Event and whose failure
+no such field confirms gets no acting id; this is why no probe change is proposed (Context).
 
 ### 4. The catalog
 
@@ -183,32 +196,46 @@ namespace):
   `deployment.kubernetes.io/revision` equals the Deployment's (kausa: `src/record.rs:780`); that
   is `from_revision`.
 - **R4.** The previous ReplicaSet (the highest revision below `from_revision`, same owner UID)
-  exists and has `status.readyReplicas` of at least 1: the undo goes back to a template that is
-  serving now. With `revisionHistoryLimit: 0` there is none.
-- **R5.** The two templates, without the `pod-template-hash` label, differ only in the `image` of
+  exists; its revision is `to_revision`. With `revisionHistoryLimit: 0` there is none.
+- **R5.** That ReplicaSet has `status.readyReplicas` of at least 1: the undo goes back to a
+  template that is serving now.
+- **R6.** The two templates, without the `pod-template-hash` label, differ only in the `image` of
   containers and init containers with the same names in the same order, and each image keeps its
   repository. Otherwise `differs` lists what else changed.
 
-"R" below means R1 to R3 hold. A Deployment owned by another controller (an operator) is
-`needs-human{controller-owned}` (G3); an owner that is not a Deployment is
-`needs-human{no-safe-action}`.
+"R" below means R1 to R4 hold, so no `rollout-undo` is proposed without a previous revision read
+live; when R4 fails, the row's next candidate applies. A Deployment with a controller
+`ownerReference` (an operator's) is `needs-human{controller-owned}`: its controller would revert a
+change to it. An owner that is not a Deployment is `needs-human{no-safe-action}`.
 
 | Detection | Candidates, in order | Live check, beyond R | Facts in kausa |
 |---|---|---|---|
-| `D001` Crash loop | `rollout-undo` if R1 to R5 (execution candidate); `rollout-undo`, proposed only, if R holds and R4 or R5 does not; else `inspect{previous-logs}` | A container of the Pod is in `CrashLoopBackOff` or restarted | `src/record.rs:475-483` |
+| `D001` Crash loop | `rollout-undo` if R, R5 and R6 (the planned execution's candidate); `rollout-undo`, proposed only, if R holds and R5 or R6 does not; else `inspect{previous-logs}` | A container of the Pod is in `CrashLoopBackOff` or restarted | `src/record.rs:475-483` |
 | `D002` Image cannot be pulled | `rollout-undo` (proposed) if R; `set-image-pull-policy` if the container waits with `ErrImageNeverPull` and its policy is `Never`; else `inspect{pod-events}` | The waiting reason, now | `src/record.rs:475,490` |
 | `D003` Out of memory | `rollout-undo` (proposed) if R; `raise-memory-limit` if the last termination is `OOMKilled` and a limit is set; else `inspect{node}` | The termination reason and the limit, now | `src/record.rs:481,487` |
 | `D004` Container cannot be created or started | `rollout-undo` (proposed) if R; else `inspect{pod-events}` | The waiting reason, now | `src/record.rs:475,481` |
 | `D005` Pod cannot be scheduled | `rollout-undo` (proposed) if R; else `inspect{pod-events}` | The Pod is still `Pending` with `PodScheduled` `False` | `src/record.rs:255-259` |
-| `D006` Probe failures | `tune-probe` if the liveness or startup probe exists, the container restarted and is not ready; else `inspect{pod-events}` | Restarts and readiness, now | `src/record.rs:491-508` |
-| `D007` Volume cannot be attached or mounted | `inspect{pod-events}` | The Pod is still `Pending` | `src/record.rs:254` |
+| `D006` Probe failures | `inspect{pod-events}` if a container with a readiness probe is running and its `ready` is `false`; else `needs-human{unconfirmable}` | `ready`, now; no field confirms a liveness or startup probe failure (Context) | The probes: `src/record.rs:491-508`; not `ready` |
+| `D007` Volume cannot be attached or mounted | `inspect{pod-events}` | The Pod is still `Pending`, `PodScheduled` is `True`, and `PodReadyToStartContainers` is not `True` | `src/record.rs:254` |
 | `D008` Job failed | `inspect{previous-logs}` | The Job's `Failed` condition is `True` | — (`get` on the Job) |
-| `D009` Pod evicted | `delete-evicted-pods` if E1 to E4 (execution candidate); else `needs-human{no-safe-action}` | E1, E2 | `src/record.rs:253-267` |
-| `D010` Pod sandbox cannot be created | `inspect{node}` | The Pod is still `Pending` | `src/record.rs:254` |
+| `D009` Pod evicted | `delete-evicted-pods` if E1 to E4 (the planned execution's candidate); else `needs-human{no-safe-action}` | E1, E2 | `src/record.rs:253-267` |
+| `D010` Pod sandbox cannot be created | `inspect{node}` | As `D007` | `src/record.rs:254` |
 | `D011` Workload cannot create Pods or Jobs | `inspect{quota}` if the ReplicaSet has the `ReplicaFailure` condition ([`types.go:1067-1070`](https://github.com/kubernetes/api/blob/ebb493a655914321433e124b059010bce11cdfef/apps/v1/types.go#L1067-L1070); hypothesis K9 that a refused Pod sets it); any other owner: `needs-human{unconfirmable}` | The condition, now | — |
 | `D012` Volume claim cannot be provisioned | `inspect{storage-class}` | C1 | — (`get` on the claim) |
 | `D013` Autoscaler cannot get metrics | `inspect{metrics-api}` | C2 | — (`get` on the autoscaler) |
-| `D014` Rollout does not progress | `rollout-undo` if R1, R2 (`False` form) and R3 to R5 (execution candidate); `rollout-undo`, proposed only, if R4 or R5 does not hold; `needs-human{changed-since-detection}` if the live generation or revision is newer than the detection's | R1, R2 | `src/record.rs:775-792` |
+| `D014` Rollout does not progress | With R2 in its `False` form: `rollout-undo` if R, R5 and R6 (the planned execution's candidate); `rollout-undo`, proposed only, if R holds and R5 or R6 does not; `needs-human{changed-since-detection}` if the live generation or revision is newer than the detection's; else `needs-human{no-safe-action}` | R1, R2 | `src/record.rs:775-792` |
+
+`D007` and `D010` share their live check. It confirms that the Pod is scheduled and stuck before
+its containers start, not whether a volume or the sandbox is the cause: no typed field of a Pod
+says which (Context), and the cause is in the Events kurita does not read. Both get only an
+`inspect`. On a cluster older than v1.37, where `PodReadyToStartContainers` may be missing, the
+check is the phase and `PodScheduled` alone.
+
+As written, `D009` yields `needs-human{no-safe-action}` when kausa reports it. kausa reports an
+eviction only within 10 minutes of the failure (`docs/reference/rules.md:65,117-120`), and E3
+excludes every Pod that failed less than 10 minutes ago, so no Pod is eligible at detection time.
+The rule needs a redesign before `delete-evicted-pods` can be proposed with any Pod, or executed
+(known gaps, in the planned design).
 
 **Eviction preconditions** (`get` on Pods by name, `get` on the ReplicaSet):
 
@@ -219,7 +246,7 @@ namespace):
 - **E2.** The Pod's controller is a ReplicaSet controlled by the incident's Deployment.
 - **E3.** Never the most recently failed evicted Pod of that owner (by kausa's failure time,
   `src/record.rs:264-267`), and none that failed less than 10 minutes ago, kausa's window
-  (`docs/reference/rules.md:66`): the newest stays for `kubectl describe`.
+  (`docs/reference/rules.md:65`): the newest stays for `kubectl describe`.
 - **E4.** At most 20 Pods per action.
 
 **Claim and autoscaler checks** (`get` on the object the incident names, nothing else):
@@ -237,16 +264,25 @@ namespace):
   ([`horizontal.go:418-425`](https://github.com/kubernetes/kubernetes/blob/eb180eecb22eff4ba46879744d439853c657f74f/pkg/controller/podautoscaler/horizontal.go#L418-L425)): that case gives `none{not-reproduced}`.
 
 For both, an object that is gone gives `none{target-replaced}`; a read that is denied or fails
-gives `needs-human{unconfirmable}`; a check that does not hold gives `none{not-reproduced}`.
-Either way they give only `inspect` or nothing, never an acting id.
+gives `needs-human{unreadable}`; a check that does not hold gives `none{not-reproduced}`.
+`D012` and `D013` therefore get only `inspect`, `none` or `needs-human`, never an acting id.
 
 ### 5. kausa and the live objects
 
-The live objects decide, and only towards not acting. Not seen live: `none{not-reproduced}`.
-Another UID: `none{target-replaced}`. Another failure: `needs-human{live-differs}`. A read that
-fails: `needs-human{unreadable}`. A Deployment changed since the detection:
-`needs-human{changed-since-detection}`. kurita never proposes for a failure kausa did not report,
-and never reads Events.
+The live objects decide, and only towards not acting:
+
+- **Not seen live:** `none{not-reproduced}`.
+- **Another UID:** `none{target-replaced}`.
+- **Another failure:** the live object shows a failure, but one that belongs to another
+  detection (for example a container kausa reported waiting with `ErrImagePull`, now in
+  `CrashLoopBackOff`): `needs-human{live-differs}`. kurita does not switch to the other
+  detection's row.
+- **A read that is denied or fails:** `needs-human{unreadable}`.
+- **No typed field can confirm the failure** (`D006` without a failing readiness check, `D011`
+  for an owner other than a ReplicaSet): `needs-human{unconfirmable}`.
+- **A Deployment changed since the detection:** `needs-human{changed-since-detection}`.
+
+kurita never proposes for a failure kausa did not report, and never reads Events.
 
 ### 6. GitOps
 
@@ -271,17 +307,28 @@ An object is managed by GitOps when it, or any owner up its chain, carries one o
   ([`main.go:66`](https://github.com/fluxcd/kustomize-controller/blob/9ed68b7924143d7c3cdcfc1d37950b47eb8649c2/main.go#L66),
   the field owner at the same `kustomization_controller.go` lines).
 
-No setting turns a marker off. A managed object still gets its proposal, with `managed_by`, saying
-that the change belongs in its source; it is never executed on (commitment 3).
+`managed_by` is `argocd`, `flux` or `unknown`, and is absent when no marker is found. No setting
+turns a marker off. A managed object still gets its proposal, with `managed_by`, saying that the
+change belongs in its source; it is never executed on (commitment 3).
+
+kurita walks the chain only through the kinds point 11 lets it read: ReplicaSets, Deployments and
+Jobs. An owner of any other kind (a StatefulSet, a DaemonSet, a CronJob, an operator's custom
+resource), or one whose read is denied or fails, counts as a marker: `managed_by: unknown`. This
+is the smaller of the two choices: it adds no permission, and it errs only towards "managed",
+which in v0.1 changes what the proposal says about where the change belongs and nothing else.
+Reading those kinds would add three resources to the permissions and would still leave custom
+resources unread. So a proposal about the Pods of a StatefulSet, a DaemonSet or a CronJob's Job
+always says `managed_by: unknown`.
 
 ### 7. Opt-in
 
-Execution needs two keys, both read again live right before any write. Removing either stops
-execution.
+What is decided for v0.1 is only that it has no opt-in, because it executes nothing. The
+planned execution would need two keys, both read again live right before any write; removing
+either would stop it. Not decided:
 
 - **The workload's key:** an annotation on the top-level Deployment, listing the action ids that
-  may be executed. An unknown id makes the whole value invalid, which means no opt-in. Changing an
-  annotation starts no rollout: only `.spec.template` does
+  may be executed. An unknown id would make the whole value invalid, which means no opt-in.
+  Changing an annotation starts no rollout: only `.spec.template` does
   ([Updating a Deployment](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#updating-a-deployment)).
 - **The administrator's key:** a chart value that switches execution on, off by default, and a
   list of namespaces, empty by default. Only a listed namespace would get a write Role.
@@ -303,14 +350,19 @@ Secret or ConfigMap data, or any text from a model. The image is left out as kau
 nobody validates its syntax, so it is free text (kausa `docs/adr/0027-fact-statement-for-the-detections.md:50-53,101-104`);
 a `rollout-undo` shows the two revision numbers instead. A `delete-evicted-pods` proposal says
 that it cleans up and does not address the cause. kurita never reports that something is fixed:
-kausa checks the outcome. The wire format is `0008`'s.
+kausa checks the outcome.
+
+The source of truth is kurita's record, which only the two controllers can write. An Event that
+carries a proposal is a notice for people, and anyone allowed to create Events can write one that
+looks like kurita's, with any text. The record and the wire format are `0008`'s.
 
 ### 9. Proposal budget
 
 At most one proposal per fingerprint every 6 hours, 10 per namespace per hour, and 60 per hour
 across the cluster. These numbers are defaults, to be revised once v0.1 has run on a real cluster
-and its proposals are measured. When a limit is reached, kurita records `needs-human{budget}`
-once and proposes nothing more until the window ends.
+and its proposals are measured. When a limit is reached, kurita records the outcome once and
+proposes nothing more until the window ends: `needs-human{cooldown}` for the fingerprint's limit,
+`needs-human{budget}` for the namespace's or the cluster's.
 
 ### 10. Two replicas
 
@@ -328,25 +380,36 @@ In every namespace, or in the listed ones, as kausa's namespaced install mode
 | API group | Resource | Verbs | For |
 |---|---|---|---|
 | `""` | `pods` | `get`, `list` | R2, E1 to E3, the Pod checks of point 4 |
-| `apps` | `deployments` | `get`, `list` | R1 to R3, points 6 and 7 |
-| `apps` | `replicasets` | `get`, `list` | R2 to R5, E2, `D011` |
-| `batch` | `jobs` | `get` | `D008` |
+| `apps` | `deployments` | `get` | R1 to R3, point 6 |
+| `apps` | `replicasets` | `get`, `list` | R2 to R6, E2, `D011`, point 6 |
+| `batch` | `jobs` | `get` | `D008`, point 6 |
 | `""` | `persistentvolumeclaims` | `get` | C1 (`D012`) |
 | `autoscaling` | `horizontalpodautoscalers` | `get` | C2 (`D013`) |
 | `""` | `events` | `create` | The proposal, for people |
 | `coordination.k8s.io` | `leases` | `get`, `patch`, one `resourceNames` | Point 10 |
-| kurita's record | — | As `0008` decides | The trigger and the result |
+| kurita's record | — | Open until `0008` decides the record | The trigger and the result |
+
+The last row is open: v0.1's permissions are not complete until `0008` fills it.
 
 Never: Secrets, ConfigMaps, `pods/log`, `pods/exec`, Nodes, reading Events, `watch` on workloads,
 wildcards, or any verb that changes a workload.
 
+A check for the implementation, not decided here: the Event rule allows `create` on core Events
+only. kausa writes `events.k8s.io` Events with `create` and `patch`, and patches the series when a
+create answers `409` (kausa `charts/kausa/templates/_helpers.tpl:183-185`,
+`docs/adr/0019-high-availability.md:32-33`). If kurita's Event writer does the same, the rule
+changes with it; the chart's RBAC test checks the verbs with `kubectl auth can-i`.
+
 ### 12. The model and the table
 
-If a model is used (`0007`), it receives the candidates as typed facts without names, and may
-choose any of them to propose. A missing, malformed or out-of-list answer leaves the table's
-choice. In any version, an execution needs the table's first candidate to be executable and the
-model, if configured, to choose that same candidate: the model can veto an execution and never
-cause one.
+If a model is used (`0007`), it chooses only among the candidates whose preconditions passed. A
+missing, malformed or out-of-list answer leaves the table's choice.
+
+What a model receives is not decided here. Commitment 5 lets only facts from kausa's allowlist
+reach a decider. To choose among candidates a model would also need what kurita derives: the
+candidates, `differs`, the revisions, which preconditions passed. They are typed values, but they
+are not on kausa's allowlist. Whether a model may receive them is for the ADR that introduces a
+model, and needs the maintainer's confirmation.
 
 ## Planned design for execution
 
@@ -354,11 +417,17 @@ Not decided, and not a commitment: the starting point for the execution ADR. Tha
 after the experiments below run in kind and after the maintainer confirms the accepted risk.
 
 - **What may execute:** `rollout-undo` for `D001` and `D014`, only with `differs` = {`image`}, the
-  same repository for every image, and a previous ReplicaSet serving now (R4);
-  `delete-evicted-pods` for `D009`. Everything else is always proposed.
+  same repository for every image, and a previous ReplicaSet serving now (R4, R5);
+  `delete-evicted-pods` for `D009`, once E3 is redesigned (known gaps, below). Everything else is
+  always proposed.
+- **The model and execution:** an execution would need the table's first candidate to be
+  executable and the model, if configured, to choose that same candidate: the model could veto an
+  execution and never cause one.
 - **Names, provisional:** the workload's key as the annotation `kurita.fedeam.com/execute`, a
-  comma-separated list of action ids, following kausa's annotation domain; the administrator's
-  key as the chart values `execute.enabled` and `execute.namespaces`.
+  comma-separated list of action ids, in the project's own domain, as kausa's API group is
+  `kausa.fedeam.com` (kausa sets no annotation of its own:
+  `docs/reference/explanation-resource.md:65`); the administrator's key as the chart values
+  `execute.enabled` and `execute.namespaces`.
 - **Permissions:** a Role in each namespace the administrator's key lists, never a ClusterRole, with
   `patch` on `apps` `deployments` and `delete` on `pods`. Never `update`, `create`,
   `deletecollection`, or a subresource (`deployments/scale`, `pods/eviction`, `pods/status`).
@@ -381,13 +450,13 @@ after the experiments below run in kind and after the maintainer confirms the ac
   then replace the template, leaving the annotations alone. A delete carries the `uid` and
   `resourceVersion` preconditions; when they do not hold, the server answers `409 Conflict`
   ([DeleteOptions](https://kubernetes.io/docs/reference/kubernetes-api/common-definitions/delete-options/)).
-- **G3.** A Deployment with a controller `ownerReference` is never executed on: its controller
+- **G1.** A Deployment with a controller `ownerReference` is never executed on: its controller
   would revert the change.
-- **G4.** One execution per workload every 24 hours, and never an undo of a revision that kurita's
+- **G2.** One execution per workload every 24 hours, and never an undo of a revision that kurita's
   own undo produced.
-- **G5.** At most 3 executions an hour and 10 a day per cluster; chart values may lower these,
+- **G3.** At most 3 executions an hour and 10 a day per cluster; chart values may lower these,
   never raise them. Counted from the records of `0008`, so a restart does not refill them.
-- **G6. A canary.** Before each execution and every 10 minutes, kurita sends with `dryRun=All` a
+- **G4. A canary.** Before each execution and every 10 minutes, kurita sends with `dryRun=All` a
   write outside the bounds (a patch that also changes `spec.replicas`; a delete of a running Pod).
   If the policy does not deny it: no execution, `needs-human{policy-missing}`, and a metric.
 - **The accepted risk the maintainer has to confirm:**
@@ -397,6 +466,26 @@ after the experiments below run in kind and after the maintainer confirms the ac
     deleted and replaced;
   - V5 sees the Pod, not its Deployment, so the workload's key for a delete is checked only in
     kurita's code.
+- **Known gaps the execution ADR must close.** Named here, not designed:
+  - **The repository in V4.** V4 does not say how the repository is read from an image string,
+    and the API server does not check that string's syntax (kausa
+    `docs/adr/0027-fact-statement-for-the-detections.md:50-53`). A parse that cuts at the last
+    `:` reads `localhost` as the repository of `localhost:5000/app`, and would then admit
+    `localhost:6000/other`. The rule has to be written, and K1 needs cases with a registry port,
+    a digest, `@` and no tag.
+  - **Status writers.** R2 reads container states, which are written through `pods/status`; for
+    `D014`, R1 and R2 read `deployments/status` and `replicasets/status`. Whoever can write those
+    (a compromised kubelet or node, for its own Pods) can show a crash loop in the new ReplicaSet
+    during a rollout and make an undo executable, for example one that removes an image's security
+    fix. K5 covers part of it; whether whoever can create Pods gets the same with a fake Pod
+    controlled by the new ReplicaSet is not checked.
+  - **GitOps on a delete.** V5 does not check the GitOps markers, so "never on objects GitOps
+    manages" (commitment 3) holds for a delete only in kurita's code. The accepted risk above
+    names only the opt-in.
+  - **E3's clock.** E3 takes the failure time from kausa, not from the live Pod, against point 5:
+    a compromised kausa can get the newest evicted Pod deleted, or one that failed less than 10
+    minutes ago. And with kausa's 10-minute window, E3 as written leaves no Pod eligible at
+    detection time (point 4).
 
 ### Experiments in kind
 
@@ -409,14 +498,16 @@ On kind with Kubernetes v1.36, before the execution ADR:
 | **K3.** The policy runs on `dryRun=All` | A dry-run delete of a running Pod gets `Deny` and deletes nothing | The canary reads the policy and its binding instead, which needs a cluster-wide read |
 | **K4.** A ReplicaSet does not replace Pods that are `Failed` | Force an eviction by `ephemeral-storage`, delete the evicted Pod, count the Pods | `D009` stays proposed only |
 | **K5.** A fake Pod controlled by another ReplicaSet does not leave that ReplicaSet at `availableReplicas` 0 | Create a Pod with a controller reference to a healthy ReplicaSet | R2 also requires the Pod to match the ReplicaSet's selector |
-| **K6.** Going back to an old template reuses its ReplicaSet with a new revision number; the Deployments page shows revision 4 after an undo to revision 2, without stating the rule | Undo, then read both ReplicaSets' revisions | Revise R3 and G4 |
+| **K6.** Going back to an old template reuses its ReplicaSet with a new revision number; the Deployments page shows revision 4 after an undo to revision 2, without stating the rule | Undo, then read both ReplicaSets' revisions | Revise R3 and G2 |
 | **K7.** The GitOps markers of point 6 are the ones Argo CD (annotation and label tracking) and Flux write. Not read: the field manager of Flux's helm-controller | Install each, deploy a workload, read its labels, annotations and `managedFields` | Add any marker found |
 | **K8.** A crash loop during a rollout ends with `Progressing` `False` and `ProgressDeadlineExceeded` | Roll out a crashing image with a short deadline | Revise R2 |
 | **K9.** A Pod refused by a quota sets `ReplicaFailure` on its ReplicaSet | Create a quota, scale past it | `D011` becomes `needs-human{unconfirmable}` |
 
 ## Left to other ADRs
 
-- **`0007`:** the decider, which model if any, and which of kausa's allowlisted facts it receives.
+- **`0007`:** the decider, which model if any, and which of kausa's allowlisted facts it receives;
+  if it introduces a model, whether the model may also receive what kurita derives (point 12),
+  which needs the maintainer's confirmation.
 - **`0008`, with a kausa ADR:** the contract with kausa: how kurita reads an incident, whether the
   incident carries Pod UIDs or kurita keeps fixing them by name (E1), the claim on the record, and
   the format of the Event that carries a proposal. How kausa checks the outcome is another kausa
@@ -425,7 +516,9 @@ On kind with Kubernetes v1.36, before the execution ADR:
 - **Undo for StatefulSets and DaemonSets,** with a policy of their own.
 - **Actions left out of the vocabulary:** recreating a Pending Pod, switching a Deployment to the
   `Recreate` strategy, and adding a missing resource request; reading quotas, StorageClasses or
-  APIServices, which those would need; and showing the image as a fact.
+  APIServices, which those would need; and showing the image as a fact. Also proposing new probe
+  timings for `D006`: no field of a Pod confirms that a liveness or startup probe failed, so the
+  proposal would rest on an Event (point 3).
 
 Never in the catalog: scaling, cordon or drain, deleting PersistentVolumeClaims, re-running or
 deleting Jobs, changing quotas, Pod Security or autoscalers, changing an image to one no revision
@@ -449,7 +542,15 @@ ran, and triggering an Argo CD sync or a Flux reconcile.
   included, which is why v0.1 can `get` a claim and an autoscaler.
 - **The undo targets Deployments only.** Argo Rollouts' `Rollout` objects and other controllers
   get `needs-human{no-safe-action}`, so kurita does not compete with a tool that rolls back its
-  own rollouts ([0001](0001-scope-and-positioning.md)).
+  own rollouts ([0001. Remediate kausa's incidents in a separate controller that proposes first,
+  from a fixed table](0001-scope-and-positioning.md),
+  [Remediation landscape](../research/2026-11-24-remediation-landscape.md)).
+- **Nothing here overlaps with Descheduler,** which 0001 also names. kurita never evicts, moves or
+  reschedules a running Pod (no cordon, drain or scaling), and `delete-evicted-pods` removes only
+  Pods the kubelet has already failed. An eviction through the Eviction API deletes the Pod
+  ([API-initiated Eviction](https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/#how-api-initiated-eviction-works)),
+  so it leaves nothing for `D009`; whether Descheduler's evictions go through that API was not
+  read ([Remediation landscape](../research/2026-11-24-remediation-landscape.md#kyverno-descheduler-stackstorm-argo-rollouts)).
 - **Most stalled rollouts arrive as Pod detections** because `D014` yields; R2 accepts both forms
   of the condition for that reason.
 - **The labelled cases use these ids,** or the bars of v0.1 cannot be measured.

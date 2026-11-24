@@ -23,7 +23,9 @@
 
 The design and its commitments: [Architecture](docs/explanation/architecture.md) and the
 [Security policy](SECURITY.md). The scope is decided in
-[0001](docs/adr/0001-scope-and-positioning.md); the rest of the design has no accepted ADR yet.
+[0001](docs/adr/0001-scope-and-positioning.md), and the security model and action catalog of
+v0.1 in [0006](docs/adr/0006-security-model-and-action-catalog.md); execution is not decided, and
+the decider and the contract with kausa have no accepted ADR yet.
 The map of the code: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Build

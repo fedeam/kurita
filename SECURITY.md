@@ -47,13 +47,23 @@ from a closed, typed catalog checked again on live objects, and leave execution 
 bounded by an admission policy](docs/adr/0006-security-model-and-action-catalog.md); it applies
 from the first code that reads a cluster. Execution is not decided.
 
+The permissions of v0.1, in short (the exact rules are in 0006, point 11):
+
+- **Reads,** with `get` or `list`: Pods, Deployments, ReplicaSets, Jobs, PersistentVolumeClaims
+  and HorizontalPodAutoscalers, never with `watch`.
+- **Writes:** core Events (`create`), its own Lease, and its record, whose rules wait for `0008`.
+  No verb that changes a workload.
+- **Never reads:** Secrets, ConfigMaps, `pods/log`, Nodes or Events.
+
 ## Design commitments
 
 These are commitments of the design, not properties of code: there is no code yet. They are
 fixed: they come from invariants the maintainer approved with the plan that created the
 repository. For v0.1, which only proposes, the mechanisms are decided in
-[0006](docs/adr/0006-security-model-and-action-catalog.md). Those of execution, and the contract
-between kausa and kurita in both projects, are the subject of ADRs not written as of 2026-11-24.
+[0006](docs/adr/0006-security-model-and-action-catalog.md), except what the decider receives
+(`0007`) and the record that carries what kurita proposes (`0008`). Those, the mechanisms of
+execution, and the contract between kausa and kurita in both projects, are the subject of ADRs not
+written as of 2026-11-24.
 Each commitment will be backed by tests, and by end-to-end checks where it can be, before the
 release that needs it. A change that weakens one is a security bug.
 

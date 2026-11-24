@@ -12,7 +12,8 @@ scope and positioning are decided ([0001](adr/0001-scope-and-positioning.md)), a
 existing remediation tools and decision models, and so are the threat model and the action catalog
 of v0.1, which only proposes ([0006](adr/0006-security-model-and-action-catalog.md)); execution has
 a planned design, not decided. Pending: the decider ADR, the contract with kausa, the labelled cases
-to measure against, and, in kausa, the machine-readable incident that kurita would read.
+to measure against, the execution ADR with the experiments in kind it depends on (K1 to K9 in
+0006), and, in kausa, the machine-readable incident that kurita would read.
 
 ## Key facts
 

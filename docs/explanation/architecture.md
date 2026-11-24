@@ -81,7 +81,10 @@ also has the whole catalog of proposals:
 | `D001` Crash loop, right after a rollout | Undo the rollout |
 | `D009` Pod evicted | Delete the evicted Pods |
 
-Every other detection only gets a proposal, because its fix is a change to manifests.
+Everything else stays a proposal. Most detections get only a read-only command for a person
+(`inspect`) or a request for a person (`needs-human`); `D002` to `D005` may also get an undo
+proposed; and two get a change to manifests proposed: the image pull policy for `D002` and the
+memory limit for `D003`.
 
 ## What has to exist first
 
