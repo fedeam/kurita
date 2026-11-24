@@ -1,8 +1,10 @@
 """Rules table prototype for the decider measurement.
 
-Implements the catalog of ADR 0006 ("Propose from a closed, typed catalog checked again on live
-objects") over the case schema used by the measurement (`hint` = what kausa reported, `live` =
-what was read again). Standard library only; reads no file and no network.
+Implements the catalog of an earlier draft of ADR 0006 ("Propose from a closed, typed catalog
+checked again on live objects"), not the merged ADR, over the case schema used by the measurement
+(`hint` = what kausa reported, `live` = what was read again). Point and rule numbers below are the
+draft's; docs/research/2026-11-24-decider-measurement.md describes it. Standard library only;
+reads no file and no network.
 
 Order of evaluation, the same for every detection:
 

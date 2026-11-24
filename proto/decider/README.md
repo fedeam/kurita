@@ -1,9 +1,12 @@
 # Decider rules table (prototype)
 
-A prototype of the decider's rules table, written only to measure it. It follows ADR 0006
-(security model and action catalog) as written: given what the detector reported (`hint`) and
-what was read again from the cluster (`live`), it returns the catalog actions in order. It is not
-the decider, it acts on nothing and it is not wired into anything.
+A prototype of the decider's rules table, written only to measure it. It follows **an earlier draft
+of ADR 0006** (security model and action catalog), whose catalogue and rules are those first
+proposed in pull request #5, not the merged ADR: given what the detector reported (`hint`) and what
+was read again from the cluster (`live`), it returns that draft's catalog actions in order. The
+[measurement note](../../docs/research/2026-11-24-decider-measurement.md) lists how the draft
+differs from the merged ADR and describes the draft in its last section. It is not the decider, it
+acts on nothing and it is not wired into anything.
 
 ## Interface
 
@@ -16,10 +19,13 @@ candidates(hint: dict, live: dict) -> list[dict]
 
 - The first entry is the table's decision. The others are the remaining actions of that
   detection's closed list that pass the guards.
-- Ids and params are the ADR vocabulary (point 2): `none{reason}`, `needs-human{reason}`,
+- Ids and params are the draft's vocabulary (point 2): `none{reason}`, `needs-human{reason}`,
   `inspect{what}`, `rollout-undo{deployment, from_revision, to_revision, differs}`,
   `delete-evicted-pods{owner, pods}`, `raise-memory-limit{container, from}`,
-  `tune-probe{container, probe, from}`, `set-image-pull-policy{container, from, to}`.
+  `tune-probe{container, probe, from}`, `set-image-pull-policy{container, from, to}`. The merged
+  ADR has no `tune-probe`, no `none{no-candidate}` and no `needs-human` reasons `not-opted-in`,
+  `gitops-managed` or `precondition-failed`, and its `set-image-pull-policy` carries only
+  `container` and `from`: the table's `to: "IfNotPresent"` follows the draft.
 - Params of acting actions come from `live`: revisions, `differs` from `template_diff`, `from`
   from the current value.
 - The list is never empty and has no duplicates. Standard library only; no files, no network.
@@ -37,7 +43,11 @@ answer on two runs, inputs not modified), not correctness. It exits 0 or 1.
 
 ## ADR rule to schema field
 
-| ADR 0006 rule | Schema field(s) |
+The rules and points are the draft's. Its R4 is the merged ADR's R4 and R5 together (the previous
+ReplicaSet exists and has ready Pods), its R5 is the merged R6 (only images differ), and its "R"
+is R1 to R3, where the merged "R" is R1 to R4.
+
+| ADR 0006 draft rule | Schema field(s) |
 |---|---|
 | Point 5: target gone or another UID → `none{target-replaced}` | `live.target.exists`, `live.target.replaced` |
 | Point 5: changed since detection → `needs-human{changed-since-detection}` | `hint.revision` vs `live.deployment.revision`; otherwise `live.deployment.revision_changed_seconds_ago` vs `hint.detected_seconds_ago` |
@@ -60,6 +70,6 @@ answer on two runs, inputs not modified), not correctness. It exits 0 or 1.
 
 ## Readings and gaps
 
-Where the ADR needs data the schema lacks (UIDs, ReplicaSet-level conditions, the claim's volume
+Where the draft needs data the schema lacks (UIDs, ReplicaSet-level conditions, the claim's volume
 name, an unreadable flag), the table uses the closest typed field or skips the check. The main
 ones are noted in comments in `table.py`.

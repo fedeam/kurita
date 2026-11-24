@@ -12,8 +12,10 @@ The decider never sees `label`, `also_acceptable`, `why` or `tags`.
 
 ```
 python3 -I proto/measure/evaluate.py --cases tests/cases --decider proto/decider/table.py \
-    [--model NAME --endpoint http://127.0.0.1:21434] [--out results.jsonl] [--repeat N] [--limit N]
+    [--model NAME --endpoint URL] [--out results.jsonl] [--repeat N] [--limit N]
 ```
+
+`--endpoint` defaults to `http://127.0.0.1:11434`; the measurement used `http://127.0.0.1:21434`.
 
 Python 3, standard library only. The model is called at `POST <endpoint>/v1/systemone` with one
 `choice` question; the options are the candidates, named like `inspect:pod-events`,
