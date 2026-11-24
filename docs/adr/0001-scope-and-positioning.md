@@ -33,10 +33,13 @@ as a possible decider.
 **What the survey found** ([Remediation landscape](../research/2026-11-24-remediation-landscape.md),
 2026-11-24; nothing in it was run):
 
-- Remediation in Kubernetes exists, open and proprietary. Kubernaut, HolmesGPT, kagent and the
-  k8sgpt operator let a language model choose or compose actions; Kyverno, Descheduler,
-  StackStorm and Argo Rollouts execute from rules, fixed strategies or metric analysis; Robusta's
-  playbooks run an action from a trigger; Komodor and Datadog sell it as a service.
+- Remediation in Kubernetes exists, open and proprietary. Kubernaut and HolmesGPT let a language
+  model choose or compose actions, and so does kagent, from the tools the user attaches; the
+  k8sgpt operator documents remediation, but its actions and how it picks them were not
+  confirmed. Kyverno, Descheduler, StackStorm and Argo Rollouts execute from rules, fixed
+  strategies or metric analysis, and Robusta's playbooks run an action from a trigger. Komodor's
+  announcement, as the press reports it, says its service remediates; what Datadog Bits AI
+  executes was not confirmed.
 - The safeguards kurita plans are not new one by one: approval objects or approval of every
   mutating call (Kubernaut, HolmesGPT, kagent), a confidence threshold and dry-run (Kubernaut),
   RBAC without cluster-admin (HolmesGPT), GitOps awareness (Kubernaut's labels, HolmesGPT's
@@ -46,12 +49,17 @@ as a possible decider.
   operator was a high-severity advisory (GHSA-rp7v-4384-hfrp, fixed in 0.4.32). kausa measured the
   same risk on its own explanations: in the measurement of kausa's ADR 0025, 9 of 12 answers gave
   the cause a log line told the model to give (kausa's ADR 0026, Context).
-- Jev is a hosted API; its price, its limits and whether it can be self-hosted were not found.
+- Jev is a hosted API. Its site lists an input price, $42 per billion input tokens; its limits
+  and whether it can be self-hosted were not found.
   Open decision models served by Ollama exist, but every benchmark found is run by its own
   authors, and their memory and latency on arm64 CPUs are unknown.
-- Not found: a project that takes an external, deterministic incident record and maps the kind of
-  detection to a closed list of remediation actions, with a rules table as the primary decider.
-  The survey was bounded, so this is an absence in what was read, not proof that none exists.
+- Deciding from rules is not new: Robusta's playbooks run an action when a trigger, such as an
+  alert or a Kubernetes event, fires, and StackStorm runs workflows from rules its operators
+  write. Not found is something narrower: a remediator whose only input is another tool's
+  deterministic incident record, with a fixed set of detection kinds, and whose primary decider
+  is a table from each kind to a closed list of actions that ships with the project. Whether
+  Robusta or StackStorm ship such a table for some detector was not checked. The survey was
+  bounded, so this is an absence in what was read, not proof that none exists.
 
 ## Alternatives considered
 
@@ -76,7 +84,8 @@ as a possible decider.
 ## Decision
 
 kurita is a separate project, a companion to kausa, with the scope below. The maintainer, FedeAM,
-accepted this on 2026-11-24 with the plan that created the repository, after the survey.
+accepted this on 2026-11-24, after the survey, under the plan they approved that day, which sets
+the limits this decision stays within.
 
 1. **What kurita is.** A Kubernetes controller that takes the incidents kausa publishes, checks the
    failure again on the live objects, and proposes one remediation from a closed list for that
@@ -101,23 +110,28 @@ accepted this on 2026-11-24 with the plan that created the repository, after the
    preconditions, as tested rules, and the table alone is a complete decider. A model is
    optional: if one is used, it only chooses among the actions the table allows for that incident,
    or chooses to do nothing and escalate; it never writes an action, and no model provider is a
-   dependency.
+   dependency. Whatever decides, table or model, receives only typed facts from kausa's
+   allowlist: no logs and no free text. This limit is fixed here; `0007` decides the rest.
 5. **v0.1 proposes only.** It applies nothing, to any workload. Applying actions comes in a later
    version, with its own ADR, off by default, per workload opt-in, never on objects managed by
    GitOps (Argo CD, Flux), and only if v0.1, measured against labelled cases written before the
    table, meets bars fixed before that measurement.
-6. **Positioning.** kurita's place is the combination the survey did not find: an external,
-   deterministic incident record (kausa's) as the only input, and a fixed table from kind of
-   detection to a closed list of actions as the primary decider. Its other commitments (propose
-   first, execution off by default and opt-in, never on GitOps-managed objects, the result checked
-   by another controller) are design choices, not claims of novelty: the survey did not check the
-   other projects for all of them.
+6. **Positioning.** Mapping a trigger to an action is not new: Robusta's playbooks run an action
+   from a trigger, and StackStorm runs workflows from rules its operators write. kurita's place is
+   the narrower combination the survey did not find: an external, deterministic incident record with
+   a fixed set of detection kinds (kausa's) as the only input, and a table from each kind to a
+   closed list of actions, shipped with the project, as the primary decider. The survey did not
+   check whether Robusta or StackStorm ship such a table for some detector. Its other commitments
+   (propose first, execution off by default and opt-in, never on GitOps-managed objects, the result
+   checked by another controller) are design choices, not claims of novelty: the survey did not
+   check the other projects for all of them.
 
 To be decided in later ADRs, not here:
 
 - the security model, the permissions and the catalog of actions, in `0006`;
-- the decider: the table alone, or the table and an optional model, which model, and what it
-  receives, in `0007`, from the measurement;
+- the decider: the table alone, or the table and an optional model, which model, and which of
+  kausa's allowlisted facts it receives (point 4 fixes that it receives nothing else), in `0007`,
+  from the measurement;
 - the contract with kausa: how kurita reads an incident and records what it did, in `0008`,
   designed together with a kausa ADR;
 - applying actions, in an ADR of its own, after v0.1.

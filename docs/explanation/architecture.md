@@ -84,5 +84,6 @@ Every other detection only gets a proposal, because its fix is a change to manif
 - **In kausa:** a machine-readable incident that does not need a model (kausa's ADR 0027, proposed
   as of 2026-11-24), a record of the remediation that only the two controllers can write, and the
   close-of-incident report with its per-action check. Each is a kausa ADR of its own.
-- **In kurita:** the ADRs for the security model and action catalog, and the decider (table only, or table plus an optional model), decided against
-  labelled cases written before the table.
+- **In kurita:** the ADRs for the security model and action catalog (`0006`), the decider (`0007`:
+  table only, or table plus an optional model), decided against labelled cases written before the
+  table, and the contract with kausa (`0008`), designed together with a kausa ADR.

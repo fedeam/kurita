@@ -83,5 +83,10 @@ repository becomes public.
   longer say that `0001` is not decided or that no ADR covers the design; [Why kurita is a
   separate project](../explanation/why-a-separate-project.md) says that kausa changes no workload
   rather than that it never acts, since kausa writes its own Events and objects.
-- **Follow-ups:** before publication, rename or delete the one label whose name is not in English
-  (0005, step 11).
+- **Follow-ups:** step 12 of 0005 prints three labels outside its list. `accessibility` and
+  `docker` are in English (Dependabot set `docker` on its pull request for the `rust` group).
+  `plan-complemento` is the maintainer's temporary label for tracking the work that creates the
+  repository: it keeps its English description until that work ends, and is deleted then, not at
+  publication. Dependabot alerts were enabled on this day (step 15). Still to do before
+  publication: require actions pinned by SHA in the repository's Actions settings, which print
+  `sha_pinning_required` `false` today (step 13).

@@ -45,11 +45,11 @@ release than the current v1.20.0. Several documentation pages returned 404 (see
 | Project | License | Proposes / executes | Decides how | Main safeguards | Maturity (2026-11-24) |
 |---|---|---|---|---|---|
 | Kubernaut | Apache-2.0 | Proposes and executes | LLM picks a workflow from a catalog (OCI images with a schema), label-ranked | Rego approval policy, approval request CRD, confidence threshold 0.8, `dryRun` flag, approval expiry 15 min | Latest release v1.5.7 (2026-08-16); 37 stars; docs versions v1.1 to v1.4 |
-| k8sgpt | Apache-2.0 | Diagnoses; operator can auto-remediate (see [k8sgpt](#k8sgpt)) | LLM explains analyzer output | Advisory GHSA-rp7v-4384-hfrp, fixed in 0.4.32 | v0.4.41 (2026-10-21); operator v0.2.29 (2026-08-13) |
+| k8sgpt | Apache-2.0 | Diagnoses; operator can auto-remediate (see [k8sgpt](#k8sgpt)) | LLM explains analyzer output | Not confirmed; see the advisory under [k8sgpt](#k8sgpt) | v0.4.41 (2026-10-21); operator v0.2.29 (2026-08-13) |
 | Robusta | MIT | Proposes; has remediation actions | Playbooks (trigger → action) plus HolmesGPT | Playbook scoping; approval behaviour not confirmed | 0.55.0 (2026-11-21) |
 | HolmesGPT | Apache-2.0 | Investigates; mutations only via approved `kubectl` | LLM agent loop with toolsets | Human approval for mutating commands, read-only tools auto-approved, scoped RBAC | 0.47.0 (2026-11-22); operator mode alpha |
 | kagent | Apache-2.0 | Executes tools the user wires in | LLM agents (CRD-defined) | Human-in-the-loop approval of tool calls | v1.0.1 (2026-11-12) |
-| Datadog Bits AI | Proprietary SaaS | Proposes; executes via Workflow Automation | LLM | Not confirmed from a primary page | Not verified |
+| Datadog Bits AI | Proprietary SaaS | Not confirmed | LLM | Not confirmed from a primary page | Not verified |
 | Komodor | Proprietary SaaS | Executes ("self-healing") | Not described | "Human-in-the-loop option", "guardrails" (press) | Announced Nov 2025 (press) |
 | Kyverno | Apache-2.0 | Executes (policy engine) | Declarative rules | `mutateExisting` scoped by policy | v1.20.0 (2026-11-12) |
 | Descheduler | Apache-2.0 | Executes (evicts pods) | Fixed strategies | Policy config, PDB-respecting (see [the non-LLM executors](#kyverno-descheduler-stackstorm-argo-rollouts)) | chart 0.37.0 (2026-10-04) |
@@ -157,8 +157,11 @@ is from the README only.
 Jev is a hosted API from TypeSafe AI (`typesafe.ai`) with a `POST /v1/systemone` wire format: a
 `state` plus named `questions` of type choice, score, or yes/no ("noul"), returning
 probabilities. Ollama's release notes describe its own endpoint as "based on TypeSafe's Jev API"
-(**[3rd]**, Ollama v0.35.0, 2026-09-28). The openrouter.ai Jev page returned 404. Price, limits and
-whether Jev can be self-hosted: not found ([Not found or unverified](#not-found-or-unverified)).
+(**[3rd]**, Ollama v0.35.0, 2026-09-28). The openrouter.ai Jev page returned 404. Price: the
+TypeSafe AI home page lists "$42 Per Billion input tokens" (**[vendor]**, S11, read again on
+2026-11-24); an earlier pass of this survey missed it. No output price is given on that page.
+Rate limits and whether Jev can be self-hosted: not found
+([Not found or unverified](#not-found-or-unverified)).
 
 ### Candidates table
 
@@ -218,11 +221,17 @@ because they are not in the list this survey set out to cover.
 
 ## What this means for kurita (facts only)
 
-- **The gap.** Among the open projects read, the LLM-first ones (Kubernaut, HolmesGPT, the k8sgpt
-  operator, kagent) let a model choose or compose actions. No project was found that takes an
-  external, deterministic incident record and maps a detection type to a closed list of
-  remediation actions with a rules table as the primary decider. This is an absence in a limited
-  survey, not proof.
+- **The gap.** Among the open projects read, Kubernaut and HolmesGPT let a model choose or
+  compose actions, and so does kagent, from the tools the user attaches; the k8sgpt operator
+  documents remediation, but its actions and how it picks them were not confirmed. Deciding from
+  rules is not new either: Robusta's playbooks run an action when a trigger, such as an alert or
+  a Kubernetes event, fires, and StackStorm runs workflows from rules that its operators write
+  (Kyverno, Descheduler and Argo Rollouts act from policies, fixed strategies or metric
+  analysis). What was not found is narrower: a remediator whose only input is another tool's
+  deterministic incident record, with a fixed set of detection kinds, and whose primary decider
+  is a table from each kind to a closed list of actions that ships with the project. Whether
+  Robusta or StackStorm ship such a table for some detector was not checked. This is an absence
+  in a limited survey, not proof.
 - **Safeguards that appear repeatedly:** human approval objects or approval of every mutating
   call (Kubernaut, HolmesGPT, kagent); a confidence threshold (Kubernaut 0.8); dry-run (Kubernaut,
   default `false`, so execution is not dry by default); scoped RBAC without cluster-admin
@@ -247,7 +256,7 @@ because they are not in the list this survey set out to cover.
 
 ## Not found or unverified
 
-1. Jev: price, rate limits, self-hosting. The openrouter.ai page returned 404.
+1. Jev: output price, rate limits, self-hosting. The openrouter.ai page returned 404.
 2. HolmesGPT CVE-2026-63473 (forged tool approval): seen cited, not verified against a primary
    source on 2026-11-24.
 3. Datadog Bits AI: actions and approval model; no primary page confirmed.

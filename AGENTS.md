@@ -163,7 +163,10 @@ after each sync, is linux/arm64.
   Expected: `allow_squash_merge` `true`, the other two `false`, `squash_merge_commit_title`
   `PR_TITLE`, `squash_merge_commit_message` `PR_BODY`, `delete_branch_on_merge` `true`.
 - **Gitea is a private copy that runs the arm64 CI.** After each merge on GitHub, `main` is synced
-  to it.
+  to it. Its `main` is protected there too, against force pushes, since the repository was
+  created. [0005. Make the repository public, and cut the first release, only after a
+  checklist](docs/adr/0005-publication-checklist.md) does not cover Gitea, because Gitea is not
+  part of publishing: its copy stays private.
 - **The maintainer's clone has two remotes.** `origin` fetches from Gitea and pushes to Gitea and
   GitHub (two push URLs, one `git push`). `github` fetches from GitHub; its push URL is disabled
   on purpose. **Never push to `github`** and never change the remotes: push through `origin`, and
