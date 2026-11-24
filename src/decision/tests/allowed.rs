@@ -1,5 +1,5 @@
-//! The outcomes each detection may return, transcribed from 0006 §2 and §4, and 0007 point 5,
-//! by hand and independently of the implementation: each row lists every id in full, with the
+//! The outcomes each detection may return, transcribed from 0006 §2 and §4, 0007 point 5 and
+//! 0008 point 5 (`D009` proposes nothing), by hand and independently of the implementation: each row lists every id in full, with the
 //! reason or `what` that identifies it. Nothing here calls the code under test except [`key`],
 //! which only names an outcome.
 
@@ -201,7 +201,6 @@ pub(super) const ALLOWED: [(Detection, &[&str]); 14] = [
             "needs-human:budget",
             "needs-human:no-safe-action",
             "needs-human:live-differs",
-            "delete-evicted-pods",
         ],
     ),
     (
@@ -326,7 +325,9 @@ fn acting_ids_are_allowed_only_on_their_rows() {
         rows("rollout-undo"),
         vec![D::D001, D::D002, D::D003, D::D004, D::D005, D::D014]
     );
-    assert_eq!(rows("delete-evicted-pods"), vec![D::D009]);
+    // 0008 point 5: `delete-evicted-pods` stays in the vocabulary, a candidate for no detection.
+    assert!(VOCABULARY.contains(&"delete-evicted-pods"));
+    assert_eq!(rows("delete-evicted-pods"), Vec::<Detection>::new());
     assert_eq!(rows("raise-memory-limit"), vec![D::D003]);
     assert_eq!(rows("set-image-pull-policy"), vec![D::D002]);
     assert_eq!(rows("needs-human:controller-owned"), vec![D::D014]);

@@ -88,8 +88,10 @@ pub enum TerminationReason {
     OomKilled,
     /// `StartError`.
     StartError,
-    /// Any other reason (`Error`, `ContainerCannotRun`, ...), or none.
+    /// Any other reason (`Error`, `ContainerCannotRun`, an empty one, ...).
     Other,
+    /// No reason.
+    Absent,
 }
 
 /// A container's current state.
@@ -169,9 +171,6 @@ pub struct LivePod {
     pub ready_to_start_containers: ConditionStatus,
     /// The containers, init containers included.
     pub containers: Vec<LiveContainer>,
-    /// When it failed, in Unix seconds, by kausa's rule (the later of the `Ready` condition's last
-    /// transition and the containers' finish times), when the Pod has one.
-    pub failed_at: Option<u64>,
 }
 
 /// A Deployment's `Progressing` condition, by status and reason.
@@ -348,20 +347,20 @@ pub struct LiveAutoscaler {
 /// are ignored, and are [`Read::Failed`] or [`Listed::Failed`] when the caller did not read them.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Observations {
-    /// When the observations were made, in Unix seconds, from live data (E3's clock; the decision
-    /// reads no clock).
-    pub observed_at: u64,
     /// The incident's sample Pod, read by name.
     pub pod: Read<LivePod>,
     /// The incident's Deployment.
     pub deployment: Read<LiveDeployment>,
     /// The ReplicaSets of the namespace.
     pub replica_sets: Listed<LiveReplicaSet>,
-    /// The Pods listed by their controller's UID.
+    /// The ReplicaSet an Event incident's `regarding` names, read by that name (`D011`).
+    pub replica_set: Read<LiveReplicaSet>,
+    /// The Pods listed by their controller's UID (R2).
     pub pods: Listed<LivePod>,
     /// Template comparisons between ReplicaSets, keyed by their UIDs.
     pub template_diffs: Vec<TemplateDiff>,
-    /// The incident's Job.
+    /// The incident's Job: the one `regarding` names when the incident carries it, else the
+    /// incident's object (`D008`).
     pub job: Read<LiveJob>,
     /// The incident's claim.
     pub claim: Read<LiveClaim>,
@@ -380,10 +379,13 @@ pub enum ManagedBy {
     Unknown,
 }
 
-/// The proposals already recorded in each window of the budget (0006 §9).
+/// The proposals already recorded in each window of the budget (0006 §9), counted by the part
+/// that reads the Remediations: each record at its `metadata.creationTimestamp`, never at its
+/// `proposedAt` (0008 point 8).
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub struct BudgetUse {
-    /// For this incident's fingerprint, in the last 6 hours.
+    /// For this incident's namespace and fingerprint together, in the last 6 hours (0008 point 8:
+    /// never by the fingerprint alone).
     pub fingerprint_last_6h: u32,
     /// In this namespace, in the last hour.
     pub namespace_last_hour: u32,

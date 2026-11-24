@@ -15,17 +15,13 @@ mod identity;
 mod preconditions;
 mod walk;
 
-/// The time of the observations, in Unix seconds.
-pub(super) const NOW: u64 = 1_000_000;
-
 pub(super) const DEPLOYMENT: Uid = Uid::from_bytes([1; 16]);
 pub(super) const RS_NEW: Uid = Uid::from_bytes([2; 16]);
 pub(super) const RS_OLD: Uid = Uid::from_bytes([3; 16]);
 pub(super) const RS_TWIN: Uid = Uid::from_bytes([4; 16]);
 pub(super) const RS_OTHER: Uid = Uid::from_bytes([5; 16]);
 pub(super) const POD: Uid = Uid::from_bytes([10; 16]);
-pub(super) const EVICTED_1H: Uid = Uid::from_bytes([11; 16]);
-pub(super) const EVICTED_2H: Uid = Uid::from_bytes([12; 16]);
+pub(super) const OTHER_POD: Uid = Uid::from_bytes([11; 16]);
 pub(super) const JOB: Uid = Uid::from_bytes([20; 16]);
 pub(super) const CLAIM: Uid = Uid::from_bytes([30; 16]);
 pub(super) const AUTOSCALER: Uid = Uid::from_bytes([40; 16]);
@@ -91,7 +87,6 @@ pub(super) fn pod_showing(detection: Detection) -> LivePod {
         pod_scheduled: ConditionStatus::True,
         ready_to_start_containers: ConditionStatus::True,
         containers: Vec::new(),
-        failed_at: None,
     };
     let mut c = container(S::Running);
     c.ready = true;
@@ -139,7 +134,6 @@ pub(super) fn pod_showing(detection: Detection) -> LivePod {
         Detection::D009 => {
             pod.phase = PodPhase::Failed;
             pod.evicted = true;
-            pod.failed_at = Some(NOW - 60);
             c.state = S::Terminated(TerminationReason::Other);
             c.ready = false;
         }
@@ -147,15 +141,6 @@ pub(super) fn pod_showing(detection: Detection) -> LivePod {
         }
     }
     pod.containers.push(c);
-    pod
-}
-
-/// An evicted Pod of the newest ReplicaSet that failed `age` seconds before the observations.
-pub(super) fn evicted(uid: Uid, pod_name: &str, age: u64) -> LivePod {
-    let mut pod = pod_showing(Detection::D009);
-    pod.uid = uid;
-    pod.name = name(pod_name);
-    pod.failed_at = Some(NOW - age);
     pod
 }
 
@@ -221,17 +206,12 @@ impl World {
         let pod = pod_showing(detection);
         let mut newest = replica_set(RS_NEW, "web-new", 3, 0);
         newest.replica_failure = detection == Detection::D011;
-        let pods = match detection {
-            Detection::D009 => vec![
-                pod.clone(),
-                evicted(EVICTED_1H, "web-2", 3_600),
-                evicted(EVICTED_2H, "web-3", 7_200),
-            ],
-            _ if pod_detection => vec![pod.clone()],
-            _ => Vec::new(),
+        let pods = if pod_detection {
+            vec![pod.clone()]
+        } else {
+            Vec::new()
         };
         let live = Observations {
-            observed_at: NOW,
             pod: if pod_detection {
                 Read::Found(pod)
             } else {
@@ -251,7 +231,8 @@ impl World {
                     Progressing::TrueRollingOut
                 },
             }),
-            replica_sets: Listed::Items(vec![newest, replica_set(RS_OLD, "web-old", 2, 2)]),
+            replica_sets: Listed::Items(vec![newest.clone(), replica_set(RS_OLD, "web-old", 2, 2)]),
+            replica_set: Read::Found(newest),
             pods: Listed::Items(pods),
             template_diffs: vec![TemplateDiff {
                 newer: RS_NEW,
@@ -423,15 +404,10 @@ fn every_base_world_reaches_its_rows_first_candidate() {
                     "{detection:?}"
                 );
             }
-            Detection::D009 => match &outcome {
-                Outcome::DeleteEvictedPods(delete) => {
-                    assert_eq!(delete.owner.uid, RS_NEW);
-                    assert_eq!(delete.owner.kind, K::ReplicaSet);
-                    let pods: Vec<Uid> = delete.pods.iter().map(|p| p.uid).collect();
-                    assert_eq!(pods, vec![EVICTED_2H, EVICTED_1H]);
-                }
-                other => panic!("D009: {other:?}"),
-            },
+            // 0008 point 5: D009 proposes nothing, whatever the live list holds.
+            Detection::D009 => {
+                assert_eq!(outcome, human(NeedsHumanReason::NoSafeAction), "D009");
+            }
             _ => {
                 let expected = match detection {
                     Detection::D008 => (W::PreviousLogs, K::Job, JOB),
@@ -482,9 +458,8 @@ fn acting_is_any_id_but_none_needs_human_and_inspect() {
     let inspect = World::new(Detection::D006).outcome();
     assert!(inspected(&inspect).is_some());
     assert!(!inspect.is_acting());
-    for detection in [Detection::D001, Detection::D009] {
-        assert!(World::new(detection).outcome().is_acting(), "{detection:?}");
-    }
+    assert!(World::new(Detection::D001).outcome().is_acting());
+    assert!(!World::new(Detection::D009).outcome().is_acting());
     let mut world = World::new(Detection::D002);
     world.deployment().paused = true;
     world.edit_pod(|pod| {

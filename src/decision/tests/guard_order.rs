@@ -223,6 +223,7 @@ fn a_new_revision_or_newest_replica_set_is_a_change() {
     }
 }
 
+/// 0008 point 4: on `D014` the generation alone stops the decision, and so does the revision alone.
 #[test]
 fn d014_compares_the_generation_and_the_revision() {
     let mut world = World::new(Detection::D014);
@@ -253,6 +254,7 @@ type Edit = (&'static str, fn(&mut World));
 
 /// Missing data for the change since detection, on the undo rows about a Pod: values the incident
 /// does not carry, or a live value that cannot be compared. The owner is still identified live.
+/// The last two are live values: the comparison they leave out is silent, the other still made.
 const MISSING_ON_POD_ROWS: [Edit; 6] = [
     ("the owner lookup failed", |w| {
         w.incident.missing.owner_lookup_failed = true;
@@ -288,17 +290,76 @@ fn missing_data_skips_the_undo_and_never_reports_a_change() {
             continue;
         }
         for (label, missing) in MISSING_ON_POD_ROWS {
-            let mut world = World::new(detection);
-            changed(&mut world);
-            missing(&mut world);
-            let decision = world.decide();
-            assert_eq!(
-                key(decision.outcome()),
-                next_candidate(detection),
-                "{detection:?}: {label}"
-            );
-            assert!(no_rule_evaluated(&decision), "{detection:?}: {label}");
+            for revision_moved in [false, true] {
+                let mut world = World::new(detection);
+                if revision_moved {
+                    changed(&mut world);
+                }
+                missing(&mut world);
+                // The live revision still compared shows the change (0008 point 4: any
+                // difference); every other missing value skips the undo.
+                let expected = if revision_moved && label == "two newest ReplicaSets" {
+                    "needs-human:changed-since-detection"
+                } else {
+                    next_candidate(detection)
+                };
+                let decision = world.decide();
+                assert_eq!(
+                    key(decision.outcome()),
+                    expected,
+                    "{detection:?}: {label}, revision moved: {revision_moved}"
+                );
+                assert!(no_rule_evaluated(&decision), "{detection:?}: {label}");
+            }
         }
+    }
+}
+
+/// A comparison that can be made and differs is a change, whatever value is missing for the
+/// other: the newest ReplicaSet unknown while the revision moved, or the live revision absent
+/// while the newest ReplicaSet is another.
+#[test]
+fn a_value_missing_live_never_hides_a_difference_in_the_other() {
+    for detection in UNDO_ROWS {
+        if detection == Detection::D014 {
+            continue;
+        }
+        let mut world = World::new(detection);
+        changed(&mut world);
+        world.live.replica_sets = Listed::Items(Vec::new());
+        assert_eq!(
+            world.outcome(),
+            human(H::ChangedSinceDetection),
+            "{detection:?}: no newest ReplicaSet"
+        );
+
+        let mut world = World::new(detection);
+        world.edit_deployment(|d| d.revision = None);
+        world.edit_replica_sets(|rs| rs.push(replica_set(RS_TWIN, "web-next", 4, 0)));
+        assert_eq!(
+            world.outcome(),
+            human(H::ChangedSinceDetection),
+            "{detection:?}: no live revision"
+        );
+    }
+}
+
+/// 0008 point 4 compares no generation on `D001` to `D005`: a change that moves only the
+/// generation, the residue point 4 names (`replicas` other than to 0, `strategy`,
+/// `minReadySeconds`, `progressDeadlineSeconds`, `revisionHistoryLimit`), leaves the revision and
+/// the newest ReplicaSet as kausa saw them, and the undo is still proposed.
+#[test]
+fn the_generation_alone_never_stops_an_undo_about_a_pod() {
+    for detection in UNDO_ROWS {
+        if detection == Detection::D014 {
+            continue;
+        }
+        let mut world = World::new(detection);
+        world.edit_deployment(|d| {
+            d.generation = 6;
+            d.observed_generation = Some(6);
+        });
+        assert_eq!(key(&world.outcome()), "rollout-undo", "{detection:?}");
     }
 }
 
@@ -370,7 +431,9 @@ fn an_owner_kurita_cannot_read_skips_the_undo_and_allows_no_acting_candidate() {
     }
 }
 
-/// Missing data for the change since detection, on `D014`.
+/// Missing data for the change since detection, on `D014`. The first, second and fourth are the
+/// incident's: the check cannot run whatever the live values are. The third is a live value: the
+/// generation is still compared.
 const MISSING_ON_D014: [Edit; 4] = [
     ("the owner lookup failed", |w| {
         w.incident.missing.owner_lookup_failed = true;
@@ -391,14 +454,28 @@ fn missing_data_on_d014_leaves_controller_owned_or_no_safe_action() {
     for (label, missing) in MISSING_ON_D014 {
         let mut world = World::new(Detection::D014);
         missing(&mut world);
-        world.deployment().generation = 6;
-        world.deployment().observed_generation = Some(6);
         let decision = world.decide();
         assert_eq!(decision.outcome(), &human(H::NoSafeAction), "{label}");
         assert!(no_rule_evaluated(&decision), "{label}");
 
         world.deployment().controlled = true;
         assert_eq!(world.outcome(), human(H::ControllerOwned), "{label}");
+
+        // The generation moved: the incident's missing values still skip the undo; without a live
+        // revision, the generation compared shows the change.
+        world.deployment().controlled = false;
+        world.deployment().generation = 6;
+        world.deployment().observed_generation = Some(6);
+        let expected = if label == "no live revision" {
+            H::ChangedSinceDetection
+        } else {
+            H::NoSafeAction
+        };
+        assert_eq!(
+            world.outcome(),
+            human(expected),
+            "{label}: generation moved"
+        );
     }
 
     let mut world = World::new(Detection::D014);

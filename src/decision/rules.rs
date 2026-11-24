@@ -1,17 +1,12 @@
-//! The preconditions of 0006 §4 that a row's candidates need: R1 to R6 for `rollout-undo`, E2 to
-//! E4 for `delete-evicted-pods`. E1, C1 and C2 are part of the live check ([`check`](super::check)).
-//! Every precondition is evaluated on live data only and recorded with whether it held.
+//! The preconditions of 0006 §4 that a row's candidates need: R1 to R6 for `rollout-undo`. E1, C1
+//! and C2 are part of the live check ([`check`](super::check)). E2 to E4 are never evaluated:
+//! `delete-evicted-pods` is a candidate for no detection (0008 point 5). Every precondition is
+//! evaluated on live data only and recorded with whether it held.
 
 use super::check::shows;
 use super::incident::{ControllerKind, Detection, Incident};
 use super::live::{Listed, LiveDeployment, LivePod, LiveReplicaSet, Observations, Progressing};
-use super::outcome::{
-    DeleteEvictedPods, MAX_EVICTED_PODS, ObjectRef, PodRef, PreconditionId, Preconditions,
-    RolloutUndo, TargetKind,
-};
-
-/// E3's window, kausa's: no Pod that failed less than 10 minutes ago (0006 §4, E3).
-pub const RECENT_EVICTION_SECONDS: u64 = 600;
+use super::outcome::{ObjectRef, PreconditionId, Preconditions, RolloutUndo, TargetKind};
 
 /// The incident's Deployment, read live, with its newest and previous ReplicaSets.
 #[derive(Clone, Copy, Debug)]
@@ -191,83 +186,4 @@ fn shows_under(
 fn controlled_by(pod: &LivePod, replica_set: &LiveReplicaSet) -> bool {
     pod.controller
         .is_some_and(|c| c.kind == ControllerKind::ReplicaSet && c.uid == replica_set.uid)
-}
-
-/// E2 to E4 for a `D009` whose live check (E1) held, recorded; the proposal when all three hold.
-///
-/// Readings:
-/// - E2 needs the incident's owner to be a Deployment identified live by its UID (`deployment`,
-///   from the live check), and the sample Pod's controller to be a ReplicaSet, listed live, that
-///   the Deployment's UID controls.
-/// - E3 looks at the Pods listed by that ReplicaSet's UID that pass E1. Every Pod tied with the
-///   latest failure time is excluded, and so is every Pod with no failure time, or one less than
-///   10 minutes before the observations (a time after them included). An unreadable list fails E3.
-/// - E4 fails when more than 20 Pods remain; kurita does not pick 20 of them (0006 §4: "at most 20
-///   Pods per action" bounds the action, it does not choose).
-pub(crate) fn evicted(
-    incident: &Incident,
-    live: &Observations,
-    pod: &LivePod,
-    deployment: Option<&LiveDeployment>,
-    pre: &mut Preconditions,
-) -> Option<DeleteEvictedPods> {
-    let owner = pod
-        .controller
-        .filter(|c| c.kind == ControllerKind::ReplicaSet)
-        .zip(deployment)
-        .and_then(|(c, d)| match &live.replica_sets {
-            Listed::Items(replica_sets) => replica_sets
-                .iter()
-                .find(|rs| rs.uid == c.uid && rs.controller_uid == Some(d.uid)),
-            Listed::Failed => None,
-        });
-    let e2 = pre.record(PreconditionId::E2, owner.is_some());
-
-    let eligible: Option<Vec<&LivePod>> = match (&live.pods, owner) {
-        (Listed::Items(pods), Some(owner)) => {
-            let evicted: Vec<(&LivePod, u64)> = pods
-                .iter()
-                .filter(|p| controlled_by(p, owner) && shows(p, Detection::D009))
-                .filter_map(|p| p.failed_at.map(|t| (p, t)))
-                .collect();
-            let latest = evicted.iter().map(|&(_, t)| t).max();
-            let mut eligible: Vec<(&LivePod, u64)> = evicted
-                .into_iter()
-                .filter(|&(_, t)| Some(t) != latest)
-                .filter(|&(_, t)| {
-                    live.observed_at
-                        .checked_sub(t)
-                        .is_some_and(|age| age >= RECENT_EVICTION_SECONDS)
-                })
-                .collect();
-            eligible.sort_by_key(|&(p, t)| (t, p.uid));
-            Some(eligible.into_iter().map(|(p, _)| p).collect())
-        }
-        _ => None,
-    };
-    let e3 = pre.record(
-        PreconditionId::E3,
-        eligible.as_ref().is_some_and(|e| !e.is_empty()),
-    );
-    let pods = eligible?;
-    let e4 = pre.record(PreconditionId::E4, pods.len() <= MAX_EVICTED_PODS);
-    if !(e2 && e3 && e4) {
-        return None;
-    }
-    let owner = owner?;
-    Some(DeleteEvictedPods {
-        owner: ObjectRef {
-            kind: TargetKind::ReplicaSet,
-            namespace: incident.namespace.clone(),
-            name: owner.name.clone(),
-            uid: owner.uid,
-        },
-        pods: pods
-            .into_iter()
-            .map(|p| PodRef {
-                name: p.name.clone(),
-                uid: p.uid,
-            })
-            .collect(),
-    })
 }

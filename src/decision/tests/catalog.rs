@@ -102,6 +102,22 @@ fn d001_crash_loop_is_seen_as_kausa_sees_it() {
     });
     assert_eq!(world.outcome(), NOT_REPRODUCED, "completed");
 
+    // kausa's `detect_container`: a restarted container terminated with any reason but
+    // `Completed` is D001, `StartError` among them; one terminated without a reason is nothing.
+    set_container(&mut world, |c| {
+        c.state = S::Terminated(TerminationReason::StartError);
+        c.restart_count = 1;
+    });
+    assert!(undone(&world.outcome()).is_some(), "StartError, restarted");
+    set_container(&mut world, |c| {
+        c.state = S::Terminated(TerminationReason::Absent)
+    });
+    assert_eq!(
+        world.outcome(),
+        NOT_REPRODUCED,
+        "terminated without a reason"
+    );
+
     let mut world = World::new(Detection::D001);
     world.edit_pod(|pod| pod.phase = PodPhase::Failed);
     assert_eq!(world.outcome(), NOT_REPRODUCED, "a failed Pod");
@@ -248,7 +264,7 @@ fn d003_raises_the_memory_limit_only_when_one_is_set_else_inspects_the_node() {
 }
 
 #[test]
-fn d004_is_seen_for_each_creation_reason_and_restarted_start_errors() {
+fn d004_is_seen_for_each_creation_reason_and_a_crash_loop_after_start_error() {
     for reason in [
         WaitingReason::CreateContainerConfigError,
         WaitingReason::CreateContainerError,
@@ -272,14 +288,13 @@ fn d004_is_seen_for_each_creation_reason_and_restarted_start_errors() {
         "crash loop after StartError"
     );
 
+    // Terminated with `StartError` is not D004's in kausa: restarted, it is D001's; never
+    // restarted, it is no detection.
     set_container(&mut world, |c| {
         c.state = S::Terminated(TerminationReason::StartError);
         c.restart_count = 1;
     });
-    assert!(
-        inspected(&world.outcome()).is_some(),
-        "StartError, restarted"
-    );
+    assert_eq!(world.outcome(), LIVE_DIFFERS, "StartError, restarted");
 
     set_container(&mut world, |c| c.restart_count = 0);
     assert_eq!(
@@ -388,7 +403,7 @@ fn d009_is_seen_on_an_evicted_pod_that_was_not_rejected() {
 // The rows not about a Pod.
 
 #[test]
-fn d008_reads_only_a_job_that_is_its_own_owner() {
+fn d008_without_regarding_reads_only_a_job_that_is_its_own_owner() {
     assert_eq!(
         inspected(&World::new(Detection::D008).outcome()),
         Some((InspectWhat::PreviousLogs, TargetKind::Job, JOB))
@@ -401,11 +416,6 @@ fn d008_reads_only_a_job_that_is_its_own_owner() {
         let mut world = World::new(Detection::D008);
         world.incident.object.kind = kind;
         assert_eq!(world.outcome(), UNCONFIRMABLE, "{kind:?}");
-        world.incident.regarding = Some(Regarding {
-            kind: RegardingKind::Job,
-            uid: Some(JOB),
-        });
-        assert_eq!(world.outcome(), UNCONFIRMABLE, "{kind:?} with regarding");
     }
     let mut world = World::new(Detection::D008);
     world.incident.object.uid = None;
@@ -427,6 +437,80 @@ fn d008_reads_only_a_job_that_is_its_own_owner() {
         failed: false,
     });
     assert_eq!(world.outcome(), NOT_REPRODUCED);
+}
+
+/// 0008 point 6: `D008` reads the Job `regarding` names, and compares the UID when there is one,
+/// whatever the incident's object is: a Job with a controller gets its `inspect` too.
+#[test]
+fn d008_with_regarding_reads_the_job_it_names() {
+    let job = |uid| Regarding {
+        kind: RegardingKind::Job,
+        uid,
+    };
+    let expected = Some((InspectWhat::PreviousLogs, TargetKind::Job, JOB));
+    for kind in [
+        ObjectKind::CronJob,
+        ObjectKind::Other,
+        ObjectKind::Deployment,
+        ObjectKind::Job,
+    ] {
+        let mut world = World::new(Detection::D008);
+        world.incident.object.kind = kind;
+        world.incident.regarding = Some(job(Some(JOB)));
+        assert_eq!(inspected(&world.outcome()), expected, "{kind:?}");
+        world.incident.object.uid = None;
+        world.incident.regarding = Some(job(None));
+        assert_eq!(inspected(&world.outcome()), expected, "{kind:?}, no UID");
+    }
+
+    let mut world = World::new(Detection::D008);
+    world.incident.object.kind = ObjectKind::CronJob;
+    world.incident.regarding = Some(job(Some(ELSEWHERE)));
+    assert_eq!(
+        world.outcome(),
+        TARGET_REPLACED,
+        "regarding has another UID"
+    );
+
+    let mut world = World::new(Detection::D008);
+    world.incident.regarding = Some(job(Some(JOB)));
+    world.incident.object.uid = Some(ELSEWHERE);
+    assert_eq!(
+        world.outcome(),
+        TARGET_REPLACED,
+        "the Job owner has another UID"
+    );
+
+    let mut world = World::new(Detection::D008);
+    world.incident.object.kind = ObjectKind::CronJob;
+    world.incident.regarding = Some(job(Some(JOB)));
+    world.live.job = Read::Gone;
+    assert_eq!(world.outcome(), TARGET_REPLACED, "gone");
+    world.live.job = Read::Failed;
+    assert_eq!(world.outcome(), UNREADABLE, "unreadable");
+
+    let mut world = World::new(Detection::D008);
+    world.incident.regarding = Some(job(Some(JOB)));
+    if let Read::Found(live) = &mut world.live.job {
+        live.failed = false;
+    }
+    assert_eq!(world.outcome(), NOT_REPRODUCED);
+
+    for kind in [
+        RegardingKind::ReplicaSet,
+        RegardingKind::StatefulSet,
+        RegardingKind::DaemonSet,
+        RegardingKind::CronJob,
+        RegardingKind::PersistentVolumeClaim,
+        RegardingKind::HorizontalPodAutoscaler,
+    ] {
+        let mut world = World::new(Detection::D008);
+        world.incident.regarding = Some(Regarding {
+            kind,
+            uid: Some(JOB),
+        });
+        assert_eq!(world.outcome(), UNCONFIRMABLE, "regarding a {kind:?}");
+    }
 }
 
 #[test]
@@ -493,32 +577,117 @@ fn d011_of_any_other_owner_is_unconfirmable() {
     assert_eq!(world.outcome(), UNCONFIRMABLE, "no UID");
 }
 
+/// 0008 point 6: the ReplicaSet `regarding` names is read by its name, its UID compared when
+/// there is one; under a Deployment owner with a UID, it must be that Deployment's.
 #[test]
-fn d011_regarding_narrows_the_check_to_that_replica_set() {
+fn d011_regarding_reads_the_replica_set_it_names() {
+    let replica_set = |uid| {
+        Some(Regarding {
+            kind: RegardingKind::ReplicaSet,
+            uid,
+        })
+    };
     let mut world = World::new(Detection::D011);
-    world.incident.regarding = Some(Regarding {
-        kind: RegardingKind::ReplicaSet,
-        uid: Some(RS_NEW),
-    });
+    world.incident.regarding = replica_set(Some(RS_NEW));
+    let expected = Some((InspectWhat::Quota, TargetKind::ReplicaSet, RS_NEW));
+    assert_eq!(inspected(&world.outcome()), expected);
+    world.live.replica_sets = Listed::Failed;
     assert_eq!(
-        inspected(&world.outcome()).map(|(_, _, uid)| uid),
-        Some(RS_NEW)
+        inspected(&world.outcome()),
+        expected,
+        "the list is not read"
     );
-    world.incident.regarding = Some(Regarding {
-        kind: RegardingKind::ReplicaSet,
-        uid: Some(RS_OLD),
-    });
-    assert_eq!(world.outcome(), NOT_REPRODUCED);
-    world.incident.regarding = Some(Regarding {
-        kind: RegardingKind::ReplicaSet,
-        uid: None,
-    });
-    assert_eq!(world.outcome(), UNCONFIRMABLE, "no UID");
-    world.incident.regarding = Some(Regarding {
-        kind: RegardingKind::Job,
+
+    let mut world = World::new(Detection::D011);
+    world.incident.regarding = replica_set(None);
+    assert_eq!(inspected(&world.outcome()), expected, "no regarding UID");
+    world.incident.object.uid = None;
+    assert_eq!(
+        inspected(&world.outcome()),
+        expected,
+        "no UID at all: read by name"
+    );
+
+    let mut world = World::new(Detection::D011);
+    world.incident.regarding = replica_set(Some(RS_OLD));
+    assert_eq!(world.outcome(), TARGET_REPLACED, "read with another UID");
+    let old = world.replica_set(RS_OLD).clone();
+    world.live.replica_set = Read::Found(old);
+    assert_eq!(
+        world.outcome(),
+        NOT_REPRODUCED,
+        "named, without the failure"
+    );
+
+    let mut world = World::new(Detection::D011);
+    world.incident.regarding = replica_set(Some(RS_NEW));
+    if let Read::Found(rs) = &mut world.live.replica_set {
+        rs.controller_uid = Some(ELSEWHERE);
+    }
+    assert_eq!(
+        world.outcome(),
+        TARGET_REPLACED,
+        "another Deployment's ReplicaSet"
+    );
+
+    let mut world = World::new(Detection::D011);
+    world.incident.regarding = replica_set(Some(RS_NEW));
+    world.live.replica_set = Read::Gone;
+    assert_eq!(world.outcome(), TARGET_REPLACED, "gone");
+    world.live.replica_set = Read::Failed;
+    assert_eq!(world.outcome(), UNREADABLE, "unreadable");
+
+    let mut world = World::new(Detection::D011);
+    world.incident.regarding = replica_set(Some(RS_NEW));
+    world.live.deployment = Read::Failed;
+    assert_eq!(
+        world.outcome(),
+        UNREADABLE,
+        "the Deployment owner unreadable"
+    );
+    world.live.deployment = Read::Gone;
+    assert_eq!(
+        world.outcome(),
+        TARGET_REPLACED,
+        "the Deployment owner gone"
+    );
+
+    let mut world = World::new(Detection::D011);
+    world.incident.object = IncidentObject {
+        kind: ObjectKind::ReplicaSet,
         uid: Some(RS_NEW),
-    });
-    assert_eq!(world.outcome(), UNCONFIRMABLE, "another kind");
+    };
+    world.incident.regarding = replica_set(None);
+    assert_eq!(inspected(&world.outcome()), expected, "a ReplicaSet owner");
+    world.incident.object.uid = Some(ELSEWHERE);
+    assert_eq!(
+        world.outcome(),
+        TARGET_REPLACED,
+        "the ReplicaSet owner has another UID"
+    );
+
+    let mut world = World::new(Detection::D011);
+    world.incident.object.kind = ObjectKind::StatefulSet;
+    world.incident.regarding = replica_set(Some(RS_NEW));
+    assert_eq!(
+        world.outcome(),
+        UNCONFIRMABLE,
+        "an owner kurita does not read"
+    );
+
+    for kind in [
+        RegardingKind::Job,
+        RegardingKind::StatefulSet,
+        RegardingKind::DaemonSet,
+        RegardingKind::CronJob,
+    ] {
+        let mut world = World::new(Detection::D011);
+        world.incident.regarding = Some(Regarding {
+            kind,
+            uid: Some(RS_NEW),
+        });
+        assert_eq!(world.outcome(), UNCONFIRMABLE, "regarding a {kind:?}");
+    }
 }
 
 #[test]

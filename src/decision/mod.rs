@@ -1,5 +1,11 @@
 //! The decision core of v0.1: one deterministic function from typed data to one outcome.
 //!
+//! It implements
+//! [ADR 0008](https://github.com/fedeam/kurita/blob/main/docs/adr/0008-contract-with-kausa.md)
+//! as merged, in every rule, while 0008 is `proposed`; the docs cite it as "0008 point N".
+//! Nothing runs the core: the binary does not call it, and no release wires it before 0008 is
+//! accepted.
+//!
 //! [`decide`] takes the typed facts of one kausa incident ([`Incident`]), what kurita read live
 //! ([`Observations`]) and the guard inputs ([`Guards`]), and returns a [`Decision`]: one id of the
 //! closed vocabulary of 0006 §2 with its typed parameters, the preconditions it evaluated with
@@ -11,10 +17,18 @@
 //!
 //! 1. the live check (0006 §5): the target and the incident's owner identified by UID, then the
 //!    failure; `none` or `needs-human` when either cannot be confirmed now;
-//! 2. the change since detection, for the rows with a `rollout-undo` candidate (0006 §4);
+//! 2. the change since detection, for the rows with a `rollout-undo` candidate (0008 point 4);
 //! 3. the proposal budget (0006 §9);
 //! 4. the row's candidates in order, the first that holds;
-//! 5. `needs-human{no-safe-action}`, for the rows where a candidate can fail.
+//! 5. `needs-human{no-safe-action}`, for the rows where a candidate can fail, and for `D009`,
+//!    whose row proposes nothing (0008 point 5).
+//!
+//! The rules on clocks and counts belong to the part that reads Incidents and Remediations, not
+//! to the core: deciding an Incident only while it is younger than 6 hours by its
+//! `creationTimestamp` (0008 point 3), creating nothing while 500 or more records exist (0008
+//! point 8), and counting the budget's windows from the Remediations, the fingerprint's keyed by
+//! namespace and fingerprint, each record at its `creationTimestamp` (0008 point 8). The budget
+//! reaches the core only as the counts of [`BudgetUse`].
 //!
 //! Every outcome is proposed only ([`Mode::Proposed`]). Opt-in (0006 §7) is not an input: it
 //! gates execution, which v0.1 does not have.
@@ -47,7 +61,6 @@ pub use outcome::{
     NeedsHumanReason, NoneReason, ObjectRef, Outcome, PodRef, PreconditionId, Preconditions,
     PullPolicyFrom, RaiseMemoryLimit, RolloutUndo, SetImagePullPolicy, TargetKind,
 };
-pub use rules::RECENT_EVICTION_SECONDS;
 
 use check::{Change, GuardReason, Stop};
 use rows::PodRow;
@@ -88,17 +101,19 @@ fn pod_row<'a, 'p>(
 ) -> Result<PodRow<'a, 'p>, Stop> {
     let (pod, owner) = check::pod(incident, live, pre)?;
     let rollout = if incident.detection.has_rollout_undo() {
-        after_change(incident, owner.map(|d| rules::rollout(live, d)))?
+        after_change(incident, owner.deployment.map(|d| rules::rollout(live, d)))?
     } else {
         None
     };
     check::budget(guards.budget)?;
+    // 0008 point 5: a sample Pod that is no longer the Deployment's allows no acting id.
+    let acting = owner.for_acting();
     Ok(PodRow {
         incident,
         live,
         pod,
-        owner,
-        rollout,
+        owner: acting,
+        rollout: rollout.filter(|_| acting.is_some()),
         pre,
     })
 }

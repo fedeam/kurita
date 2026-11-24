@@ -166,7 +166,8 @@ pub enum Outcome {
     Inspect(Inspect),
     /// `rollout-undo`.
     RolloutUndo(RolloutUndo),
-    /// `delete-evicted-pods`.
+    /// `delete-evicted-pods`. The id exists because the record's schema keeps it (0008 point 2);
+    /// no detection may yield it in v0.1 (0008 point 5), and no path of the decision makes it.
     DeleteEvictedPods(DeleteEvictedPods),
     /// `raise-memory-limit`.
     RaiseMemoryLimit(RaiseMemoryLimit),
@@ -225,13 +226,13 @@ pub enum PreconditionId {
     R5,
     /// Only the image differs, with the same repository.
     R6,
-    /// The Pod is evicted, not rejected.
+    /// The Pod is evicted, not rejected: `D009`'s live check.
     E1,
-    /// The Pod's ReplicaSet is the incident's Deployment's.
+    /// The Pod's ReplicaSet is the incident's Deployment's. Never evaluated in v0.1.
     E2,
-    /// Neither the newest nor a recent eviction.
+    /// Neither the newest nor a recent eviction. Never evaluated in v0.1.
     E3,
-    /// At most 20 Pods.
+    /// At most 20 Pods. Never evaluated in v0.1.
     E4,
     /// The claim is unbound.
     C1,

@@ -1,7 +1,9 @@
 //! The object an outcome is about is the one the incident names, confirmed live: the container
 //! `raise-memory-limit` names is one failing now (0006 §4 row `D003`), and the incident's owner
 //! and the sample Pod's controller are identified by UID before any candidate (0006 §5, "Another
-//! UID": `none{target-replaced}`; a failed read: `needs-human{unreadable}`).
+//! UID": `none{target-replaced}`; a failed read: `needs-human{unreadable}`). On `D001` to `D005`,
+//! a sample Pod no longer controlled by the Deployment's ReplicaSet loses the acting ids only
+//! (0008 point 5), after the change since detection (0008 point 4).
 
 use super::allowed::key;
 use super::*;
@@ -121,17 +123,37 @@ fn d002_names_only_the_container_waiting_with_never_pull() {
     }
 }
 
-/// A named change to a world.
-type Edit = (&'static str, &'static str, fn(&mut World));
+/// A named change to a world, with the outcome it gives on the detections about a Pod without a
+/// `rollout-undo` candidate, then on `D001` to `D005`.
+type Edit = (&'static str, &'static str, &'static str, fn(&mut World));
 
-/// The identity cases of the owner and of the sample Pod's controller, with the outcome each
-/// gives on every detection about a Pod.
+/// On `D001` to `D005`: the row's first candidate that acts on nothing (0008 point 5).
+const FIRST_INSPECT: &str = "the row's first inspect";
+/// On `D001` to `D005`: the Deployment's newest ReplicaSet is no longer the one kausa saw.
+const CHANGED: &str = "needs-human:changed-since-detection";
+
+/// The row's first candidate that acts on nothing.
+fn first_inspect(detection: Detection) -> &'static str {
+    match detection {
+        Detection::D001 => "inspect:previous-logs",
+        Detection::D003 => "inspect:node",
+        _ => "inspect:pod-events",
+    }
+}
+
+/// The identity cases of the owner and of the sample Pod's controller.
 const IDENTITY: [Edit; 12] = [
-    ("the Deployment has another UID", TARGET_REPLACED, |w| {
-        w.edit_deployment(|d| d.uid = ELSEWHERE);
-    }),
+    (
+        "the Deployment has another UID",
+        TARGET_REPLACED,
+        TARGET_REPLACED,
+        |w| {
+            w.edit_deployment(|d| d.uid = ELSEWHERE);
+        },
+    ),
     (
         "the Deployment was replaced and adopted the ReplicaSets",
+        TARGET_REPLACED,
         TARGET_REPLACED,
         |w| {
             w.edit_deployment(|d| d.uid = ELSEWHERE);
@@ -141,18 +163,34 @@ const IDENTITY: [Edit; 12] = [
             });
         },
     ),
-    ("the Deployment is gone", TARGET_REPLACED, |w| {
-        w.live.deployment = Read::Gone;
-    }),
-    ("the Deployment is unreadable", UNREADABLE, |w| {
-        w.live.deployment = Read::Failed;
-    }),
-    ("the ReplicaSets are unreadable", UNREADABLE, |w| {
-        w.live.replica_sets = Listed::Failed;
-    }),
+    (
+        "the Deployment is gone",
+        TARGET_REPLACED,
+        TARGET_REPLACED,
+        |w| {
+            w.live.deployment = Read::Gone;
+        },
+    ),
+    (
+        "the Deployment is unreadable",
+        UNREADABLE,
+        UNREADABLE,
+        |w| {
+            w.live.deployment = Read::Failed;
+        },
+    ),
+    (
+        "the ReplicaSets are unreadable",
+        UNREADABLE,
+        UNREADABLE,
+        |w| {
+            w.live.replica_sets = Listed::Failed;
+        },
+    ),
     (
         "the Pod's ReplicaSet is another Deployment's",
         TARGET_REPLACED,
+        CHANGED,
         |w| {
             w.edit_replica_sets(|sets| {
                 sets.iter_mut()
@@ -161,20 +199,31 @@ const IDENTITY: [Edit; 12] = [
             });
         },
     ),
-    ("the Pod's ReplicaSet is not listed", TARGET_REPLACED, |w| {
-        w.edit_replica_sets(|sets| sets.retain(|rs| rs.uid != RS_NEW));
-    }),
-    ("the Pod's controller changed", TARGET_REPLACED, |w| {
-        w.edit_pod(|pod| {
-            pod.controller = Some(PodController {
-                kind: ControllerKind::ReplicaSet,
-                uid: RS_OLD,
+    (
+        "the Pod's ReplicaSet is not listed",
+        TARGET_REPLACED,
+        CHANGED,
+        |w| {
+            w.edit_replica_sets(|sets| sets.retain(|rs| rs.uid != RS_NEW));
+        },
+    ),
+    (
+        "the Pod's controller changed",
+        TARGET_REPLACED,
+        FIRST_INSPECT,
+        |w| {
+            w.edit_pod(|pod| {
+                pod.controller = Some(PodController {
+                    kind: ControllerKind::ReplicaSet,
+                    uid: RS_OLD,
+                });
             });
-        });
-    }),
+        },
+    ),
     (
         "the Pod's controller changed, kausa saw none",
         TARGET_REPLACED,
+        FIRST_INSPECT,
         |w| {
             if let Some(sample) = &mut w.incident.sample {
                 sample.controller = None;
@@ -187,12 +236,13 @@ const IDENTITY: [Edit; 12] = [
             });
         },
     ),
-    ("the Pod is orphaned", TARGET_REPLACED, |w| {
+    ("the Pod is orphaned", TARGET_REPLACED, FIRST_INSPECT, |w| {
         w.edit_pod(|pod| pod.controller = None);
     }),
     (
         "the Pod is orphaned, kausa saw no controller",
         TARGET_REPLACED,
+        FIRST_INSPECT,
         |w| {
             if let Some(sample) = &mut w.incident.sample {
                 sample.controller = None;
@@ -203,6 +253,7 @@ const IDENTITY: [Edit; 12] = [
     (
         "kausa saw a controller of another kind",
         TARGET_REPLACED,
+        FIRST_INSPECT,
         |w| {
             if let Some(sample) = &mut w.incident.sample {
                 sample.controller = sample.controller.map(|c| SampleController {
@@ -217,7 +268,20 @@ const IDENTITY: [Edit; 12] = [
 #[test]
 fn the_owner_and_the_pods_controller_are_identified_before_any_candidate() {
     for detection in POD_DETECTIONS {
-        for (label, expected, edit) in IDENTITY {
+        for (label, other_rows, undo_rows, edit) in IDENTITY {
+            let undo_row = matches!(
+                detection,
+                Detection::D001
+                    | Detection::D002
+                    | Detection::D003
+                    | Detection::D004
+                    | Detection::D005
+            );
+            let expected = match undo_rows {
+                _ if !undo_row => other_rows,
+                FIRST_INSPECT => first_inspect(detection),
+                _ => undo_rows,
+            };
             let mut world = World::new(detection);
             if detection == Detection::D002 {
                 // An acting second candidate, were the undo skipped.

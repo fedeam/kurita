@@ -66,7 +66,8 @@ fn r2_needs_a_rollout_whose_newest_replica_set_has_nothing_available() {
 /// R2's last part, a Pod of the newest ReplicaSet showing the detection, is met by the sample Pod
 /// whenever R2 is evaluated: the live check confirmed that the Pod shows it and is controlled by
 /// the ReplicaSet kausa saw, and the change since detection that this ReplicaSet is the newest.
-/// A sample Pod of another ReplicaSet stops the decision before R2.
+/// A sample Pod of another ReplicaSet allows no acting id (0008 point 5): the row's `inspect`,
+/// and R2 is never evaluated.
 #[test]
 fn r2_a_sample_pod_of_another_replica_set_never_reaches_r2() {
     let mut world = World::new(Detection::D001);
@@ -77,7 +78,10 @@ fn r2_a_sample_pod_of_another_replica_set_never_reaches_r2() {
         });
     });
     let decision = world.decide();
-    assert_eq!(decision.outcome(), &none(NoneReason::TargetReplaced));
+    assert_eq!(
+        inspected(decision.outcome()),
+        Some((InspectWhat::PreviousLogs, TargetKind::Pod, POD))
+    );
     assert_eq!(evaluated(&decision), Vec::new());
 
     // kausa saw the previous ReplicaSet's Pod: the newest is another, a change since detection.
@@ -234,179 +238,71 @@ fn rows_if_r_undo_whatever_differs_but_not_when_nothing_does() {
     }
 }
 
-// E1 to E4, for `delete-evicted-pods`. E1 is in the catalogue (`D009`'s live check).
+// E1 to E4. E1 is `D009`'s live check (in the catalogue too); E2 to E4 were the preconditions of
+// `delete-evicted-pods`, which 0008 point 5 makes a candidate for no detection: they are never
+// evaluated, and `D009` gives `needs-human{no-safe-action}` whatever the live list holds.
 
-fn deleted(world: &World) -> Option<Vec<Uid>> {
-    match world.outcome() {
-        Outcome::DeleteEvictedPods(delete) => Some(delete.pods.iter().map(|p| p.uid).collect()),
-        _ => None,
-    }
+/// An evicted Pod of the newest ReplicaSet, under another UID and name.
+fn evicted(uid: Uid, pod_name: &str) -> LivePod {
+    let mut pod = pod_showing(Detection::D009);
+    pod.uid = uid;
+    pod.name = name(pod_name);
+    pod
 }
 
-fn no_delete(world: &World, id: PreconditionId, why: &str) {
+fn no_safe_action_with_only_e1(world: &World, why: &str) {
     let decision = world.decide();
     assert_eq!(
         decision.outcome(),
         &human(NeedsHumanReason::NoSafeAction),
         "{why}"
     );
-    assert_eq!(decision.preconditions().held(id), Some(false), "{why}");
+    assert_eq!(evaluated(&decision), vec![(P::E1, true)], "{why}");
 }
 
 #[test]
-fn the_base_d009_records_e1_to_e4_held() {
-    let decision = World::new(Detection::D009).decide();
-    assert_eq!(
-        evaluated(&decision),
-        vec![(P::E1, true), (P::E2, true), (P::E3, true), (P::E4, true)]
-    );
-}
-
-/// E2 holds whenever the live check identified a Deployment owner, which already needs the Pod's
-/// ReplicaSet controlled by its UID (the identity cases are in `identity`); it fails for an owner
-/// kurita cannot identify as a Deployment.
-#[test]
-fn e2_needs_the_owner_identified_as_a_deployment() {
-    let mut world = World::new(Detection::D009);
-    world.incident.object.kind = ObjectKind::Other;
-    no_delete(&world, P::E2, "the owner is not a Deployment");
-    assert_eq!(held(&world, P::E1), Some(true));
+fn d009_proposes_nothing_whatever_the_live_list_holds() {
+    let world = World::new(Detection::D009);
+    no_safe_action_with_only_e1(&world, "the sample Pod alone");
 
     let mut world = World::new(Detection::D009);
-    world.incident.object.uid = None;
-    no_delete(&world, P::E2, "the owner has no UID");
+    let old: Vec<LivePod> = (0..21u8)
+        .map(|i| evicted(Uid::from_bytes([100 + i; 16]), &format!("old-{i}")))
+        .collect();
+    world.listed_pods().extend(old);
+    no_safe_action_with_only_e1(&world, "21 more evicted Pods of the same ReplicaSet");
+
+    let mut world = World::new(Detection::D009);
+    world.listed_pods().push(evicted(OTHER_POD, "web-2"));
+    no_safe_action_with_only_e1(&world, "one more evicted Pod");
+
+    let mut world = World::new(Detection::D009);
+    world.live.pods = Listed::Failed;
+    no_safe_action_with_only_e1(&world, "the Pods are unreadable");
 
     let mut world = World::new(Detection::D009);
     world.incident.object.kind = ObjectKind::ReplicaSet;
     world.incident.object.uid = Some(RS_NEW);
-    no_delete(&world, P::E2, "the owner is the ReplicaSet");
-    assert_eq!(held(&world, P::E3), Some(false));
-    assert_eq!(held(&world, P::E4), None);
+    no_safe_action_with_only_e1(&world, "the owner is the ReplicaSet");
+
+    let mut world = World::new(Detection::D009);
+    world.incident.object.uid = None;
+    no_safe_action_with_only_e1(&world, "the owner has no UID");
 }
 
 #[test]
-fn e3_excludes_the_latest_the_recent_and_the_undated() {
+fn d009_stops_at_the_guards_before_its_row() {
     let mut world = World::new(Detection::D009);
-    world.listed_pods().retain(|p| p.uid == POD);
-    no_delete(&world, P::E3, "only the sample Pod");
-    assert_eq!(held(&world, P::E4), Some(true), "E4 is evaluated");
-
-    let mut world = World::new(Detection::D009);
-    world.listed_pods().retain(|p| p.uid != EVICTED_2H);
-    world
-        .listed_pods()
-        .push(evicted(EVICTED_2H, "web-3", 3_600));
-    world.edit_pod(|pod| pod.failed_at = Some(NOW - 3_600));
-    no_delete(&world, P::E3, "all tied at the latest time");
+    world.guards.budget.fingerprint_last_6h = 1;
+    assert_eq!(world.outcome(), human(NeedsHumanReason::Cooldown));
+    assert_eq!(held(&world, P::E1), Some(true));
 
     let mut world = World::new(Detection::D009);
-    world.listed_pods().push(evicted(RS_TWIN, "web-4", 599));
-    world.listed_pods().push(evicted(RS_OTHER, "web-5", 600));
-    assert_eq!(
-        deleted(&world),
-        Some(vec![EVICTED_2H, EVICTED_1H, RS_OTHER]),
-        "within 10 minutes"
-    );
-
-    let mut world = World::new(Detection::D009);
-    let mut soon = evicted(RS_TWIN, "web-4", 0);
-    soon.failed_at = Some(NOW + 10);
-    let mut later = evicted(RS_OTHER, "web-5", 0);
-    later.failed_at = Some(NOW + 20);
-    world.listed_pods().extend([soon, later]);
-    assert_eq!(
-        deleted(&world),
-        Some(vec![EVICTED_2H, EVICTED_1H]),
-        "after the observations"
-    );
-
-    let mut world = World::new(Detection::D009);
-    let mut undated = evicted(RS_TWIN, "web-4", 0);
-    undated.failed_at = None;
-    world.listed_pods().push(undated);
-    assert_eq!(
-        deleted(&world),
-        Some(vec![EVICTED_2H, EVICTED_1H]),
-        "no failure time"
-    );
-}
-
-#[test]
-fn e3_takes_only_evicted_pods_of_the_same_replica_set() {
-    let mut world = World::new(Detection::D009);
-    let mut rejected = evicted(RS_TWIN, "web-4", 7_200);
-    rejected.rejected_at_admission = true;
-    let mut running = evicted(RS_OTHER, "web-5", 7_200);
-    running.phase = PodPhase::Running;
-    let mut elsewhere = evicted(ELSEWHERE, "web-6", 7_200);
-    elsewhere.controller = Some(PodController {
-        kind: ControllerKind::ReplicaSet,
-        uid: RS_OLD,
-    });
-    world.listed_pods().extend([rejected, running, elsewhere]);
-    assert_eq!(deleted(&world), Some(vec![EVICTED_2H, EVICTED_1H]));
-
-    world
-        .listed_pods()
-        .retain(|p| p.uid == POD || p.uid == ELSEWHERE);
-    no_delete(&world, P::E3, "only another ReplicaSet's Pods");
-
-    let mut world = World::new(Detection::D009);
-    world.live.pods = Listed::Failed;
-    no_delete(&world, P::E3, "the Pods are unreadable");
-    assert_eq!(held(&world, P::E2), Some(true));
-    assert_eq!(held(&world, P::E4), None);
-}
-
-fn old_evictions(count: u8) -> Vec<LivePod> {
-    (0..count)
-        .map(|i| {
-            evicted(
-                Uid::from_bytes([100 + i; 16]),
-                &format!("old-{i}"),
-                1_000 + 10 * u64::from(i),
-            )
-        })
-        .collect()
-}
-
-#[test]
-fn e4_allows_at_most_20_pods_oldest_first() {
-    let mut world = World::new(Detection::D009);
-    world.listed_pods().retain(|p| p.uid == POD);
-    world.listed_pods().extend(old_evictions(20));
-    let expected: Vec<Uid> = (0..20u8)
-        .rev()
-        .map(|i| Uid::from_bytes([100 + i; 16]))
-        .collect();
-    assert_eq!(deleted(&world), Some(expected));
-    assert_eq!(MAX_EVICTED_PODS, 20);
-
-    let mut world = World::new(Detection::D009);
-    world.listed_pods().retain(|p| p.uid == POD);
-    world.listed_pods().extend(old_evictions(21));
-    no_delete(&world, P::E4, "21 Pods");
-}
-
-#[test]
-fn e4_orders_pods_failed_at_the_same_time_by_uid() {
-    let mut world = World::new(Detection::D009);
-    world.listed_pods().retain(|p| p.uid == POD);
-    world.listed_pods().push(evicted(RS_OTHER, "web-5", 3_600));
-    world.listed_pods().push(evicted(RS_TWIN, "web-4", 3_600));
-    assert_eq!(deleted(&world), Some(vec![RS_TWIN, RS_OTHER]));
-}
-
-#[test]
-fn the_deletion_names_the_owner_replica_set_and_each_pod() {
-    match World::new(Detection::D009).outcome() {
-        Outcome::DeleteEvictedPods(delete) => {
-            assert_eq!(delete.owner.name.as_str(), "web-new");
-            assert_eq!(delete.owner.namespace.as_str(), "shop");
-            let names: Vec<&str> = delete.pods.iter().map(|p| p.name.as_str()).collect();
-            assert_eq!(names, vec!["web-3", "web-2"]);
-        }
-        other => panic!("{other:?}"),
+    world.edit_pod(|pod| pod.evicted = false);
+    assert_eq!(world.outcome(), none(NoneReason::NotReproduced));
+    assert_eq!(held(&world, P::E1), Some(false));
+    for id in [P::E2, P::E3, P::E4] {
+        assert_eq!(held(&world, id), None, "{id:?}");
     }
 }
 

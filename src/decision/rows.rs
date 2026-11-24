@@ -11,8 +11,8 @@ use super::live::{
     Observations, PullPolicy, WaitingReason,
 };
 use super::outcome::{
-    DeleteEvictedPods, Inspect, InspectWhat, NeedsHumanReason, ObjectRef, Outcome, Preconditions,
-    PullPolicyFrom, RaiseMemoryLimit, RolloutUndo, SetImagePullPolicy, TargetKind,
+    Inspect, InspectWhat, NeedsHumanReason, ObjectRef, Outcome, Preconditions, PullPolicyFrom,
+    RaiseMemoryLimit, RolloutUndo, SetImagePullPolicy, TargetKind,
 };
 use super::rules::{self, Rollout, UndoRule};
 
@@ -66,11 +66,8 @@ pub(crate) struct RowPodEvents(ObjectRef);
 /// `D008`: `inspect{previous-logs}` on the Job.
 pub(crate) struct RowD008(ObjectRef);
 
-/// `D009`: `delete-evicted-pods` if E1 to E4; else `needs-human{no-safe-action}`.
-pub(crate) enum RowD009 {
-    DeleteEvictedPods(DeleteEvictedPods),
-    NoSafeAction,
-}
+/// `D009`: `needs-human{no-safe-action}` whatever the live list holds (0008 point 5).
+pub(crate) struct RowD009;
 
 /// `D010`: `inspect{node}`.
 pub(crate) struct RowD010(ObjectRef);
@@ -143,11 +140,8 @@ impl From<RowD008> for Outcome {
 }
 
 impl From<RowD009> for Outcome {
-    fn from(row: RowD009) -> Outcome {
-        match row {
-            RowD009::DeleteEvictedPods(delete) => Outcome::DeleteEvictedPods(delete),
-            RowD009::NoSafeAction => Outcome::NeedsHuman(NeedsHumanReason::NoSafeAction),
-        }
+    fn from(_: RowD009) -> Outcome {
+        Outcome::NeedsHuman(NeedsHumanReason::NoSafeAction)
     }
 }
 
@@ -186,8 +180,9 @@ impl From<RowD014> for Outcome {
 }
 
 /// What a row of a Pod detection works on: the incident, the live data, the confirmed sample Pod,
-/// the owner when it is a Deployment identified live by UID (`None` allows no acting candidate),
-/// and the rollout when the change since detection found it unchanged (`None` skips the undo).
+/// the owner when it is a Deployment identified live by UID that still controls the sample Pod
+/// (0008 point 5; `None` allows no acting candidate), and the rollout when the change since
+/// detection found it unchanged (`None` skips the undo).
 pub(crate) struct PodRow<'a, 'p> {
     pub(crate) incident: &'a Incident,
     pub(crate) live: &'a Observations,
@@ -286,10 +281,7 @@ impl PodRow<'_, '_> {
     }
 
     pub(crate) fn d009(self) -> RowD009 {
-        match rules::evicted(self.incident, self.live, self.pod, self.owner, self.pre) {
-            Some(delete) => RowD009::DeleteEvictedPods(delete),
-            None => RowD009::NoSafeAction,
-        }
+        RowD009
     }
 
     pub(crate) fn d010(self) -> RowD010 {

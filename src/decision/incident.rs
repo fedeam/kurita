@@ -1,7 +1,7 @@
 //! The typed facts of one kausa incident that the decision uses.
 //!
-//! A subset of the `Incident` spec of ADR 0008 (proposed), not what kausa sends today; change it
-//! when 0008 changes the `Incident` spec. The detection selects the row, and the other facts name
+//! A subset of the `Incident` spec of 0008 point 1, not what kausa sends today; change it when
+//! 0008 changes the `Incident` spec. The detection selects the row, and the other facts name
 //! the objects to check and carry the values of the change since detection. The fingerprint, the
 //! times, the counts and the container name are not here: the decision does not use them, and the
 //! part that writes the record takes them from the incident itself. No field holds text.
@@ -77,7 +77,7 @@ impl Detection {
     }
 
     /// The rows with a `rollout-undo` candidate, where the change since detection runs before
-    /// any candidate (0006 §4, "Changed since detection").
+    /// any candidate (0008 point 4).
     pub(crate) fn has_rollout_undo(self) -> bool {
         matches!(
             self,
@@ -190,12 +190,14 @@ pub enum RegardingKind {
     HorizontalPodAutoscaler,
 }
 
-/// The object an Event incident is about, when it is not a Pod.
+/// The object an Event incident is about, when it is not a Pod (0008 point 6). Its name is what
+/// the part that reads the cluster uses to read it (`Observations::job` for a Job,
+/// `Observations::replica_set` for a ReplicaSet); the decision needs only its kind and UID.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Regarding {
     /// Its kind.
     pub kind: RegardingKind,
-    /// Its UID, optional.
+    /// Its UID, when the Event has one; compared when present (0008 point 11).
     pub uid: Option<Uid>,
 }
 
