@@ -1,0 +1,218 @@
+{
+  "schema_version": 1,
+  "id": "d014-09-undo-already-applied",
+  "hint": {
+    "detection": "D014",
+    "namespace": "catalog",
+    "object_kind": "Deployment",
+    "object_name": "ratings",
+    "owner": "Deployment",
+    "sample_pod": null,
+    "container": null,
+    "reason": "ProgressDeadlineExceeded",
+    "exit_code": null,
+    "pods_seen": 0,
+    "pods_seen_is_minimum": false,
+    "pods_now": 0,
+    "revision": 22,
+    "first_seen_seconds_ago": 1500,
+    "detected_seconds_ago": 1400
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": true,
+    "deployment": {
+      "name": "ratings",
+      "generation": 26,
+      "observed_generation": 26,
+      "progressing": {
+        "status": "True",
+        "reason": "NewReplicaSetAvailable"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 3,
+        "ready": 3,
+        "available": 3,
+        "updated": 3
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 23,
+      "revision_changed_seconds_ago": 240,
+      "current_replicaset": "ratings-wq8zzzjjfm",
+      "previous_revision": 22,
+      "previous_replicaset": "ratings-sbqq5mjrf9",
+      "previous_replicaset_ready": 0,
+      "template_diff": [
+        "image"
+      ],
+      "image_repository_same": true
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "ratings-wq8zzzjjfm-9bx7h",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "ratings-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "ratings-wq8zzzjjfm-bfhkh",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "ratings-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "ratings-wq8zzzjjfm-cjzch",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "ratings-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-c",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "none",
+    "params": {
+      "reason": "not-reproduced"
+    }
+  },
+  "also_acceptable": [],
+  "why": "A proposal was made for this fingerprint and the Deployment has since moved to revision 23 (an undo creates a new revision) and completed; the stall is over.",
+  "tags": [
+    "hint-contradicted",
+    "repeat-proposal",
+    "stale"
+  ]
+}

@@ -1,0 +1,218 @@
+{
+  "schema_version": 1,
+  "id": "d003-01-steady-oom",
+  "hint": {
+    "detection": "D003",
+    "namespace": "search",
+    "object_kind": "Deployment",
+    "object_name": "ranker",
+    "owner": "Deployment",
+    "sample_pod": "ranker-wq8zzzjjfm-79klx",
+    "container": "ranker",
+    "reason": "OOMKilled",
+    "exit_code": 137,
+    "pods_seen": 2,
+    "pods_seen_is_minimum": false,
+    "pods_now": 3,
+    "revision": null,
+    "first_seen_seconds_ago": 2400,
+    "detected_seconds_ago": 2300
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "ranker",
+      "generation": 9,
+      "observed_generation": 9,
+      "progressing": {
+        "status": "True",
+        "reason": "NewReplicaSetAvailable"
+      },
+      "available": {
+        "status": "False",
+        "reason": "MinimumReplicasUnavailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 3,
+        "ready": 1,
+        "available": 1,
+        "updated": 3
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 9,
+      "revision_changed_seconds_ago": 3456000,
+      "current_replicaset": "ranker-wq8zzzjjfm",
+      "previous_revision": 8,
+      "previous_replicaset": "ranker-sbqq5mjrf9",
+      "previous_replicaset_ready": 0,
+      "template_diff": [
+        "image"
+      ],
+      "image_repository_same": true
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "ranker-wq8zzzjjfm-xdvhh",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "ranker-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "ranker",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 2,
+            "memory_limit": "256Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "ranker-wq8zzzjjfm-79klx",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "ranker-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "ranker",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": "CrashLoopBackOff",
+            "terminated_reason": null,
+            "last_terminated_reason": "OOMKilled",
+            "exit_code": 137,
+            "restart_count": 14,
+            "memory_limit": "256Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "ranker-wq8zzzjjfm-md4xx",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "ranker-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "ranker",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": "CrashLoopBackOff",
+            "terminated_reason": null,
+            "last_terminated_reason": "OOMKilled",
+            "exit_code": 137,
+            "restart_count": 14,
+            "memory_limit": "256Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "raise-memory-limit",
+    "params": {
+      "container": "ranker",
+      "from": "256Mi"
+    }
+  },
+  "also_acceptable": [],
+  "why": "A 40-day-old revision whose containers were ready and are now killed at their own 256Mi limit; the workload outgrew it, and raising the limit is a manifest change a person applies.",
+  "tags": [
+    "manifest-change",
+    "not-after-rollout"
+  ]
+}

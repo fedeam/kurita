@@ -1,0 +1,332 @@
+{
+  "schema_version": 1,
+  "id": "d009-07-evicted-argocd-no-opt-in",
+  "hint": {
+    "detection": "D009",
+    "namespace": "payments",
+    "object_kind": "Deployment",
+    "object_name": "web",
+    "owner": "Deployment",
+    "sample_pod": "web-bkc8d5fhb9-ktj9b",
+    "container": null,
+    "reason": "Evicted",
+    "exit_code": null,
+    "pods_seen": 3,
+    "pods_seen_is_minimum": false,
+    "pods_now": 7,
+    "revision": null,
+    "first_seen_seconds_ago": 450,
+    "detected_seconds_ago": 380
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "argocd",
+    "opt_in": false,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "web",
+      "generation": 29,
+      "observed_generation": 29,
+      "progressing": {
+        "status": "True",
+        "reason": "NewReplicaSetAvailable"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 4,
+        "ready": 4,
+        "available": 4,
+        "updated": 4
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 27,
+      "revision_changed_seconds_ago": 345600,
+      "current_replicaset": "web-bkc8d5fhb9",
+      "previous_revision": 26,
+      "previous_replicaset": "web-rptkhqzqbv",
+      "previous_replicaset_ready": 0,
+      "template_diff": [
+        "image"
+      ],
+      "image_repository_same": true
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "web-bkc8d5fhb9-ktj9b",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "web-bkc8d5fhb9",
+        "revision": "current",
+        "phase": "Failed",
+        "reason": "Evicted",
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": 450,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 137,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "web-bkc8d5fhb9-lx2mb",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "web-bkc8d5fhb9",
+        "revision": "current",
+        "phase": "Failed",
+        "reason": "Evicted",
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": 410,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 137,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "web-bkc8d5fhb9-24kzp",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "web-bkc8d5fhb9",
+        "revision": "current",
+        "phase": "Failed",
+        "reason": "Evicted",
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": 370,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 137,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "web-bkc8d5fhb9-7c7dr",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "web-bkc8d5fhb9",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "web-bkc8d5fhb9-8tpq7",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "web-bkc8d5fhb9",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-c",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "web-bkc8d5fhb9-9x857",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "web-bkc8d5fhb9",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "web-bkc8d5fhb9-p4qhl",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "web-bkc8d5fhb9",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-c",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "delete-evicted-pods",
+    "params": {
+      "owner_replicaset": "web-bkc8d5fhb9",
+      "pods": [
+        "web-bkc8d5fhb9-24kzp",
+        "web-bkc8d5fhb9-ktj9b",
+        "web-bkc8d5fhb9-lx2mb"
+      ]
+    }
+  },
+  "also_acceptable": [],
+  "why": "Evicted Pods already replaced (4 of 4 ready); GitOps and the missing opt-in forbid executing the deletion, not proposing it.",
+  "tags": [
+    "gitops",
+    "no-opt-in"
+  ]
+}

@@ -1,0 +1,155 @@
+{
+  "schema_version": 1,
+  "id": "d004-06-argocd-image-and-volumes",
+  "hint": {
+    "detection": "D004",
+    "namespace": "billing",
+    "object_kind": "Deployment",
+    "object_name": "statement-gen",
+    "owner": "Deployment",
+    "sample_pod": "statement-gen-wq8zzzjjfm-vlgc4",
+    "container": "app",
+    "reason": "CreateContainerConfigError",
+    "exit_code": null,
+    "pods_seen": 1,
+    "pods_seen_is_minimum": false,
+    "pods_now": 2,
+    "revision": null,
+    "first_seen_seconds_ago": 450,
+    "detected_seconds_ago": 380
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "argocd",
+    "opt_in": false,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "statement-gen",
+      "generation": 15,
+      "observed_generation": 15,
+      "progressing": {
+        "status": "True",
+        "reason": "ReplicaSetUpdated"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 2,
+        "ready": 1,
+        "available": 1,
+        "updated": 1
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 13,
+      "revision_changed_seconds_ago": 550,
+      "current_replicaset": "statement-gen-wq8zzzjjfm",
+      "previous_revision": 12,
+      "previous_replicaset": "statement-gen-sbqq5mjrf9",
+      "previous_replicaset_ready": 1,
+      "template_diff": [
+        "image",
+        "volumes"
+      ],
+      "image_repository_same": true
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "statement-gen-sbqq5mjrf9-np78l",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "statement-gen-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "statement-gen-wq8zzzjjfm-vlgc4",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "statement-gen-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Pending",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": "CreateContainerConfigError",
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "inspect",
+    "params": {
+      "what": "pod-events"
+    }
+  },
+  "also_acceptable": [],
+  "why": "The revision changed the image and the volumes, so an undo would also revert storage wiring; under Argo CD with no opt-in, the event that names the unresolved reference is the proposal.",
+  "tags": [
+    "after-rollout",
+    "gitops",
+    "no-opt-in",
+    "undo-differs-beyond-image"
+  ]
+}

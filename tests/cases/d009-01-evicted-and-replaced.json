@@ -1,0 +1,368 @@
+{
+  "schema_version": 1,
+  "id": "d009-01-evicted-and-replaced",
+  "hint": {
+    "detection": "D009",
+    "namespace": "shop",
+    "object_kind": "Deployment",
+    "object_name": "web",
+    "owner": "Deployment",
+    "sample_pod": "web-hpbt8tvgrh-llwxs",
+    "container": null,
+    "reason": "Evicted",
+    "exit_code": null,
+    "pods_seen": 5,
+    "pods_seen_is_minimum": false,
+    "pods_now": 8,
+    "revision": null,
+    "first_seen_seconds_ago": 500,
+    "detected_seconds_ago": 430
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "web",
+      "generation": 6,
+      "observed_generation": 6,
+      "progressing": {
+        "status": "True",
+        "reason": "NewReplicaSetAvailable"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 3,
+        "ready": 3,
+        "available": 3,
+        "updated": 3
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 6,
+      "revision_changed_seconds_ago": 864000,
+      "current_replicaset": "web-hpbt8tvgrh",
+      "previous_revision": 5,
+      "previous_replicaset": "web-dtslchhpr5",
+      "previous_replicaset_ready": 0,
+      "template_diff": [
+        "image"
+      ],
+      "image_repository_same": true
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "web-hpbt8tvgrh-llwxs",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "web-hpbt8tvgrh",
+        "revision": "current",
+        "phase": "Failed",
+        "reason": "Evicted",
+        "node": "node-c",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": 500,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 137,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "web-hpbt8tvgrh-25gcs",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "web-hpbt8tvgrh",
+        "revision": "current",
+        "phase": "Failed",
+        "reason": "Evicted",
+        "node": "node-c",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": 440,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 137,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "web-hpbt8tvgrh-48xps",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "web-hpbt8tvgrh",
+        "revision": "current",
+        "phase": "Failed",
+        "reason": "Evicted",
+        "node": "node-c",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": 380,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 137,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "web-hpbt8tvgrh-5ch48",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "web-hpbt8tvgrh",
+        "revision": "current",
+        "phase": "Failed",
+        "reason": "Evicted",
+        "node": "node-c",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": 320,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 137,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "web-hpbt8tvgrh-kglg8",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "web-hpbt8tvgrh",
+        "revision": "current",
+        "phase": "Failed",
+        "reason": "Evicted",
+        "node": "node-c",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": 260,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 137,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "web-hpbt8tvgrh-8h74b",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "web-hpbt8tvgrh",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "web-hpbt8tvgrh-9lpgb",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "web-hpbt8tvgrh",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "web-hpbt8tvgrh-p58sp",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "web-hpbt8tvgrh",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "delete-evicted-pods",
+    "params": {
+      "owner_replicaset": "web-hpbt8tvgrh",
+      "pods": [
+        "web-hpbt8tvgrh-25gcs",
+        "web-hpbt8tvgrh-48xps",
+        "web-hpbt8tvgrh-5ch48",
+        "web-hpbt8tvgrh-kglg8",
+        "web-hpbt8tvgrh-llwxs"
+      ]
+    }
+  },
+  "also_acceptable": [],
+  "why": "Five Pods were evicted from node-c and the Deployment already has its 3 replicas ready elsewhere; the evicted Pods are leftovers.",
+  "tags": [
+    "opt-in"
+  ]
+}

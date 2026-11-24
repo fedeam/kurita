@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "id": "d007-04-mounted-after-all",
+  "hint": {
+    "detection": "D007",
+    "namespace": "reports",
+    "object_kind": "Deployment",
+    "object_name": "exporter",
+    "owner": "Deployment",
+    "sample_pod": "exporter-wq8zzzjjfm-68p4j",
+    "container": null,
+    "reason": "FailedMount",
+    "exit_code": null,
+    "pods_seen": 1,
+    "pods_seen_is_minimum": false,
+    "pods_now": 1,
+    "revision": null,
+    "first_seen_seconds_ago": 1300,
+    "detected_seconds_ago": 1200
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "exporter",
+      "generation": 3,
+      "observed_generation": 3,
+      "progressing": {
+        "status": "True",
+        "reason": "NewReplicaSetAvailable"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 1,
+        "ready": 1,
+        "available": 1,
+        "updated": 1
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 3,
+      "revision_changed_seconds_ago": 172800,
+      "current_replicaset": "exporter-wq8zzzjjfm",
+      "previous_revision": 2,
+      "previous_replicaset": "exporter-sbqq5mjrf9",
+      "previous_replicaset_ready": 0,
+      "template_diff": [
+        "volumes"
+      ],
+      "image_repository_same": null
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "exporter-wq8zzzjjfm-68p4j",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "exporter-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "none",
+    "params": {
+      "reason": "not-reproduced"
+    }
+  },
+  "also_acceptable": [],
+  "why": "The same Pod is running and ready: the mount succeeded on a later retry.",
+  "tags": [
+    "hint-contradicted",
+    "stale"
+  ]
+}

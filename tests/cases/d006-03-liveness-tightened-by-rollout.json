@@ -1,0 +1,237 @@
+{
+  "schema_version": 1,
+  "id": "d006-03-liveness-tightened-by-rollout",
+  "hint": {
+    "detection": "D006",
+    "namespace": "payments",
+    "object_kind": "Deployment",
+    "object_name": "refunds",
+    "owner": "Deployment",
+    "sample_pod": "refunds-wq8zzzjjfm-5hf5h",
+    "container": null,
+    "reason": "Unhealthy",
+    "exit_code": null,
+    "pods_seen": 1,
+    "pods_seen_is_minimum": false,
+    "pods_now": 3,
+    "revision": null,
+    "first_seen_seconds_ago": 600,
+    "detected_seconds_ago": 520
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "refunds",
+      "generation": 14,
+      "observed_generation": 14,
+      "progressing": {
+        "status": "True",
+        "reason": "ReplicaSetUpdated"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 2,
+        "ready": 2,
+        "available": 2,
+        "updated": 1
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 12,
+      "revision_changed_seconds_ago": 700,
+      "current_replicaset": "refunds-wq8zzzjjfm",
+      "previous_revision": 11,
+      "previous_replicaset": "refunds-sbqq5mjrf9",
+      "previous_replicaset_ready": 2,
+      "template_diff": [
+        "probes"
+      ],
+      "image_repository_same": null
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "refunds-sbqq5mjrf9-vlqzz",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "refunds-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 3,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 10
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "refunds-sbqq5mjrf9-wp9dz",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "refunds-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 3,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 10
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "refunds-wq8zzzjjfm-5hf5h",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "refunds-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": "Error",
+            "exit_code": 137,
+            "restart_count": 6,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 1,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "tune-probe",
+    "params": {
+      "container": "app",
+      "probe": "liveness",
+      "from": {
+        "timeout_seconds": 1,
+        "period_seconds": 5,
+        "failure_threshold": 1,
+        "initial_delay_seconds": 0
+      }
+    }
+  },
+  "also_acceptable": [
+    {
+      "action": "rollout-undo",
+      "params": {
+        "deployment": "refunds",
+        "from_revision": 12,
+        "to_revision": 11,
+        "differs": [
+          "probes"
+        ]
+      },
+      "why": "Going back reverts exactly the probe change, to a revision that is ready."
+    }
+  ],
+  "why": "The revision changed only the probes, and the new liveness probe (1 s timeout, a single failure) restarts a container that was ready; relaxing it in the manifest is the fix.",
+  "tags": [
+    "after-rollout",
+    "manifest-change"
+  ]
+}

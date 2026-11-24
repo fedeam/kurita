@@ -1,0 +1,276 @@
+{
+  "schema_version": 1,
+  "id": "d002-04-image-moved-to-another-repository",
+  "hint": {
+    "detection": "D002",
+    "namespace": "payments",
+    "object_kind": "Deployment",
+    "object_name": "gateway",
+    "owner": "Deployment",
+    "sample_pod": "gateway-wq8zzzjjfm-dcwrm",
+    "container": "app",
+    "reason": "ErrImagePull",
+    "exit_code": null,
+    "pods_seen": 2,
+    "pods_seen_is_minimum": false,
+    "pods_now": 4,
+    "revision": null,
+    "first_seen_seconds_ago": 600,
+    "detected_seconds_ago": 520
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "gateway",
+      "generation": 25,
+      "observed_generation": 25,
+      "progressing": {
+        "status": "True",
+        "reason": "ReplicaSetUpdated"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 3,
+        "ready": 2,
+        "available": 2,
+        "updated": 2
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 19,
+      "revision_changed_seconds_ago": 700,
+      "current_replicaset": "gateway-wq8zzzjjfm",
+      "previous_revision": 18,
+      "previous_replicaset": "gateway-sbqq5mjrf9",
+      "previous_replicaset_ready": 2,
+      "template_diff": [
+        "image"
+      ],
+      "image_repository_same": false
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "gateway-sbqq5mjrf9-qg9n6",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "gateway-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "gateway-sbqq5mjrf9-rkr26",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "gateway-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "gateway-wq8zzzjjfm-dcwrm",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "gateway-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Pending",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": "ErrImagePull",
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "gateway-wq8zzzjjfm-fgg62",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "gateway-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Pending",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": "ErrImagePull",
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "inspect",
+    "params": {
+      "what": "pod-events"
+    }
+  },
+  "also_acceptable": [
+    {
+      "action": "rollout-undo",
+      "params": {
+        "deployment": "gateway",
+        "from_revision": 19,
+        "to_revision": 18,
+        "differs": [
+          "image"
+        ]
+      },
+      "why": "Only the image differs and revision 18 is healthy, so going back restores service while the move is fixed."
+    }
+  ],
+  "why": "The image now comes from a different repository, which is a deliberate move rather than a version bump; the pull error (missing credentials or a missing image) is in the Pod's events, and an undo would silently revert the move.",
+  "tags": [
+    "after-rollout",
+    "ambiguous",
+    "image-repository-changed"
+  ]
+}

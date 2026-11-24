@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "id": "d012-04-claim-recreated",
+  "hint": {
+    "detection": "D012",
+    "namespace": "reports",
+    "object_kind": "PersistentVolumeClaim",
+    "object_name": "tmp-reports",
+    "owner": "none",
+    "sample_pod": null,
+    "container": null,
+    "reason": "ProvisioningFailed",
+    "exit_code": null,
+    "pods_seen": 0,
+    "pods_seen_is_minimum": false,
+    "pods_now": 0,
+    "revision": null,
+    "first_seen_seconds_ago": 1500,
+    "detected_seconds_ago": 1400
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": true
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": null,
+    "pods": [],
+    "job": null,
+    "cronjob": null,
+    "claim": {
+      "name": "tmp-reports",
+      "phase": "Pending",
+      "storage_class_set": true,
+      "storage_class_exists": true,
+      "default_storage_class_exists": true
+    },
+    "autoscaler": null
+  },
+  "label": {
+    "action": "none",
+    "params": {
+      "reason": "target-replaced"
+    }
+  },
+  "also_acceptable": [],
+  "why": "The claim was deleted and created again (another UID), so the failure in the hint belonged to an object that is gone, even if the new one is still Pending.",
+  "tags": [
+    "target-replaced"
+  ]
+}

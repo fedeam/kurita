@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "id": "d012-06-claim-deleted",
+  "hint": {
+    "detection": "D012",
+    "namespace": "catalog",
+    "object_kind": "PersistentVolumeClaim",
+    "object_name": "assets",
+    "owner": "none",
+    "sample_pod": null,
+    "container": null,
+    "reason": "ProvisioningFailed",
+    "exit_code": null,
+    "pods_seen": 0,
+    "pods_seen_is_minimum": false,
+    "pods_now": 0,
+    "revision": null,
+    "first_seen_seconds_ago": 900,
+    "detected_seconds_ago": 800
+  },
+  "live": {
+    "target": {
+      "exists": false,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": null,
+    "pods": [],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "none",
+    "params": {
+      "reason": "not-reproduced"
+    }
+  },
+  "also_acceptable": [],
+  "why": "The claim no longer exists; there is nothing left to provision.",
+  "tags": [
+    "stale",
+    "target-gone"
+  ]
+}

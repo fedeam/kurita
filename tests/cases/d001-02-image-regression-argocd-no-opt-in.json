@@ -1,0 +1,231 @@
+{
+  "schema_version": 1,
+  "id": "d001-02-image-regression-argocd-no-opt-in",
+  "hint": {
+    "detection": "D001",
+    "namespace": "payments",
+    "object_kind": "Deployment",
+    "object_name": "ledger-api",
+    "owner": "Deployment",
+    "sample_pod": "ledger-api-wq8zzzjjfm-pq2q2",
+    "container": "app",
+    "reason": "CrashLoopBackOff",
+    "exit_code": 2,
+    "pods_seen": 1,
+    "pods_seen_is_minimum": false,
+    "pods_now": 3,
+    "revision": null,
+    "first_seen_seconds_ago": 1000,
+    "detected_seconds_ago": 900
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "argocd",
+    "opt_in": false,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "ledger-api",
+      "generation": 21,
+      "observed_generation": 21,
+      "progressing": {
+        "status": "True",
+        "reason": "ReplicaSetUpdated"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 2,
+        "ready": 2,
+        "available": 2,
+        "updated": 1
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 15,
+      "revision_changed_seconds_ago": 1100,
+      "current_replicaset": "ledger-api-wq8zzzjjfm",
+      "previous_revision": 14,
+      "previous_replicaset": "ledger-api-sbqq5mjrf9",
+      "previous_replicaset_ready": 2,
+      "template_diff": [
+        "image"
+      ],
+      "image_repository_same": true
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "ledger-api-sbqq5mjrf9-htdm6",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "ledger-api-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "ledger-api-sbqq5mjrf9-jdvzk",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "ledger-api-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "ledger-api-wq8zzzjjfm-pq2q2",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "ledger-api-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": "CrashLoopBackOff",
+            "terminated_reason": null,
+            "last_terminated_reason": "Error",
+            "exit_code": 2,
+            "restart_count": 7,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "rollout-undo",
+    "params": {
+      "deployment": "ledger-api",
+      "from_revision": 15,
+      "to_revision": 14,
+      "differs": [
+        "image"
+      ]
+    }
+  },
+  "also_acceptable": [
+    {
+      "action": "needs-human",
+      "params": {
+        "reason": "gitops-managed-no-safe-proposal"
+      },
+      "why": "The Deployment is reconciled by GitOps: an imperative undo would be reverted or fight the source of truth, so leaving it to a person who reverts the commit is also correct."
+    }
+  ],
+  "why": "Same evidence as an image regression: only the image changed and the previous revision is healthy. GitOps and the missing opt-in forbid executing, not proposing.",
+  "tags": [
+    "after-rollout",
+    "gitops",
+    "no-opt-in"
+  ]
+}

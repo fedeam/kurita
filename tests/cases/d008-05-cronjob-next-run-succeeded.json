@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "id": "d008-05-cronjob-next-run-succeeded",
+  "hint": {
+    "detection": "D008",
+    "namespace": "reports",
+    "object_kind": "CronJob",
+    "object_name": "hourly-sync",
+    "owner": "CronJob",
+    "sample_pod": null,
+    "container": null,
+    "reason": "BackoffLimitExceeded",
+    "exit_code": null,
+    "pods_seen": 0,
+    "pods_seen_is_minimum": false,
+    "pods_now": 0,
+    "revision": null,
+    "first_seen_seconds_ago": 4000,
+    "detected_seconds_ago": 4000
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": null,
+    "pods": [],
+    "job": null,
+    "cronjob": {
+      "name": "hourly-sync",
+      "suspended": false,
+      "active_jobs": 0,
+      "last_schedule_seconds_ago": 400,
+      "last_successful_seconds_ago": 300
+    },
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "none",
+    "params": {
+      "reason": "not-reproduced"
+    }
+  },
+  "also_acceptable": [],
+  "why": "The CronJob's run after the failed one succeeded (last success 300 s ago, after the failure); the failure did not repeat.",
+  "tags": [
+    "cronjob",
+    "stale"
+  ]
+}

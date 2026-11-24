@@ -1,0 +1,291 @@
+{
+  "schema_version": 1,
+  "id": "d005-01-scale-up-no-room",
+  "hint": {
+    "detection": "D005",
+    "namespace": "search",
+    "object_kind": "Deployment",
+    "object_name": "crawler",
+    "owner": "Deployment",
+    "sample_pod": "crawler-wq8zzzjjfm-ldfj5",
+    "container": null,
+    "reason": "Unschedulable",
+    "exit_code": null,
+    "pods_seen": 3,
+    "pods_seen_is_minimum": false,
+    "pods_now": 6,
+    "revision": null,
+    "first_seen_seconds_ago": 500,
+    "detected_seconds_ago": 420
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "crawler",
+      "generation": 15,
+      "observed_generation": 15,
+      "progressing": {
+        "status": "True",
+        "reason": "NewReplicaSetAvailable"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 6,
+        "ready": 3,
+        "available": 3,
+        "updated": 6
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 12,
+      "revision_changed_seconds_ago": 950400,
+      "current_replicaset": "crawler-wq8zzzjjfm",
+      "previous_revision": 11,
+      "previous_replicaset": "crawler-sbqq5mjrf9",
+      "previous_replicaset_ready": 0,
+      "template_diff": [
+        "image"
+      ],
+      "image_repository_same": true
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "crawler-wq8zzzjjfm-xh6fm",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "crawler-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "crawler-wq8zzzjjfm-fznrm",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "crawler-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "crawler-wq8zzzjjfm-g5762",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "crawler-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-c",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "crawler-wq8zzzjjfm-ldfj5",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "crawler-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Pending",
+        "reason": null,
+        "node": null,
+        "scheduled": {
+          "status": "False",
+          "reason": "Unschedulable"
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "crawler-wq8zzzjjfm-mhwvj",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "crawler-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Pending",
+        "reason": null,
+        "node": null,
+        "scheduled": {
+          "status": "False",
+          "reason": "Unschedulable"
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "crawler-wq8zzzjjfm-nzg9j",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "crawler-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Pending",
+        "reason": null,
+        "node": null,
+        "scheduled": {
+          "status": "False",
+          "reason": "Unschedulable"
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "inspect",
+    "params": {
+      "what": "pod-events"
+    }
+  },
+  "also_acceptable": [],
+  "why": "Three new replicas of an old revision cannot be placed; whether it is CPU, memory, a selector or a taint is in the scheduler's event, and no vocabulary action changes placement.",
+  "tags": [
+    "not-after-rollout"
+  ]
+}

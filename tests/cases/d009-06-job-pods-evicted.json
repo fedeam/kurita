@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "id": "d009-06-job-pods-evicted",
+  "hint": {
+    "detection": "D009",
+    "namespace": "batch",
+    "object_kind": "Job",
+    "object_name": "reindex",
+    "owner": "Job",
+    "sample_pod": "reindex-qf8md",
+    "container": null,
+    "reason": "Evicted",
+    "exit_code": null,
+    "pods_seen": 2,
+    "pods_seen_is_minimum": false,
+    "pods_now": 3,
+    "revision": null,
+    "first_seen_seconds_ago": 420,
+    "detected_seconds_ago": 350
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": null,
+    "pods": [
+      {
+        "name": "reindex-qf8md",
+        "owner_kind": "Job",
+        "owner_name": "reindex",
+        "revision": null,
+        "phase": "Failed",
+        "reason": "Evicted",
+        "node": "node-c",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Never",
+        "failed_seconds_ago": 300,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 137,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "reindex-7jqzd",
+        "owner_kind": "Job",
+        "owner_name": "reindex",
+        "revision": null,
+        "phase": "Failed",
+        "reason": "Evicted",
+        "node": "node-c",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Never",
+        "failed_seconds_ago": 360,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 137,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "reindex-9pdzl",
+        "owner_kind": "Job",
+        "owner_name": "reindex",
+        "revision": null,
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Never",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": {
+      "name": "reindex",
+      "failed": null,
+      "complete": false,
+      "active": 1,
+      "succeeded": 0,
+      "failed_pods": 2,
+      "backoff_limit": 6,
+      "completion_mode": "NonIndexed",
+      "suspended": false,
+      "has_pod_failure_policy": false,
+      "active_deadline_seconds": null
+    },
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "none",
+    "params": {
+      "reason": "no-candidate"
+    }
+  },
+  "also_acceptable": [],
+  "why": "The Job counted the evictions as failed attempts and is running another one; its failed Pods are its own record and leave with the Job, and the eviction action is for ReplicaSet-owned Pods.",
+  "tags": [
+    "job"
+  ]
+}

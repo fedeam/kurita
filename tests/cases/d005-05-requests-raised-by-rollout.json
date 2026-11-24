@@ -1,0 +1,201 @@
+{
+  "schema_version": 1,
+  "id": "d005-05-requests-raised-by-rollout",
+  "hint": {
+    "detection": "D005",
+    "namespace": "media",
+    "object_kind": "Deployment",
+    "object_name": "gpu-render",
+    "owner": "Deployment",
+    "sample_pod": "gpu-render-wq8zzzjjfm-m4qrp",
+    "container": null,
+    "reason": "Unschedulable",
+    "exit_code": null,
+    "pods_seen": 1,
+    "pods_seen_is_minimum": false,
+    "pods_now": 3,
+    "revision": null,
+    "first_seen_seconds_ago": 400,
+    "detected_seconds_ago": 320
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "gpu-render",
+      "generation": 7,
+      "observed_generation": 7,
+      "progressing": {
+        "status": "True",
+        "reason": "ReplicaSetUpdated"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 2,
+        "ready": 2,
+        "available": 2,
+        "updated": 1
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 5,
+      "revision_changed_seconds_ago": 480,
+      "current_replicaset": "gpu-render-wq8zzzjjfm",
+      "previous_revision": 4,
+      "previous_replicaset": "gpu-render-sbqq5mjrf9",
+      "previous_replicaset_ready": 2,
+      "template_diff": [
+        "resources"
+      ],
+      "image_repository_same": null
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "gpu-render-sbqq5mjrf9-f7hns",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "gpu-render-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "gpu-render-sbqq5mjrf9-gbz28",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "gpu-render-sbqq5mjrf9",
+        "revision": "previous",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "gpu-render-wq8zzzjjfm-m4qrp",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "gpu-render-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Pending",
+        "reason": null,
+        "node": null,
+        "scheduled": {
+          "status": "False",
+          "reason": "Unschedulable"
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "inspect",
+    "params": {
+      "what": "pod-events"
+    }
+  },
+  "also_acceptable": [
+    {
+      "action": "rollout-undo",
+      "params": {
+        "deployment": "gpu-render",
+        "from_revision": 5,
+        "to_revision": 4,
+        "differs": [
+          "resources"
+        ]
+      },
+      "why": "Going back reverts exactly the resource change that cannot be placed, with a healthy previous revision."
+    }
+  ],
+  "why": "The new revision changed only resources and its Pod fits nowhere; the old Pods still serve, and the scheduler's message tells whether the request is wrong or the cluster is short.",
+  "tags": [
+    "after-rollout",
+    "ambiguous",
+    "undo-differs-beyond-image"
+  ]
+}

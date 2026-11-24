@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "id": "d008-02-backoff-exceeded-pod-deleted",
+  "hint": {
+    "detection": "D008",
+    "namespace": "batch",
+    "object_kind": "Job",
+    "object_name": "ledger-close",
+    "owner": "Job",
+    "sample_pod": null,
+    "container": null,
+    "reason": "BackoffLimitExceeded",
+    "exit_code": null,
+    "pods_seen": 0,
+    "pods_seen_is_minimum": false,
+    "pods_now": 0,
+    "revision": null,
+    "first_seen_seconds_ago": 200,
+    "detected_seconds_ago": 200
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": null,
+    "pods": [],
+    "job": {
+      "name": "ledger-close",
+      "failed": {
+        "status": "True",
+        "reason": "BackoffLimitExceeded"
+      },
+      "complete": false,
+      "active": 0,
+      "succeeded": 0,
+      "failed_pods": 0,
+      "backoff_limit": 4,
+      "completion_mode": "NonIndexed",
+      "suspended": false,
+      "has_pod_failure_policy": false,
+      "active_deadline_seconds": null
+    },
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "needs-human",
+    "params": {
+      "reason": "outside-catalog"
+    }
+  },
+  "also_acceptable": [],
+  "why": "The Job failed for good and no Pod is left (a restartPolicy OnFailure Job's Pod is terminated when the limit is reached), so there is no log to read and no action to propose.",
+  "tags": [
+    "job",
+    "no-pods"
+  ]
+}

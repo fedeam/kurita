@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "id": "d011-05-daemonset-refused-flux",
+  "hint": {
+    "detection": "D011",
+    "namespace": "observability",
+    "object_kind": "DaemonSet",
+    "object_name": "metrics-agent",
+    "owner": "DaemonSet",
+    "sample_pod": null,
+    "container": null,
+    "reason": "FailedCreate",
+    "exit_code": null,
+    "pods_seen": 0,
+    "pods_seen_is_minimum": false,
+    "pods_now": 0,
+    "revision": null,
+    "first_seen_seconds_ago": 1000,
+    "detected_seconds_ago": 900
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "flux",
+    "opt_in": false,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": {
+      "kind": "DaemonSet",
+      "name": "metrics-agent",
+      "desired": 3,
+      "ready": 1,
+      "updated": 3
+    },
+    "pods": [
+      {
+        "name": "metrics-agent-9r47v",
+        "owner_kind": "DaemonSet",
+        "owner_name": "metrics-agent",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "needs-human",
+    "params": {
+      "reason": "outside-catalog"
+    }
+  },
+  "also_acceptable": [
+    {
+      "action": "inspect",
+      "params": {
+        "what": "quota"
+      },
+      "why": "A quota can refuse daemon Pods too, and it is the only fixed read that bears on a refused create."
+    }
+  ],
+  "why": "Two daemon Pods are refused at creation; for a node agent that is far more often Pod Security admission (host access) than a quota, and the refusal's text is only in the DaemonSet's events, which no fixed read covers.",
+  "tags": [
+    "ambiguous",
+    "daemonset",
+    "gitops",
+    "no-opt-in"
+  ]
+}

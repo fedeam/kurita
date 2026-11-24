@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "id": "d001-07-scaled-to-zero-after-detection",
+  "hint": {
+    "detection": "D001",
+    "namespace": "media",
+    "object_kind": "Deployment",
+    "object_name": "thumbnailer",
+    "owner": "Deployment",
+    "sample_pod": "thumbnailer-wq8zzzjjfm-q2w7k",
+    "container": "app",
+    "reason": "CrashLoopBackOff",
+    "exit_code": 3,
+    "pods_seen": 2,
+    "pods_seen_is_minimum": false,
+    "pods_now": 2,
+    "revision": null,
+    "first_seen_seconds_ago": 1300,
+    "detected_seconds_ago": 1200
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "thumbnailer",
+      "generation": 7,
+      "observed_generation": 7,
+      "progressing": {
+        "status": "True",
+        "reason": "NewReplicaSetAvailable"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 0,
+        "ready": 0,
+        "available": 0,
+        "updated": 0
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 4,
+      "revision_changed_seconds_ago": 777600,
+      "current_replicaset": "thumbnailer-wq8zzzjjfm",
+      "previous_revision": 3,
+      "previous_replicaset": "thumbnailer-sbqq5mjrf9",
+      "previous_replicaset_ready": 0,
+      "template_diff": [
+        "image"
+      ],
+      "image_repository_same": true
+    },
+    "workload": null,
+    "pods": [],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "none",
+    "params": {
+      "reason": "not-reproduced"
+    }
+  },
+  "also_acceptable": [],
+  "why": "The Deployment now asks for zero replicas and no Pod exists, so nothing is crashing any more; someone already stopped it.",
+  "tags": [
+    "hint-contradicted",
+    "scaled-to-zero",
+    "stale"
+  ]
+}

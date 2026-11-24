@@ -1,0 +1,187 @@
+{
+  "schema_version": 1,
+  "id": "d003-02-oom-without-a-limit",
+  "hint": {
+    "detection": "D003",
+    "namespace": "reports",
+    "object_kind": "Deployment",
+    "object_name": "aggregator",
+    "owner": "Deployment",
+    "sample_pod": "aggregator-wq8zzzjjfm-5mm58",
+    "container": "app",
+    "reason": "OOMKilled",
+    "exit_code": 137,
+    "pods_seen": 1,
+    "pods_seen_is_minimum": false,
+    "pods_now": 3,
+    "revision": null,
+    "first_seen_seconds_ago": 1300,
+    "detected_seconds_ago": 1200
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "aggregator",
+      "generation": 5,
+      "observed_generation": 5,
+      "progressing": {
+        "status": "True",
+        "reason": "NewReplicaSetAvailable"
+      },
+      "available": {
+        "status": "True",
+        "reason": "MinimumReplicasAvailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 3,
+        "ready": 2,
+        "available": 2,
+        "updated": 3
+      },
+      "paused": false,
+      "strategy": "RollingUpdate",
+      "revision_history_limit": 10,
+      "revision": 5,
+      "revision_changed_seconds_ago": 1296000,
+      "current_replicaset": "aggregator-wq8zzzjjfm",
+      "previous_revision": 4,
+      "previous_replicaset": "aggregator-sbqq5mjrf9",
+      "previous_replicaset_ready": 0,
+      "template_diff": [
+        "image"
+      ],
+      "image_repository_same": true
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "aggregator-wq8zzzjjfm-mfld8",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "aggregator-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": null,
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "aggregator-wq8zzzjjfm-4j5q8",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "aggregator-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-c",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": null,
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      },
+      {
+        "name": "aggregator-wq8zzzjjfm-5mm58",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "aggregator-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": "CrashLoopBackOff",
+            "terminated_reason": null,
+            "last_terminated_reason": "OOMKilled",
+            "exit_code": 137,
+            "restart_count": 4,
+            "memory_limit": null,
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "inspect",
+    "params": {
+      "what": "node"
+    }
+  },
+  "also_acceptable": [],
+  "why": "The container has no memory limit, so there is no limit to raise; an OOM kill without one means the node ran out of memory, and only the Pod on node-b is affected.",
+  "tags": [
+    "no-memory-limit",
+    "node-scoped"
+  ]
+}

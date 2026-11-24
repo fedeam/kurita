@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "id": "d014-10-recreate-strategy",
+  "hint": {
+    "detection": "D014",
+    "namespace": "reports",
+    "object_kind": "Deployment",
+    "object_name": "batch-ui",
+    "owner": "Deployment",
+    "sample_pod": null,
+    "container": null,
+    "reason": "ProgressDeadlineExceeded",
+    "exit_code": null,
+    "pods_seen": 0,
+    "pods_seen_is_minimum": false,
+    "pods_now": 0,
+    "revision": 6,
+    "first_seen_seconds_ago": 700,
+    "detected_seconds_ago": 600
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": {
+      "name": "batch-ui",
+      "generation": 8,
+      "observed_generation": 8,
+      "progressing": {
+        "status": "False",
+        "reason": "ProgressDeadlineExceeded"
+      },
+      "available": {
+        "status": "False",
+        "reason": "MinimumReplicasUnavailable"
+      },
+      "replica_failure": null,
+      "replicas": {
+        "desired": 1,
+        "ready": 0,
+        "available": 0,
+        "updated": 1
+      },
+      "paused": false,
+      "strategy": "Recreate",
+      "revision_history_limit": 10,
+      "revision": 6,
+      "revision_changed_seconds_ago": 1200,
+      "current_replicaset": "batch-ui-wq8zzzjjfm",
+      "previous_revision": 5,
+      "previous_replicaset": "batch-ui-sbqq5mjrf9",
+      "previous_replicaset_ready": 0,
+      "template_diff": [
+        "image"
+      ],
+      "image_repository_same": true
+    },
+    "workload": null,
+    "pods": [
+      {
+        "name": "batch-ui-wq8zzzjjfm-jdzpw",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "batch-ui-wq8zzzjjfm",
+        "revision": "current",
+        "phase": "Running",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": false,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": {
+                "timeout_seconds": 1,
+                "period_seconds": 10,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "readiness": {
+                "timeout_seconds": 1,
+                "period_seconds": 5,
+                "failure_threshold": 3,
+                "initial_delay_seconds": 0
+              },
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "rollout-undo",
+    "params": {
+      "deployment": "batch-ui",
+      "from_revision": 6,
+      "to_revision": 5,
+      "differs": [
+        "image"
+      ]
+    }
+  },
+  "also_acceptable": [
+    {
+      "action": "inspect",
+      "params": {
+        "what": "pod-events"
+      },
+      "why": "Nothing live proves revision 5 was healthy, so reading the readiness events first is also careful."
+    }
+  ],
+  "why": "With the Recreate strategy the previous ReplicaSet is scaled to zero before the new Pods start, so its zero ready replicas say nothing against it; the change was image-only and the new Pod never got ready.",
+  "tags": [
+    "ambiguous",
+    "recreate-strategy"
+  ]
+}

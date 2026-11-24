@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "id": "d012-02-provisioner-refuses",
+  "hint": {
+    "detection": "D012",
+    "namespace": "media",
+    "object_kind": "PersistentVolumeClaim",
+    "object_name": "render-cache",
+    "owner": "none",
+    "sample_pod": null,
+    "container": null,
+    "reason": "ProvisioningFailed",
+    "exit_code": null,
+    "pods_seen": 0,
+    "pods_seen_is_minimum": false,
+    "pods_now": 0,
+    "revision": null,
+    "first_seen_seconds_ago": 1000,
+    "detected_seconds_ago": 900
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": null,
+    "pods": [],
+    "job": null,
+    "cronjob": null,
+    "claim": {
+      "name": "render-cache",
+      "phase": "Pending",
+      "storage_class_set": true,
+      "storage_class_exists": true,
+      "default_storage_class_exists": true
+    },
+    "autoscaler": null
+  },
+  "label": {
+    "action": "needs-human",
+    "params": {
+      "reason": "outside-catalog"
+    }
+  },
+  "also_acceptable": [
+    {
+      "action": "inspect",
+      "params": {
+        "what": "storage-class"
+      },
+      "why": "The class's provisioner and parameters are a cheap first look before the claim's events."
+    }
+  ],
+  "why": "The class exists, so its provisioner refused the request (size, access mode, backend capacity); the reason is only in the claim's events, which no fixed read covers, and no vocabulary action changes a claim.",
+  "tags": [
+    "ambiguous"
+  ]
+}

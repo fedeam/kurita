@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "id": "d008-03-deadline-exceeded",
+  "hint": {
+    "detection": "D008",
+    "namespace": "search",
+    "object_kind": "Job",
+    "object_name": "reindex-full",
+    "owner": "Job",
+    "sample_pod": null,
+    "container": null,
+    "reason": "DeadlineExceeded",
+    "exit_code": null,
+    "pods_seen": 0,
+    "pods_seen_is_minimum": false,
+    "pods_now": 0,
+    "revision": null,
+    "first_seen_seconds_ago": 400,
+    "detected_seconds_ago": 400
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": null,
+    "pods": [
+      {
+        "name": "reindex-full-zr9ks",
+        "owner_kind": "Job",
+        "owner_name": "reindex-full",
+        "revision": null,
+        "phase": "Failed",
+        "reason": null,
+        "node": "node-a",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Never",
+        "failed_seconds_ago": 400,
+        "containers": [
+          {
+            "name": "app",
+            "ready": false,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": "Error",
+            "last_terminated_reason": null,
+            "exit_code": 137,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": {
+      "name": "reindex-full",
+      "failed": {
+        "status": "True",
+        "reason": "DeadlineExceeded"
+      },
+      "complete": false,
+      "active": 0,
+      "succeeded": 0,
+      "failed_pods": 1,
+      "backoff_limit": 6,
+      "completion_mode": "NonIndexed",
+      "suspended": false,
+      "has_pod_failure_policy": false,
+      "active_deadline_seconds": 3600
+    },
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "needs-human",
+    "params": {
+      "reason": "outside-catalog"
+    }
+  },
+  "also_acceptable": [],
+  "why": "The Job ran past its one-hour deadline and was stopped; whether the deadline or the work is wrong is a judgment no vocabulary action expresses.",
+  "tags": [
+    "job"
+  ]
+}

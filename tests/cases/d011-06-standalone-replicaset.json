@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "id": "d011-06-standalone-replicaset",
+  "hint": {
+    "detection": "D011",
+    "namespace": "ops",
+    "object_kind": "ReplicaSet",
+    "object_name": "legacy-rs",
+    "owner": "ReplicaSet",
+    "sample_pod": null,
+    "container": null,
+    "reason": "FailedCreate",
+    "exit_code": null,
+    "pods_seen": 0,
+    "pods_seen_is_minimum": false,
+    "pods_now": 0,
+    "revision": null,
+    "first_seen_seconds_ago": 900,
+    "detected_seconds_ago": 800
+  },
+  "live": {
+    "target": {
+      "exists": true,
+      "replaced": false
+    },
+    "gitops": "none",
+    "opt_in": true,
+    "recent_proposal_for_fingerprint": false,
+    "deployment": null,
+    "workload": {
+      "kind": "ReplicaSet",
+      "name": "legacy-rs",
+      "desired": 3,
+      "ready": 1,
+      "updated": 3
+    },
+    "pods": [
+      {
+        "name": "legacy-rs-tp9bj",
+        "owner_kind": "ReplicaSet",
+        "owner_name": "legacy-rs",
+        "revision": null,
+        "phase": "Running",
+        "reason": null,
+        "node": "node-b",
+        "scheduled": {
+          "status": "True",
+          "reason": null
+        },
+        "restart_policy": "Always",
+        "failed_seconds_ago": null,
+        "containers": [
+          {
+            "name": "app",
+            "ready": true,
+            "ready_ever": true,
+            "waiting_reason": null,
+            "terminated_reason": null,
+            "last_terminated_reason": null,
+            "exit_code": null,
+            "restart_count": 0,
+            "memory_limit": "512Mi",
+            "has_cpu_request": true,
+            "image_pull_policy": "IfNotPresent",
+            "probes": {
+              "liveness": null,
+              "readiness": null,
+              "startup": null
+            }
+          }
+        ]
+      }
+    ],
+    "job": null,
+    "cronjob": null,
+    "claim": null,
+    "autoscaler": null
+  },
+  "label": {
+    "action": "inspect",
+    "params": {
+      "what": "quota"
+    }
+  },
+  "also_acceptable": [],
+  "why": "A ReplicaSet with no Deployment above it has 1 of 3 Pods and cannot create the rest; with no revision history to consider, the quota is the fixed read.",
+  "tags": [
+    "no-owner"
+  ]
+}
