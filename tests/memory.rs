@@ -12,24 +12,27 @@
 //! A control first checks that the shapes are hostile: the same body parsed as a plain
 //! `serde_json::Value` takes more than the bound of a `get`.
 //!
-//! No network, no cluster: the server is a function behind the client. Every value is fake.
+//! No cluster, and no network but loopback: the server answers on a loopback port, through the
+//! client the module builds (`live_reads::client`), the only one `read` takes. Every value is
+//! fake.
 
 use std::alloc::System;
 use std::collections::HashMap;
-use std::convert::Infallible;
 use std::sync::Arc;
 
 use bytes::Bytes;
 use cap::Cap;
-use kube::Client;
 use kurita::decision::{
     DeploymentAtDetection, Detection, Incident, IncidentObject, Listed, Missing, Namespace,
     ObjectKind, ObjectName, Read, Revision, Sample, Uid,
 };
 use kurita::live_reads::{
-    MAX_OBJECT_BYTES, MAX_PAGE_BYTES, MAX_PAGES, MAX_VALUE_BYTES, Names, PAGE_SIZE, Reading, read,
+    LiveClient, MAX_OBJECT_BYTES, MAX_PAGE_BYTES, MAX_PAGES, MAX_VALUE_BYTES, Names, PAGE_SIZE,
+    Reading, read,
 };
 use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 
 #[global_allocator]
 static HEAP: Cap<System> = Cap::new(System, usize::MAX);
@@ -159,31 +162,68 @@ struct Server {
     pages: Vec<Bytes>,
 }
 
-fn client(server: Server) -> Client {
-    let server = Arc::new(server);
-    let service = tower::service_fn(move |request: http::Request<kube::client::Body>| {
-        let path = request.uri().path().to_owned();
-        let query = request.uri().query().unwrap_or("");
+impl Server {
+    /// The body for a request target (path and query), or `None` for a `404`.
+    fn body(&self, target: &str) -> Option<Bytes> {
+        let (path, query) = target.split_once('?').unwrap_or((target, ""));
         let page = query
             .split('&')
             .find_map(|pair| pair.strip_prefix("continue=p"))
             .map_or(Some(0), |n| n.parse::<usize>().ok());
-        let body = if path.ends_with("/replicasets") {
-            page.and_then(|n| server.pages.get(n).cloned())
+        if path.ends_with("/replicasets") {
+            page.and_then(|n| self.pages.get(n).cloned())
         } else {
-            server.gets.get(&path).cloned()
-        };
-        let response = match body {
-            Some(body) => http::Response::new(kube::client::Body::from(body)),
-            None => {
-                let mut response = http::Response::new(kube::client::Body::empty());
-                *response.status_mut() = http::StatusCode::NOT_FOUND;
-                response
-            }
-        };
-        async move { Ok::<_, Infallible>(response) }
+            self.gets.get(path).cloned()
+        }
+    }
+}
+
+/// Serves `server` on a loopback port and returns the module's client for it. Must run inside the
+/// runtime, which runs the server's tasks while it runs the reads.
+fn client(server: Server) -> LiveClient {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = Arc::new(server);
+    tokio::spawn(async move {
+        let listener = TcpListener::from_std(listener).unwrap();
+        while let Ok((socket, _)) = listener.accept().await {
+            tokio::spawn(answer(socket, Arc::clone(&server)));
+        }
     });
-    Client::new(service, "default")
+    let config = kube::Config::new(format!("http://{address}").parse().unwrap());
+    kurita::live_reads::client(config).unwrap()
+}
+
+/// Answers the requests of one connection, HTTP/1.1 with keep-alive: the reads send only `GET`s,
+/// without a body. The bodies are built before the scenario and written from where they are.
+async fn answer(mut socket: TcpStream, server: Arc<Server>) {
+    let mut buffer = Vec::new();
+    let mut chunk = [0u8; 4096];
+    loop {
+        while let Some(end) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&buffer[..end]).into_owned();
+            buffer.drain(..end + 4);
+            let target = head.split(' ').nth(1).unwrap_or("");
+            let (status, body) = match server.body(target) {
+                Some(body) => ("200 OK", body),
+                None => ("404 Not Found", Bytes::new()),
+            };
+            let header = format!(
+                "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n",
+                body.len()
+            );
+            if socket.write_all(header.as_bytes()).await.is_err()
+                || socket.write_all(&body).await.is_err()
+            {
+                return;
+            }
+        }
+        match socket.read(&mut chunk).await {
+            Ok(0) | Err(_) => return,
+            Ok(n) => buffer.extend_from_slice(&chunk[..n]),
+        }
+    }
 }
 
 fn incident(detection: Detection) -> Incident {
@@ -212,7 +252,7 @@ fn within(
     runtime: &tokio::runtime::Runtime,
     label: &str,
     bound: usize,
-    client: &Client,
+    client: &LiveClient,
     incident: &Incident,
 ) -> Reading {
     let names = Names {
@@ -238,6 +278,7 @@ fn within(
 fn main() {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
+        .enable_io()
         .build()
         .unwrap();
     let _entered = runtime.enter();

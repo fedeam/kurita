@@ -130,7 +130,7 @@ async fn respond(mut reply: Reply) -> http::Response<FakeBody> {
 }
 
 struct Fake {
-    client: Client,
+    client: LiveClient,
     seen: Arc<Mutex<Vec<String>>>,
 }
 
@@ -163,7 +163,8 @@ fn fake(handler: impl Fn(&str, Option<&str>) -> Reply + Send + Sync + 'static) -
         async move { Ok::<_, Infallible>(respond(reply).await) }
     });
     Fake {
-        client: Client::new(service, "default"),
+        // The tests are inside the module, so they wrap their fake server's client directly.
+        client: LiveClient(Client::new(service, "default")),
         seen,
     }
 }
@@ -2253,7 +2254,7 @@ async fn a_list_is_read_page_by_page() {
     }
     let fake = serve(many);
     let ns = namespace();
-    let api = Api::new(&fake.client, &ns, Instant::now() + INCIDENT_DEADLINE);
+    let api = Api::new(&fake.client.0, &ns, Instant::now() + INCIDENT_DEADLINE);
     let mut count = 0;
     let result = api
         .list(Resource::ReplicaSets, |_| {
@@ -2282,7 +2283,7 @@ async fn a_token_of_the_api_servers_alphabet_is_sent_back() {
         _ => json_reply(&list_page(json!([item()]), Some(TOKEN))),
     });
     let ns = namespace();
-    let api = Api::new(&fake.client, &ns, Instant::now() + INCIDENT_DEADLINE);
+    let api = Api::new(&fake.client.0, &ns, Instant::now() + INCIDENT_DEADLINE);
     let result = api.list(Resource::ReplicaSets, |_| true).await;
     assert_eq!(result, Ok(()));
     assert_eq!(
@@ -2308,7 +2309,7 @@ async fn list_with(
 ) -> (Result<(), ListFailed>, usize, Fake) {
     let fake = fake(move |_, _| reply());
     let ns = namespace();
-    let api = Api::new(&fake.client, &ns, Instant::now() + INCIDENT_DEADLINE);
+    let api = Api::new(&fake.client.0, &ns, Instant::now() + INCIDENT_DEADLINE);
     let mut count = 0;
     let result = api
         .list(Resource::ReplicaSets, |_| {
@@ -2398,7 +2399,7 @@ async fn an_empty_list_and_an_empty_token_end_the_list() {
 async fn an_item_the_caller_cannot_map_fails_the_list() {
     let fake = fake(|_, _| json_reply(&list_page(json!([item(), item()]), None)));
     let ns = namespace();
-    let api = Api::new(&fake.client, &ns, Instant::now() + INCIDENT_DEADLINE);
+    let api = Api::new(&fake.client.0, &ns, Instant::now() + INCIDENT_DEADLINE);
     let mut count = 0;
     let result = api
         .list(Resource::ReplicaSets, |_| {
@@ -2484,8 +2485,10 @@ async fn requests_on_503(through_the_module: bool) -> usize {
         config.default_retry,
         "kube's default, which the module turns off"
     );
+    // The control is a plain `kube::Client`, which `read` does not take: its request is sent
+    // through the module's `Api` directly.
     let client = if through_the_module {
-        super::client(config).unwrap()
+        super::client(config).unwrap().0
     } else {
         Client::try_from(config).unwrap()
     };
@@ -2510,7 +2513,7 @@ async fn the_module_client_sends_one_request_per_read() {
 async fn get_with(reply: impl Fn() -> Reply + Send + Sync + 'static) -> Got {
     let fake = fake(move |_, _| reply());
     let ns = namespace();
-    let api = Api::new(&fake.client, &ns, Instant::now() + INCIDENT_DEADLINE);
+    let api = Api::new(&fake.client.0, &ns, Instant::now() + INCIDENT_DEADLINE);
     let got = api.get(Resource::Deployments, &name("web")).await;
     assert_eq!(fake.plan(), ["get deployments/web"]);
     got
@@ -2694,7 +2697,7 @@ async fn the_deadline_bounds_all_the_requests_of_an_incident() {
     let never = fake(|_, _| Reply::Never);
     let ns = namespace();
     let start = Instant::now();
-    let api = Api::new(&never.client, &ns, start + INCIDENT_DEADLINE);
+    let api = Api::new(&never.client.0, &ns, start + INCIDENT_DEADLINE);
     for _ in 0..5 {
         assert!(matches!(
             api.get(Resource::Pods, &name("web-abc")).await,
