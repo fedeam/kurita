@@ -17,11 +17,6 @@ name: CI
 # Needs one repository Actions variable, REPO_CLONE_URL: this repository's HTTP(S) clone URL as the
 # runner reaches it, without credentials. It is a variable so that no internal hostname is
 # written in this file, which is meant to be public.
-#
-# The expressions read Gitea's run context through its `github` name (`github.token`, `github.sha`,
-# `github.workflow`), which Gitea Actions provides for compatibility with GitHub's workflows;
-# kausa's copy of this file uses the `gitea` name for the same values. A hypothesis until the
-# first run on Gitea: if a value comes out empty, switch back to the `gitea` name.
 on:
   push:
     branches: [main]
@@ -36,7 +31,7 @@ on:
 # one runner pushed the ci job past the runner's job timeout. A run in progress is never cancelled;
 # a run still waiting is replaced by a newer one.
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ gitea.workflow }}
   cancel-in-progress: false
 
 jobs:
@@ -49,10 +44,10 @@ jobs:
           # The job's automatic token. On Gitea 1.23 it can read and write this repository (only
           # fork pull requests get a read-only one) and a workflow cannot narrow it; it is used
           # here only for the fetch and is unset before docker build.
-          TOKEN: ${{ github.token }}
+          TOKEN: ${{ gitea.token }}
           # The commit to check: the pushed commit; on the schedule, the latest commit of main (a
           # hypothesis to verify on the first scheduled run).
-          SHA: ${{ github.sha }}
+          SHA: ${{ gitea.sha }}
           # A credential problem fails the fetch instead of waiting forever for a username.
           GIT_TERMINAL_PROMPT: "0"
         run: |
@@ -107,10 +102,10 @@ jobs:
           # The job's automatic token. On Gitea 1.23 it can read and write this repository (only
           # fork pull requests get a read-only one) and a workflow cannot narrow it; it is used
           # here only for the fetch and is unset before docker build.
-          TOKEN: ${{ github.token }}
+          TOKEN: ${{ gitea.token }}
           # The commit to check: the pushed commit; on the schedule, the latest commit of main (a
           # hypothesis to verify on the first scheduled run).
-          SHA: ${{ github.sha }}
+          SHA: ${{ gitea.sha }}
           # A credential problem fails the fetch instead of waiting forever for a username.
           GIT_TERMINAL_PROMPT: "0"
         run: |
