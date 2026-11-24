@@ -7,7 +7,8 @@
 !rust-toolchain.toml
 !deny.toml
 !src/
-# The integration tests: Cargo.toml names tests/memory.rs, so the manifest needs it.
+# The integration tests: Cargo.toml names tests/memory.rs, so the manifest needs it in the ci and
+# build stages. This also brings tests/cases/, the cases the ci stage's tests read.
 !tests/
 # The license texts, which a test in src/main.rs compares.
 !LICENSE-MIT

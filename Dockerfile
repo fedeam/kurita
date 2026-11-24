@@ -193,6 +193,10 @@ ENV RUSTUP_AUTO_INSTALL=0 \
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY src ./src
+# Cargo.toml declares the memory test (tests/memory.rs), and cargo resolves every target when it
+# parses the manifest, so the build needs the file to exist. A release build compiles nothing of
+# tests/ into the binary.
+COPY tests ./tests
 RUN set -eu; \
     triple=$(cat /etc/kurita-triple); \
     cargo build --locked --release --target "$triple"; \
