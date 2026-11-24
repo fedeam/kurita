@@ -22,10 +22,12 @@
 //! - **Failures.** `404` on a `get` is [`Read::Gone`](crate::decision::Read::Gone). Anything else
 //!   that is not a `200` with the object asked for (denied, timed out, too large, malformed,
 //!   another object) is `Failed`, as is a read the plan needs but cannot make (a name the incident
-//!   does not carry). Nothing is retried.
+//!   does not carry). Each request is sent once: the caller builds the client without kube's
+//!   retry layer (`Config::default_retry = false`, see `docs/reference/live-reads.md`).
 //! - **Bounds.** Each request: [`REQUEST_TIMEOUT`], and [`MAX_OBJECT_BYTES`] or [`MAX_PAGE_BYTES`].
-//!   Each incident: [`INCIDENT_DEADLINE`] for all its requests, [`MAX_PAGES`] pages of
-//!   [`PAGE_SIZE`] objects in a list, [`MAX_WALK_READS`] owner reads in the GitOps walk.
+//!   Each object's JSON value: [`MAX_VALUE_BYTES`]. Each incident: [`INCIDENT_DEADLINE`] for all
+//!   its requests, [`MAX_PAGES`] pages of [`PAGE_SIZE`] objects in a list, [`MAX_WALK_READS`]
+//!   owner reads in the GitOps walk. The memory this bounds is in `docs/reference/live-reads.md`.
 
 mod api;
 mod gitops;
@@ -52,15 +54,23 @@ use gitops::Meta;
 use template::Tracker;
 
 /// Objects per list request (`limit`). With [`MAX_PAGE_BYTES`], a page of ten objects of about
-/// 3 MiB of JSON each still fits.
+/// 800 KiB of JSON each still fits.
 pub const PAGE_SIZE: usize = 10;
 /// List requests per list: [`PAGE_SIZE`] × 500 = 5000 objects. A namespace with more ReplicaSets
 /// than that is unreadable.
 pub const MAX_PAGES: usize = 500;
-/// The largest list page read, in bytes.
-pub const MAX_PAGE_BYTES: usize = 32 << 20;
-/// The largest object read by `get`, in bytes.
-pub const MAX_OBJECT_BYTES: usize = 16 << 20;
+/// The largest list page read, in bytes: ten ordinary ReplicaSets take some tens of KiB; this
+/// holds ten of about 800 KiB, or two at [`MAX_OBJECT_BYTES`]. A larger page fails the list.
+pub const MAX_PAGE_BYTES: usize = 8 << 20;
+/// The largest object read by `get`, in bytes. etcd stores at most 1.5 MiB per object by default,
+/// and the JSON the API server writes adds the field names, which the stored form encodes as
+/// numbers; 4 MiB leaves room for that (H1 in `docs/reference/live-reads.md`). A larger object
+/// fails its read.
+pub const MAX_OBJECT_BYTES: usize = 4 << 20;
+/// The heap the JSON value of one object, from a `get` or a list item, may take, as the reads
+/// count it (strings, array buffers, the nodes of each object). A value built for it can take 50
+/// to 80 times its JSON, an ordinary one a few times; past this, its read fails.
+pub const MAX_VALUE_BYTES: usize = 8 << 20;
 /// The longest continue token sent back, in bytes.
 pub const MAX_CONTINUE_BYTES: usize = 4 << 10;
 /// The longest one request may take, from sending it to the last byte of its body.

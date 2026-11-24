@@ -12,6 +12,11 @@ It returns the core's `Observations` and the target's `managed_by`, and never fa
 fails is `Failed` in the observations, and the core decides what that means
 ([0006](../adr/0006-security-model-and-action-catalog.md) point 5).
 
+Two sections are provisional, not reference: the
+[Choices the ADRs leave open](#choices-the-adrs-leave-open) are settled when
+[0008](../adr/0008-contract-with-kausa.md) is accepted, and the [Hypotheses](#hypotheses) by the
+measurement of v0.1 in kind.
+
 ## Permissions
 
 Only reads of [0006](../adr/0006-security-model-and-action-catalog.md) point 11, in the incident's
@@ -46,9 +51,9 @@ with a UID; a read is "the owner" when it answers that UID.
 | `D001` to `D007`, `D009`, `D010` (Pod detections) | 1. `get pods/<sample Pod>` | The incident carries a sample Pod |
 | | 2. `get deployments/<object>` | The Pod read has the sample's UID, the owner is a Deployment, and the row has `rollout-undo` (`D001` to `D005`) or the Pod is under the controller kausa saw |
 | | 3. `list replicasets` | The Deployment read is the owner, and either the Pod's controller is a ReplicaSet (the owner check), or the change since detection needs the newest ReplicaSet: a `rollout-undo` row, the failure seen live, no missing-data flag, the sample's controller a ReplicaSet with a revision, and the live revision equal to it or absent |
-| `D008` | `get jobs/<regarding>`, or `get jobs/<object>` | `regarding` names a Job; else the object is a Job with a UID |
+| `D008` | `get jobs/<regarding>`, or `get jobs/<object>` | `regarding` names a Job; else the object is a Job with a UID. Nothing when the object is a Job without a UID, even if `regarding` names a Job, nor when `regarding` is of another kind |
 | `D011` | 1. `get deployments/<object>` | The object is a Deployment with a UID |
-| | 2. `get replicasets/<regarding>`, or `list replicasets` | The Deployment read is the owner, or the object is a ReplicaSet. `regarding` names a ReplicaSet: that one; no `regarding` and an object with a UID: the list, keeping the owner's ReplicaSets, or the object itself when it is a ReplicaSet; `regarding` of another kind: nothing more |
+| | 2. `get replicasets/<regarding>`, or `list replicasets` | The object is a Deployment or a ReplicaSet, and the Deployment read, when made, is the owner. `regarding` names a ReplicaSet: that one, also when the object is a Deployment without a UID (no Deployment read then); no `regarding` and an object with a UID: the list, keeping the owner's ReplicaSets, or the object itself when it is a ReplicaSet; `regarding` of another kind: nothing more |
 | `D012` | `get persistentvolumeclaims/<object>` | The object is a PersistentVolumeClaim with a UID |
 | `D013` | `get horizontalpodautoscalers/<object>` | The object is a HorizontalPodAutoscaler with a UID |
 | `D014` | 1. `get deployments/<object>` | The object is a Deployment with a UID |
@@ -68,17 +73,24 @@ The `Observations` a detection never reads stay `Failed`; no row looks at them.
 |---|---|---|
 | `PAGE_SIZE` | 10 objects | The `limit` of each list request |
 | `MAX_PAGES` | 500 pages | The list requests of one list: 5000 objects; one more page is `Failed` |
-| `MAX_PAGE_BYTES` | 32 MiB | One list page's body, read frame by frame and dropped past the cap |
-| `MAX_OBJECT_BYTES` | 16 MiB | One `get`'s body |
-| `MAX_CONTINUE_BYTES` | 4 KiB | The continue token sent back |
+| `MAX_PAGE_BYTES` | 8 MiB | One list page's body, read frame by frame and dropped past the cap: ten objects of about 800 KiB, or two at `MAX_OBJECT_BYTES` |
+| `MAX_OBJECT_BYTES` | 4 MiB | One `get`'s body: etcd's default limit of 1.5 MiB per object, with room for the field names the JSON adds (H1) |
+| `MAX_VALUE_BYTES` | 8 MiB | The heap the JSON value of one object (a `get`'s, or one list item's) may take, counted while it is built; past it the value is not built and the read fails |
+| `MAX_CONTINUE_BYTES` | 4 KiB | The continue token sent back, which must also be base64url (`A-Z`, `a-z`, `0-9`, `-`, `_`, `=`), the form the API server writes: it goes into the request's URL, which kube's trace layer records |
 | `REQUEST_TIMEOUT` | 10 s | One request, from sending it to the last byte of its body |
 | `INCIDENT_DEADLINE` | 30 s | All the requests of one incident: one that would start after it is not sent, one running at it is cut |
 | `MAX_WALK_READS` | 4 | The owner reads of the GitOps walk |
 | `MAX_OWNERS` | 8 | The owner references of one object the walk follows; more is `unknown` |
 | `MAX_CONTAINERS` | 256 | The containers of one Pod, init containers included; more is malformed |
 
-Nothing is retried. The timeout wraps the client's whole `send`, so a retry layer in the client
-the caller passes would still end at it.
+The module sends each request once. **The caller must build the client without kube's retry
+layer** (`Config::default_retry = false`): kube's default adds one that resends a `429`, `503` or
+`504` up to 15 times, honouring `Retry-After`. The timeout wraps the client's whole `send`, so such
+a layer would still end at it, but each request of the module could then be up to 16 HTTP
+requests. The binary that will call `read` sets it where it builds the client, in the change that
+wires the reads; the test `a_client_without_the_default_retry_sends_one_request_per_read` builds a
+client from a `Config` against a loopback server that answers `503`, and counts one request
+without the layer and more than one with it.
 
 **Time.** One incident's reads take at most `INCIDENT_DEADLINE`, 30 s, plus the mapping of what
 was already read. Each request takes at most 10 s, and less when the deadline comes first.
@@ -86,7 +98,8 @@ was already read. Each request takes at most 10 s, and less when the deadline co
 **Requests.** A namespace of N ReplicaSets costs ceil(N / 10) list requests, at least one, at most
 500 (a namespace with more than 5000 ReplicaSets is unreadable: `Failed`). A namespace of N Pods
 costs none: Pods are only read by name. The most requests one incident can send are 1 + 1 + 500 +
-4 = 506 (a Pod detection), in practice fewer, since the deadline cuts them first.
+4 = 506 (a Pod detection), in practice fewer, since the deadline cuts them first; as many HTTP
+requests with the client the caller must pass (above).
 
 ## What each answer becomes
 
@@ -97,7 +110,8 @@ costs none: Pods are only read by name. The most requests one incident can send 
 | Any other status (`401`, `403`, `410`, `500`...) | `Failed` | `Failed` |
 | A timeout, the deadline, a body past its cap, a transport error | `Failed` | `Failed` |
 | Malformed: not JSON, trailing data, another object, a field the core needs missing or of the wrong shape | `Failed` | `Failed`, for the whole list |
-| A page with more than `PAGE_SIZE` items, a continue token past its cap, more than `MAX_PAGES` pages | — | `Failed` |
+| A value past `MAX_VALUE_BYTES` (the object, or one item) | `Failed` | `Failed`, for the whole list |
+| A page with more than `PAGE_SIZE` items, an item of another namespace or with none, a continue token past its cap or outside its alphabet, more than `MAX_PAGES` pages | — | `Failed` |
 
 The body of a status other than `200` is never read. Every string of an object becomes an enum, a
 flag, a number or a validated name in `src/live_reads/map.rs`; nothing of the cluster's text is
@@ -109,9 +123,10 @@ maps to the enum's "other" value, never to a known one. `404` may also mean the 
 
 `managed_by` ([0006](../adr/0006-security-model-and-action-catalog.md) point 6) comes from the
 target and every owner up its chain, breadth first, through ReplicaSets, Deployments and Jobs
-only. The target is what the plan read: the sample Pod, the Job, the claim, the autoscaler, the
-ReplicaSet `D011` names (or the first kept one with `ReplicaFailure`), else the Deployment. An
-object the plan already read is not read again.
+only. The target is what the plan read: the sample Pod, the Job, the claim, the autoscaler; for
+`D011`, the ReplicaSet `regarding` names, or without `regarding` the first kept ReplicaSet with
+`ReplicaFailure`, else the object itself when it is a ReplicaSet the list kept, else the
+Deployment. An object the plan already read is not read again.
 
 | Marker | Counts as |
 |---|---|
@@ -130,7 +145,7 @@ and `managed_by` is `unknown`, never absent:
 
 | Target | Established when |
 |---|---|
-| The sample Pod | It answers the sample's UID |
+| The sample Pod | It answers the sample's UID, and the Deployment, when the plan reads it, answers the object's UID |
 | The Deployment (Pod detections, `D011`, `D014`) | It answers the object's UID |
 | The Job (`D008`) | It answers the object's UID when the Job is the object, and `regarding`'s UID when the incident carries one |
 | The ReplicaSet `regarding` names (`D011`) | It answers `regarding`'s UID when there is one, the object's UID when the object is a ReplicaSet, and, under a Deployment object with a UID, its controller is that UID; a `regarding` of another kind establishes nothing |
@@ -143,49 +158,76 @@ Deployment when the ReplicaSet `regarding` names is not established. The test
 
 ## Memory
 
-A list is read one page at a time: the page's bytes, then its items deserialized one by one, each
-mapped to the core's types and dropped before the next, then the page's bytes dropped before the
-next page is requested. What stays is the kept ReplicaSets as typed values, what the walk needs of
-each (its UID, three flags and up to eight owners), and at most two Pod templates for the
-comparison.
+The worst memory of one incident's reads follows from the code alone: from the caps on the wire
+and from the budget each JSON value is built under, whatever the server sends and whatever shape a
+workload's writer gives an object.
 
-Worst case of one incident, as arithmetic:
+**What is held.** A body is read frame by frame into a buffer that doubles but never past the cap:
+at most the cap, and less than twice the cap while it grows (the old buffer and the new one). The
+JSON parser's scratch for escaped strings holds at most one string, shorter than the body: at most
+twice the body, three times while it grows. Each value, a `get`'s object or one list item, is built
+under a budget of `MAX_VALUE_BYTES` that charges what the value asks of the heap: a string its
+bytes, a key its bytes, an array its buffer (the old and the new one while it grows), an object one
+B-tree node of 728 bytes for its first entry and 146 bytes for each further one (a node other than
+the root holds at least five entries, since the map only grows). A value that would pass the budget
+is not built: its read fails. A list is read one page at a time: the page's bytes, then its items
+one by one, each mapped to the core's types and dropped before the next, then the page dropped
+before the next page is requested. What stays across pages is the kept ReplicaSets as typed values,
+what the walk needs of each (its UID, three flags and up to eight owners), and at most two Pod
+templates for the comparison, each moved out of its item.
 
-- the page's bytes: at most 32 MiB;
-- the item being mapped, as a JSON value: its size times the expansion of a JSON value (H1, H2);
-- the two templates the comparison keeps: each at most one item's value;
-- the kept ReplicaSets: at most 5000 × (about 350 B for the typed value with a 253-byte name +
-  about 2.5 KiB for eight owners with 253-byte names) ≈ 14 MiB; about 1 MiB for 5000 ordinary
-  ones (one owner, short names);
-- a `get`: at most 16 MiB of bytes and the object's value, dropped once mapped, before the next.
+With O = `MAX_OBJECT_BYTES` = 4 MiB, P = `MAX_PAGE_BYTES` = 8 MiB, V = `MAX_VALUE_BYTES` = 8 MiB:
 
-With H1 and H2 the three values come to at most 3 × 9 MiB × 16 ≈ 432 MiB, so one incident stays
-under about 480 MiB, against about 1 MiB for a namespace of ordinary objects. Without H1, the
-bound is the caps alone: three values of objects of up to 32 MiB of JSON.
+- **A `get`:** the body, the scratch and the value: O + 3O + V = 4O + V = **24 MiB**, dropped once
+  mapped, before the next request.
+- **The kept ReplicaSets, K:** 5000 × (about 350 B for the typed value with a 253-byte name, and
+  about 2.5 KiB for eight owners with 253-byte names) ≈ 13.4 MiB, under **16 MiB** with the growth
+  of the vectors and the map; about 1 MiB for 5000 ordinary ones (one owner, short names).
+- **A list page:** the page, the scratch, the item being built and the two templates kept:
+  P + 3P + V + 2V + K = 4P + 3V + K = 32 + 24 + 16 = **72 MiB**.
+- **After the list:** the comparison of the two templates, after the page is dropped (2V and a
+  vector of at most V), and the walk's `get`s with K kept: K + 4O + V = 40 MiB at most.
+
+So one incident's reads hold at most about **72 MiB**, against about 1 MiB for a namespace of
+ordinary objects. The bound counts the bytes asked of the allocator: its size classes and
+fragmentation, the frame hyper has in flight and the runtime come on top, and are small against it.
+
+`tests/memory.rs` pins it: a counting global allocator, in that test binary only, caps the heap at
+the bound plus 1 MiB around each scenario, so passing the bound aborts the test. The scenarios are
+the shapes that expand most at the caps (`env` entries of `{"name":"a"}` and `{"a":0}`, arrays of
+`[]` and of `""`, an annotation that is all escapes), a list whose two templates are near the
+budget, an item past the budget (the list fails), and 5000 ReplicaSets with eight 253-byte owners
+each. Measured on 2026-11-24 (debug build), as the process's highest heap less the heap at the
+scenario's start, an upper bound: at most 9 MiB for the `get`s against 24 MiB, and 22 MiB for the
+lists against 72 MiB. The same bodies built as a plain `serde_json::Value` take 64 to 332 MiB,
+which the test prints as its control.
 
 **What a workload's writer controls.** Whoever can create ReplicaSets or Pods in a watched
-namespace chooses their number and size, up to the API server's limits and quotas. That writer can
-make the reads of an incident `Failed` (more than 5000 ReplicaSets, or pages slow enough to reach
-the deadline), which the core turns into `needs-human{unreadable}`, and can make each page and
-item as large as the server accepts. That writer cannot make kurita read more than the caps per
-body, more than 500 pages, more than 4 owners, or longer than 30 s per incident, and cannot make a
-read of another namespace, another resource or another verb. The expansion of one item's value is
-bounded only by the item's size, that is by the server's limit (H1); concurrency across incidents
-is the caller's, in a later part.
+namespace chooses their number, size and shape, up to the API server's limits and quotas. That
+writer can make the reads of an incident `Failed` (more than 5000 ReplicaSets, an object past a
+cap or a value past its budget, or pages slow enough to reach the deadline), which the core turns
+into `needs-human{unreadable}`. That writer cannot make kurita hold more than the bound above,
+read more than 500 pages or 4 owners, or read longer than 30 s per incident, and cannot make a
+read of another namespace, another resource or another verb. Concurrency across incidents is the
+caller's, in a later part.
 
 ## Hypotheses
 
-Not measured without a cluster; kind comes in a later part.
+Not measured without a cluster; kind comes in a later part. None of them bears on the memory bound
+above, which follows from the code; each decides only whether an object is read or `Failed`, or
+how long a read takes.
 
-- **H1. An object's JSON is at most about 9 MiB.** etcd rejects a write over 1.5 MiB by default
-  (`--max-request-bytes`), and the JSON the API server returns can be larger than the stored form:
-  field names, and string escaping, up to six bytes per byte. Measure: in kind, create a
-  ReplicaSet as large as the server accepts (environment variables or arguments), and record the
-  size of its JSON in a `list` page and in a `get`.
-- **H2. A JSON value takes 1 to 2 times its JSON for ordinary objects, and at most about 16 times
-  for one built for it** (an array of empty strings costs 3 bytes of JSON and 32 bytes of value).
-  Measure: a counting global allocator in a test that maps such objects, recording the peak; then
-  in kind, a heap profile of the reads against a namespace of 5000 large ReplicaSets.
+- **H1. An object's JSON is at most 4 MiB, and a page of ten ordinary ReplicaSets at most 8 MiB.**
+  etcd rejects a write over 1.5 MiB by default (`--max-request-bytes`), and the JSON the API
+  server returns can be larger than the stored form: the field names, and string escaping. If it
+  is false, a larger object, or a page of ten objects of more than about 800 KiB, fails its read.
+  Measure: in kind, create a ReplicaSet as large as the server accepts (environment variables or
+  arguments), and record the size of its JSON in a `list` page and in a `get`.
+- **H2. The value of an ordinary object takes a few times its JSON, well under `MAX_VALUE_BYTES`.**
+  The budget stops values built to expand (50 to 80 times their JSON); an ordinary object of
+  1.5 MiB that expanded as much would fail its read too. Measure: `tests/memory.rs`'s counting
+  allocator over objects exported from kind (Deployments, ReplicaSets and Pods of ordinary charts,
+  with fake values), recording each value's budget used against its JSON size.
 - **H3. A page of 10 ReplicaSets comes back in well under 60 ms**, so that 5000 ReplicaSets fit
   in the deadline. Measure: in kind, time a full list of 5000 ReplicaSets through the module.
 - **H4. The API server ignores the empty query pair** in kube 4.2's list path (`?&limit=10`), as

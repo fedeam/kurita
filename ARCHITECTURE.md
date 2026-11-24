@@ -29,11 +29,12 @@ and no release wires them before 0008 is accepted.
 | `src/decision/rows.rs` | The candidates of each catalogue row in order, as one type per row whose variants are the only outcomes it can give | A row's candidates change (an ADR first) |
 | `src/decision/tests.rs`, `src/decision/tests/` | The unit tests: each row, rule and guard holding and failing, the missing-data cases, and the identification of the owner, and the walk of every detection checked against the allowed table in `src/decision/tests/allowed.rs`, transcribed from the ADRs, with its invariants recomputed from the inputs and the change since detection transcribed from 0008 point 4 on its own | Any of the above changes; `src/decision/tests/allowed.rs` only when an ADR changes the catalogue |
 | `src/live_reads/mod.rs` | `read`: one incident, its names, a Kubernetes client and the extra GitOps marker keys to the core's `Observations` and `managed_by`. The read plan per detection, derived from the core's checks, and the bounds (page size, byte caps, timeout, deadline, walk length) | A row of the core reads a new object, or a bound changes ([Live reads](docs/reference/live-reads.md) in the same change) |
-| `src/live_reads/api.rs` | The requests: `get` and paginated `list` on the six resources of ADR 0006 §11 only, in the incident's namespace, with the timeout, the deadline and the byte caps; a list page deserialized item by item; no body read but a `200`'s | A resource or a verb is added (an ADR first) |
+| `src/live_reads/api.rs` | The requests: `get` and paginated `list` on the six resources of ADR 0006 §11 only, in the incident's namespace, with the timeout, the deadline and the byte caps; a list page deserialized item by item; each JSON value built under its heap budget; no body read but a `200`'s | A resource or a verb is added (an ADR first) |
 | `src/live_reads/map.rs` | Each object's JSON to the core's typed values, field by field: every string to an enum, a flag, a number or a validated name | The core's live types change |
 | `src/live_reads/template.rs` | The comparison of the newest and the previous ReplicaSets' Pod templates, while the list is read; only the typed `TemplateDiff` leaves | The core's `TemplateDiff` changes |
 | `src/live_reads/gitops.rs` | `managed_by` (ADR 0006 §6): the markers of the target and its owners, through ReplicaSets, Deployments and Jobs only, with a bounded walk | A marker or the walk changes (an ADR first) |
-| `src/live_reads/tests.rs` | The request-level tests against a fake API service (no network): the read plan of every detection, checked request by request and against the core with every read made, the permissions of every request, the pagination, the timeouts, the deadline and the failures | Any of the above changes |
+| `src/live_reads/tests.rs` | The request-level tests against a fake API service (no network but one loopback test of kube's retry layer): the read plan of every detection, checked request by request and against the core with every read made, the permissions of every request, the pagination, the timeouts, the deadline and the failures | Any of the above changes |
+| `tests/memory.rs` | The memory bound of the live reads ([Live reads](docs/reference/live-reads.md), Memory): a counting global allocator caps the heap at the stated bound while the reads map the shapes that expand most, at the caps | A cap, the value budget or what the reads keep changes |
 | `Cargo.toml`, `Cargo.lock` | The crate: its dependencies, each with its reason (the Kubernetes client and what the live reads use of it), `publish = false`, `unsafe_code = "forbid"`, the release profile | A dependency is added (with its reason in the pull request) |
 | `rust-toolchain.toml` | The Rust release, with clippy and rustfmt; the `Dockerfile`'s `rust` image names the same release | Dependabot moves both together |
 | `deny.toml` | The dependency policy: licenses, advisories, bans, sources (crates.io only) | A dependency brings a new license or source (with its reason) |
@@ -54,8 +55,9 @@ join this list as the code that keeps each one lands.
 1. **The binary reads nothing and connects to nothing** as of 2026-11-24: no file, no environment
    variable, no network, no cluster. It does not call the live reads; the change that wires them
    follows [0006. Propose from a closed, typed catalog checked again on live objects, and leave
-   execution to a later ADR bounded by an admission policy](docs/adr/0006-security-model-and-action-catalog.md),
-   which decides what v0.1 reads and writes, and waits for 0008 to be accepted.
+   execution to a later ADR bounded by an admission
+   policy](docs/adr/0006-security-model-and-action-catalog.md), which decides what v0.1 reads and
+   writes, and waits for 0008 to be accepted.
 2. **No `unsafe` code** (`unsafe_code = "forbid"` in `Cargo.toml`).
 3. **Every dependency passes `deny.toml`**, and comes from crates.io, built with `--locked`.
 4. **The checks that run no crate code come first** in the `ci` target (secret scan, formatting,
@@ -68,9 +70,10 @@ join this list as the code that keeps each one lands.
    `delete-evicted-pods`, and nothing runs the core before ADR 0008 is accepted.
 7. **The live reads only read, only what 0006 §11 grants, and only in the incident's namespace:**
    `get` and `list` on the six resources of `src/live_reads/api.rs`, never `watch`, never a write.
-   Every request has a timeout and a byte cap, one incident's requests a deadline, a list a
-   number of pages, the GitOps walk a number of reads; nothing is retried. No text of the cluster
-   leaves `src/live_reads/`: only the core's typed values.
+   Every request has a timeout and a byte cap, every JSON value a heap budget, one incident's
+   requests a deadline, a list a number of pages, the GitOps walk a number of reads; the module
+   sends each request once, and its caller builds the client without kube's retry layer. No text
+   of the cluster leaves `src/live_reads/`: only the core's typed values.
 8. **What the build downloads is pinned:** images by digest, Actions by commit SHA, downloaded
    tools by version and SHA-256, crates by version and checksum in `Cargo.lock`. Only the Debian
    packages of the images, the RustSec advisory database and the crates.io index are fetched

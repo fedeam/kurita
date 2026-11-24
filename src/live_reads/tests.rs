@@ -999,6 +999,22 @@ async fn d008_reads_the_job_regarding_names() {
     assert!(plan.is_empty());
     let (plan, _) = run(incident(Detection::D008, K::Job, None), names("nightly")).await;
     assert!(plan.is_empty());
+    // A Job object without a UID: nothing, even when `regarding` names a Job (`check::job`
+    // needs the object's UID first); with the UID, the Job `regarding` names.
+    let mut job_object = regarding_job(RegardingKind::Job);
+    job_object.object = IncidentObject {
+        kind: K::Job,
+        uid: None,
+    };
+    let mut both = names("nightly");
+    both.regarding = Some(name("nightly"));
+    let (plan, reading) = run(job_object.clone(), both.clone()).await;
+    assert!(plan.is_empty());
+    assert_eq!(reading.observations.job, Read::Failed);
+    job_object.object.uid = Some(uid(JOB));
+    let (plan, reading) = run(job_object, both).await;
+    assert_eq!(plan, ["get jobs/nightly"]);
+    assert!(matches!(reading.observations.job, Read::Found(_)));
 }
 
 #[tokio::test]
@@ -1039,6 +1055,36 @@ async fn d011_reads_the_replica_set_or_the_list() {
         kept.iter().map(|rs| rs.uid).collect::<Vec<_>>(),
         [uid(RS_NEW)]
     );
+
+    // A Deployment object without a UID: no Deployment read (`check::replica_failure` skips it),
+    // and still the ReplicaSet `regarding` names; the Deployment the walk reads after is not an
+    // observation.
+    let mut no_uid = with_regarding.clone();
+    no_uid.object.uid = None;
+    let (plan, reading) = run(no_uid, regarding_names.clone()).await;
+    assert_eq!(plan, ["get replicasets/web-new", "get deployments/web"]);
+    assert!(matches!(reading.observations.replica_set, Read::Found(_)));
+    assert_eq!(reading.observations.deployment, Read::Failed);
+
+    // A ReplicaSet object without `regarding`: the GitOps target is that ReplicaSet itself,
+    // so its own markers count. Flux on it, none on the Deployment: `flux`.
+    let mut marked = world();
+    let mut rs = marked.get("replicasets", "web-new").unwrap().clone();
+    rs["metadata"]["labels"] = json!({"kustomize.toolkit.fluxcd.io/name": "web"});
+    marked.put(rs);
+    let mut deployment = marked.get("deployments", "web").unwrap().clone();
+    drop(
+        deployment["metadata"]["annotations"]
+            .as_object_mut()
+            .unwrap()
+            .remove("argocd.argoproj.io/tracking-id"),
+    );
+    marked.put(deployment);
+    let fake = serve(marked);
+    let itself = incident(Detection::D011, K::ReplicaSet, Some(RS_NEW));
+    let reading = read(&fake.client, &itself, &names("web-new"), &[]).await;
+    assert_eq!(fake.plan(), [LIST, "get deployments/web"]);
+    assert_eq!(reading.managed_by, Some(ManagedBy::Flux));
 
     // A regarding of another kind, or an owner of another kind: nothing after the owner.
     let mut other_kind = with_regarding;
@@ -1849,6 +1895,32 @@ async fn a_list_is_read_page_by_page() {
     );
 }
 
+#[tokio::test]
+async fn a_token_of_the_api_servers_alphabet_is_sent_back() {
+    // The form the API server writes: base64url of a JSON document, with or without padding.
+    const TOKEN: &str = "eyJ2IjoibWV0YS5rOHMuaW8vdjEiLCJydiI6MTIzLCJzdGFydCI6IndlYi0xIn0_-=";
+    let fake = fake(|_, query| match query {
+        Some(q) if q.contains("continue=") => json_reply(&list_page(json!([item()]), None)),
+        _ => json_reply(&list_page(json!([item()]), Some(TOKEN))),
+    });
+    let ns = namespace();
+    let api = Api::new(&fake.client, &ns, Instant::now() + INCIDENT_DEADLINE);
+    let result = api.list(Resource::ReplicaSets, |_| true).await;
+    assert_eq!(result, Ok(()));
+    assert_eq!(
+        fake.plan(),
+        [
+            LIST.to_owned(),
+            format!("{LIST}&continue={}", TOKEN.replace('=', "%3D"))
+        ]
+    );
+}
+
+/// The least a list item is: an object of the namespace read.
+fn item() -> Value {
+    json!({"metadata": {"namespace": NS}})
+}
+
 fn list_page(items: Value, next: Option<&str>) -> Value {
     json!({"apiVersion": "apps/v1", "kind": "ReplicaSetList", "metadata": {"continue": next}, "items": items})
 }
@@ -1872,7 +1944,7 @@ async fn list_with(
 #[tokio::test(start_paused = true)]
 async fn a_list_that_never_ends_stops_at_max_pages() {
     let (result, count, fake) =
-        list_with(|| json_reply(&list_page(json!([{}]), Some("again")))).await;
+        list_with(|| json_reply(&list_page(json!([item()]), Some("again")))).await;
     assert_eq!(result, Err(ListFailed));
     assert_eq!(count, MAX_PAGES);
     assert_eq!(fake.seen().len(), MAX_PAGES);
@@ -1880,11 +1952,24 @@ async fn a_list_that_never_ends_stops_at_max_pages() {
 
 #[tokio::test]
 async fn malformed_pages_fail_the_list() {
-    let eleven: Vec<Value> = (0..=PAGE_SIZE).map(|_| json!({})).collect();
+    let eleven: Vec<Value> = (0..=PAGE_SIZE).map(|_| item()).collect();
     let long_token = "t".repeat(MAX_CONTINUE_BYTES + 1);
     let pages = [
         list_page(json!(eleven), None),
         list_page(json!([]), Some(&long_token)),
+        // A token outside the alphabet the API server writes (base64url and `=`).
+        list_page(json!([]), Some("a b")),
+        list_page(json!([]), Some("a/b")),
+        list_page(json!([]), Some("a+b")),
+        list_page(json!([]), Some("a%2Fb")),
+        list_page(json!([]), Some("a&b=c")),
+        list_page(json!([]), Some("a\nb")),
+        list_page(json!([]), Some("\u{e9}")),
+        json!({"apiVersion": "apps/v1", "kind": "ReplicaSetList", "metadata": {"continue": 1}, "items": []}),
+        // An item of another namespace, or of none.
+        list_page(json!([{"metadata": {"namespace": "other"}}]), None),
+        list_page(json!([item(), {"metadata": {}}]), None),
+        list_page(json!([{}]), None),
         json!({"apiVersion": "apps/v1", "kind": "PodList", "items": []}),
         json!({"apiVersion": "v1", "kind": "ReplicaSetList", "items": []}),
         json!({"kind": "ReplicaSetList", "items": []}),
@@ -1933,7 +2018,7 @@ async fn an_empty_list_and_an_empty_token_end_the_list() {
 
 #[tokio::test]
 async fn an_item_the_caller_cannot_map_fails_the_list() {
-    let fake = fake(|_, _| json_reply(&list_page(json!([{"a": 1}, {"b": 2}]), None)));
+    let fake = fake(|_, _| json_reply(&list_page(json!([item(), item()]), None)));
     let ns = namespace();
     let api = Api::new(&fake.client, &ns, Instant::now() + INCIDENT_DEADLINE);
     let mut count = 0;
@@ -1977,6 +2062,62 @@ async fn a_page_larger_than_the_cap_is_not_read_whole() {
     let (result, _, _) =
         list_with(|| Reply::Body(200, FakeBody::Claims(MAX_PAGE_BYTES as u64 + 1))).await;
     assert_eq!(result, Err(ListFailed));
+}
+
+/// The HTTP requests one `get` sends to a loopback server that answers every request `503` with
+/// `Retry-After: 0`, through a client built from a `Config` as the binary will build it.
+async fn requests_on_503(default_retry: bool) -> usize {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let count = Arc::new(Mutex::new(0usize));
+    let counted = Arc::clone(&count);
+    let server = tokio::spawn(async move {
+        loop {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let counted = Arc::clone(&counted);
+            tokio::spawn(async move {
+                let mut buffer = Vec::new();
+                let mut chunk = [0u8; 4096];
+                loop {
+                    let Ok(n) = socket.read(&mut chunk).await else {
+                        return;
+                    };
+                    if n == 0 {
+                        return;
+                    }
+                    buffer.extend_from_slice(&chunk[..n]);
+                    while let Some(end) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
+                        buffer.drain(..end + 4);
+                        *counted.lock().unwrap() += 1;
+                        let reply = b"HTTP/1.1 503 Service Unavailable\r\nRetry-After: 0\r\nContent-Length: 0\r\n\r\n";
+                        if socket.write_all(reply).await.is_err() {
+                            return;
+                        }
+                    }
+                }
+            });
+        }
+    });
+    let mut config = kube::Config::new(format!("http://{address}").parse().unwrap());
+    config.default_retry = default_retry;
+    let client = Client::try_from(config).unwrap();
+    let ns = namespace();
+    // A short deadline: the retries of the control stop at it.
+    let api = Api::new(&client, &ns, Instant::now() + Duration::from_secs(1));
+    let got = api.get(Resource::Deployments, &name("web")).await;
+    assert!(matches!(got, Got::Failed));
+    server.abort();
+    *count.lock().unwrap()
+}
+
+#[tokio::test]
+async fn a_client_without_the_default_retry_sends_one_request_per_read() {
+    // What the caller must pass (live-reads.md, Bounds): `default_retry = false`, one request.
+    assert_eq!(requests_on_503(false).await, 1);
+    // The control: kube's default retries a `503` up to 15 times, under the module's timeout.
+    assert!(requests_on_503(true).await > 1);
 }
 
 async fn get_with(reply: impl Fn() -> Reply + Send + Sync + 'static) -> Got {
@@ -2046,6 +2187,80 @@ async fn get_failures() {
     assert!(matches!(get_with(streamed).await, Got::Failed));
     let announced = || Reply::Body(200, FakeBody::Claims(MAX_OBJECT_BYTES as u64 + 1));
     assert!(matches!(get_with(announced).await, Got::Failed));
+}
+
+/// `count` objects of one key, the shape whose value takes the most heap per byte of JSON.
+fn many_objects(count: usize) -> Value {
+    Value::Array((0..count).map(|_| json!({"a": 0})).collect())
+}
+
+#[tokio::test]
+async fn a_value_past_its_budget_is_a_failed_read_never_gone() {
+    // Each `{"a": 0}` is charged a whole B-tree node: 8000 of them fit in `MAX_VALUE_BYTES`,
+    // 10000 do not, with about 80 KiB of JSON.
+    let mut fits = deployment_object(Some(1), 1, Some(1), None);
+    fits["spec"]["extra"] = many_objects(8000);
+    assert!(matches!(
+        get_with(move || json_reply(&fits)).await,
+        Got::Found(_)
+    ));
+    let mut past = deployment_object(Some(1), 1, Some(1), None);
+    past["spec"]["extra"] = many_objects(10_000);
+    assert!(serde_json::to_vec(&past).unwrap().len() < MAX_OBJECT_BYTES / 32);
+    assert!(matches!(
+        get_with(move || json_reply(&past)).await,
+        Got::Failed
+    ));
+
+    // In a list, each item has its own budget: an item past it fails the list.
+    let mut fits = item();
+    fits["spec"] = many_objects(8000);
+    let page = list_page(json!([fits.clone(), fits]), None);
+    let (result, count, _) = list_with(move || json_reply(&page)).await;
+    assert_eq!((result, count), (Ok(()), 2));
+    let mut past = item();
+    past["spec"] = many_objects(10_000);
+    let page = list_page(json!([past]), None);
+    let (result, count, _) = list_with(move || json_reply(&page)).await;
+    assert_eq!((result, count), (Err(ListFailed), 0));
+
+    // Through the reads: the Deployment past its budget is `Failed`, which the core stops on as
+    // unreadable, not as replaced.
+    let mut big = world();
+    let mut deployment = big.get("deployments", "web").unwrap().clone();
+    deployment["spec"]["extra"] = many_objects(10_000);
+    big.put(deployment);
+    let fake = serve(big);
+    let reading = read(
+        &fake.client,
+        &incident(Detection::D014, ObjectKind::Deployment, Some(DEPLOY)),
+        &names("web"),
+        &[],
+    )
+    .await;
+    assert_eq!(reading.observations.deployment, Read::Failed);
+    assert_eq!(reading.managed_by, Some(ManagedBy::Unknown));
+}
+
+#[tokio::test]
+async fn the_value_built_under_the_budget_is_the_value_serde_json_parses() {
+    let extra = br#"{"s": "plain", "e": "tab\there \"quoted\" \u00e9 \ud83d\ude00 \\",
+        "\u006bey": [1, -2, 18446744073709551615, -9223372036854775808, 1.5, -0.0, 1e300, 2E-3],
+        "dup": 1, "dup": [true, false, null], "nested": [[[]], {}, {"a": {"b": [{}]}}],
+        "big": [{"a": 0}, {"b": 0}, {"c": 0}, {"d": 0}, {"e": 0}, {"f": 0}, {"g": 0}, {"h": 0}],
+        "wide": {"k01": 1, "k02": 2, "k03": 3, "k04": 4, "k05": 5, "k06": 6, "k07": 7,
+            "k08": 8, "k09": 9, "k10": 10, "k11": 11, "k12": 12, "k13": 13, "k14": 14}}"#;
+    let good = serde_json::to_vec(&deployment_object(Some(1), 1, Some(1), None)).unwrap();
+    // The deployment's JSON, with `extra` spliced in as written.
+    let mut body = good[..good.len() - 1].to_vec();
+    body.extend_from_slice(b", \"extra\": ");
+    body.extend_from_slice(extra);
+    body.push(b'}');
+    let expected: Value = serde_json::from_slice(&body).unwrap();
+    let Got::Found(value) = get_with(move || bytes_reply(200, body.clone())).await else {
+        panic!("not found");
+    };
+    assert_eq!(value, expected);
 }
 
 #[tokio::test]

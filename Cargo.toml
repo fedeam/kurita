@@ -22,13 +22,18 @@ publish = false
 # came with the live reads (src/live_reads/), at kausa's versions, with only the features they use.
 [dependencies]
 # The Kubernetes client the live reads send their requests through, and kube-core's request
-# builder for the paths and the list parameters. No default features: no TLS and no runtime are
-# compiled in; the binary that will build a client from a kubeconfig adds TLS with that change.
+# builder for the paths and the list parameters. No default features, so no TLS crate is compiled
+# in; the binary that will build a client from a kubeconfig adds TLS with that change. The `client`
+# feature still brings, through kube-client, its `config` feature (the kubeconfig reader and its
+# exec-plugin authentication) and tokio's `rt`, `net`, `signal` and `sync`; the live reads use none
+# of these, only a `Client` they are given (built without kube's retry layer: see
+# docs/reference/live-reads.md, Bounds).
 kube = { version = "4.2.0", default-features = false, features = ["client"] }
 # The Kubernetes API types under kube-core, which needs one API version selected: the oldest this
 # release supports, as kausa's. The live reads map JSON themselves and use none of these types.
 k8s-openapi = { version = "0.28.0", default-features = false, features = ["v1_32"] }
-# The timeout of each request and the deadline of one incident's reads.
+# The timeout of each request and the deadline of one incident's reads: the only feature kurita
+# asks for (kube-client enables more, above).
 tokio = { version = "1.54.1", default-features = false, features = ["time"] }
 # The request type the client sends, and the trait that reads a response body frame by frame, so
 # its size is capped while it arrives. Both already under kube.
@@ -41,12 +46,23 @@ serde = { version = "1.0.229", default-features = false, features = ["std"] }
 serde_json = "1.0.154"
 
 [dev-dependencies]
-# The tests' runtime, with a paused clock for the timeouts.
-tokio = { version = "1.54.1", default-features = false, features = ["macros", "rt", "test-util", "time"] }
+# The tests' runtime, with a paused clock for the timeouts, and a loopback listener (`net`,
+# `io-util`) for the one test that needs a client built from a `Config`: the retry layer's.
+tokio = { version = "1.54.1", default-features = false, features = ["io-util", "macros", "net", "rt", "test-util", "time"] }
 # The fake API server of the tests: a function as a service, no network.
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 # The fake API server's response bodies: a body that stalls, for the timeouts.
 bytes = "1.12.1"
+# The heap counter of `tests/memory.rs`: a global allocator that counts and can cap the bytes
+# allocated, so the test checks the memory bound without unsafe code of its own (`unsafe_code` is
+# forbidden). `stats` adds the high-water mark it prints. No dependencies.
+cap = { version = "0.1.2", features = ["stats"] }
+
+# The memory test sets its own global allocator and runs its scenarios in order, one process,
+# with no other test's allocations in its count.
+[[test]]
+name = "memory"
+harness = false
 
 # The binary in the image: one optimized, stripped executable. A panic aborts, so it ends the
 # process instead of unwinding.

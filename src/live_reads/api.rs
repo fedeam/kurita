@@ -1,12 +1,20 @@
 //! The requests: one `get` or one paginated `list` on one of the six resources of 0006 §11, in the
-//! incident's namespace, each with a timeout, under the deadline of the incident's reads. No
-//! retry, no `watch`, no write, and no other resource: [`Resource`] is the whole list.
+//! incident's namespace, each with a timeout, under the deadline of the incident's reads. Each is
+//! sent once (the caller's client has no retry layer); no `watch`, no write, and no other
+//! resource: [`Resource`] is the whole list.
 //!
 //! A response is read only when its status is `200`, and only up to a byte cap; the body of any
 //! other status is never read, so no text of the server reaches kurita. What comes back is a JSON
-//! value, or a list's items one at a time, for the mapping to type.
+//! value, or a list's items one at a time, for the mapping to type, each built under a budget of
+//! [`MAX_VALUE_BYTES`] of heap: a value that would take more is not built, and its read fails.
+//!
+//! The memory one request holds follows from these caps alone, whatever the server sends: the body
+//! (at most its cap, and as much again while the buffer grows), the parser's scratch for escaped
+//! strings (at most twice the body, three times while it grows), and the value. The arithmetic is
+//! in `docs/reference/live-reads.md` (Memory); `tests/memory.rs` measures it.
 
 use std::future::poll_fn;
+use std::mem::size_of;
 use std::pin::Pin;
 
 use http_body::Body as _;
@@ -15,11 +23,12 @@ use kube::client::Body;
 use kube::core::Request;
 use kube::core::params::{GetParams, ListParams};
 use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
-use serde_json::Value;
+use serde_json::{Map, Number, Value};
 use tokio::time::{Instant, timeout_at};
 
 use super::{
-    MAX_CONTINUE_BYTES, MAX_OBJECT_BYTES, MAX_PAGE_BYTES, MAX_PAGES, PAGE_SIZE, REQUEST_TIMEOUT,
+    MAX_CONTINUE_BYTES, MAX_OBJECT_BYTES, MAX_PAGE_BYTES, MAX_PAGES, MAX_VALUE_BYTES, PAGE_SIZE,
+    REQUEST_TIMEOUT,
 };
 use crate::decision::{Namespace, ObjectName};
 
@@ -135,9 +144,16 @@ impl<'a> Api<'a> {
             Response::NotFound => return Got::Gone,
             Response::Other => return Got::Failed,
         };
-        let Ok(value) = serde_json::from_slice::<Value>(&bytes) else {
+        let mut deserializer = serde_json::Deserializer::from_slice(&bytes);
+        let mut budget = Budget::new(MAX_VALUE_BYTES);
+        let Ok(value) = Budgeted(&mut budget).deserialize(&mut deserializer) else {
             return Got::Failed;
         };
+        if deserializer.end().is_err() {
+            return Got::Failed;
+        }
+        // The parser's scratch and the body, before the value is mapped.
+        drop(deserializer);
         drop(bytes);
         if is_object(&value, resource, name, self.namespace) {
             Got::Found(value)
@@ -174,6 +190,7 @@ impl<'a> Api<'a> {
             let mut page = Page {
                 list_kind: resource.kind(),
                 api_version: resource.api_version(),
+                namespace: self.namespace.as_str(),
                 item: &mut item,
             };
             let mut deserializer = serde_json::Deserializer::from_slice(&bytes);
@@ -181,6 +198,7 @@ impl<'a> Api<'a> {
                 .deserialize(&mut deserializer)
                 .map_err(|_| ListFailed)?;
             deserializer.end().map_err(|_| ListFailed)?;
+            drop(deserializer);
             drop(bytes);
             match next {
                 Some(next) => token = Some(next),
@@ -221,25 +239,187 @@ enum Response {
     Other,
 }
 
-/// Reads a body frame by frame, giving up as soon as it passes `cap` bytes.
+/// Reads a body frame by frame, giving up as soon as it passes `cap` bytes. The buffer doubles as
+/// it fills but never past `cap`, so it holds at most `cap` bytes, and less than `2 × cap` while it
+/// grows (the old buffer and the new one).
 async fn read_capped(mut body: Body, cap: usize) -> Option<Vec<u8>> {
-    if body.size_hint().lower() > cap as u64 {
+    let announced = body.size_hint().lower();
+    if announced > cap as u64 {
         return None;
     }
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(usize::try_from(announced).ok()?);
     loop {
         match poll_fn(|cx| Pin::new(&mut body).poll_frame(cx)).await {
             None => return Some(out),
             Some(Err(_)) => return None,
             Some(Ok(frame)) => {
                 if let Ok(data) = frame.into_data() {
-                    if out.len() + data.len() > cap {
+                    let len = out.len() + data.len();
+                    if len > cap {
                         return None;
+                    }
+                    if len > out.capacity() {
+                        let grown = len.max(out.capacity() * 2).min(cap);
+                        out.reserve_exact(grown - out.len());
                     }
                     out.extend_from_slice(&data);
                 }
             }
         }
+    }
+}
+
+/// The heap a JSON value may still take, in bytes.
+struct Budget {
+    left: usize,
+}
+
+impl Budget {
+    fn new(bytes: usize) -> Self {
+        Budget { left: bytes }
+    }
+
+    fn charge<E: de::Error>(&mut self, bytes: usize) -> Result<(), E> {
+        match self.left.checked_sub(bytes) {
+            Some(left) => {
+                self.left = left;
+                Ok(())
+            }
+            None => Err(E::custom("the value is over its budget")),
+        }
+    }
+
+    fn refund(&mut self, bytes: usize) {
+        self.left += bytes;
+    }
+}
+
+/// The keys of one node of the standard library's B-tree, which a [`Map`] is (serde_json without
+/// `preserve_order`): `B = 6`, at most `2B - 1` keys per node.
+const NODE_KEYS: usize = 11;
+/// The largest node of a [`Map`]: an internal node, that is a leaf (its parent pointer, two `u16`
+/// and padding, then eleven keys and eleven values) and twelve child pointers: 728 bytes.
+const NODE_BYTES: usize = 16
+    + NODE_KEYS * (size_of::<String>() + size_of::<Value>())
+    + (NODE_KEYS + 1) * size_of::<usize>();
+/// What one more entry of a [`Map`] costs, at most, beyond its key's text and its value's heap: a
+/// node that is not the root holds at least `B - 1 = 5` keys, since the tree only grows here (an
+/// insert splits a full node of eleven into two of at least five), so `n` entries take at most
+/// `1 + n / 5` nodes: [`NODE_BYTES`] for the first entry, and a fifth of it for each entry.
+const ENTRY_BYTES: usize = NODE_BYTES.div_ceil(5);
+
+/// A JSON value built while its heap is charged to a [`Budget`]: a string its bytes, an array the
+/// buffer it holds (the old one and the new one while it grows), an object its B-tree nodes
+/// ([`NODE_BYTES`], [`ENTRY_BYTES`]). Numbers, booleans and `null` live in the value itself. Past
+/// the budget, the deserialization fails and what was built is dropped.
+struct Budgeted<'b>(&'b mut Budget);
+
+impl<'de> DeserializeSeed<'de> for Budgeted<'_> {
+    type Value = Value;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Value, D::Error> {
+        deserializer.deserialize_any(self)
+    }
+}
+
+impl<'de> Visitor<'de> for Budgeted<'_> {
+    type Value = Value;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a JSON value")
+    }
+
+    fn visit_bool<E: de::Error>(self, value: bool) -> Result<Value, E> {
+        Ok(Value::Bool(value))
+    }
+
+    fn visit_i64<E: de::Error>(self, value: i64) -> Result<Value, E> {
+        Ok(Value::Number(value.into()))
+    }
+
+    fn visit_u64<E: de::Error>(self, value: u64) -> Result<Value, E> {
+        Ok(Value::Number(value.into()))
+    }
+
+    fn visit_f64<E: de::Error>(self, value: f64) -> Result<Value, E> {
+        // As serde_json builds it: a number that is not finite is `null`.
+        Ok(Number::from_f64(value).map_or(Value::Null, Value::Number))
+    }
+
+    fn visit_str<E: de::Error>(self, value: &str) -> Result<Value, E> {
+        self.0.charge(value.len())?;
+        Ok(Value::String(value.to_owned()))
+    }
+
+    fn visit_string<E: de::Error>(self, value: String) -> Result<Value, E> {
+        self.0.charge(value.capacity())?;
+        Ok(Value::String(value))
+    }
+
+    fn visit_unit<E: de::Error>(self) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_none<E: de::Error>(self) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {
+        let mut items: Vec<Value> = Vec::new();
+        while let Some(item) = seq.next_element_seed(Budgeted(&mut *self.0))? {
+            if items.len() == items.capacity() {
+                // The old buffer and the new one, while the array grows; then the new one only.
+                let old = items.capacity() * size_of::<Value>();
+                let grown = (items.capacity() * 2).max(4);
+                self.0.charge(grown * size_of::<Value>())?;
+                items.reserve_exact(grown - items.len());
+                self.0
+                    .charge((items.capacity() - grown) * size_of::<Value>())?;
+                self.0.refund(old);
+            }
+            items.push(item);
+        }
+        Ok(Value::Array(items))
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
+        let mut object = Map::new();
+        while let Some(key) = map.next_key_seed(BudgetedKey(&mut *self.0))? {
+            let node = if object.is_empty() { NODE_BYTES } else { 0 };
+            self.0.charge(node + ENTRY_BYTES)?;
+            let value = map.next_value_seed(Budgeted(&mut *self.0))?;
+            object.insert(key, value);
+        }
+        Ok(Value::Object(object))
+    }
+}
+
+/// An object's key, its bytes charged to the [`Budget`].
+struct BudgetedKey<'b>(&'b mut Budget);
+
+impl<'de> DeserializeSeed<'de> for BudgetedKey<'_> {
+    type Value = String;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<String, D::Error> {
+        deserializer.deserialize_str(self)
+    }
+}
+
+impl Visitor<'_> for BudgetedKey<'_> {
+    type Value = String;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a key")
+    }
+
+    fn visit_str<E: de::Error>(self, key: &str) -> Result<String, E> {
+        self.0.charge(key.len())?;
+        Ok(key.to_owned())
+    }
+
+    fn visit_string<E: de::Error>(self, key: String) -> Result<String, E> {
+        self.0.charge(key.capacity())?;
+        Ok(key)
     }
 }
 
@@ -258,6 +438,7 @@ fn is_object(value: &Value, resource: Resource, name: &ObjectName, namespace: &N
 struct Page<'f, F> {
     list_kind: &'static str,
     api_version: &'static str,
+    namespace: &'f str,
     item: &'f mut F,
 }
 
@@ -281,16 +462,22 @@ impl<'de, F: FnMut(Value) -> bool> Visitor<'de> for &mut Page<'_, F> {
         let (mut kind, mut api_version, mut items, mut token) = (false, false, false, None);
         while let Some(key) = map.next_key::<KeyName>()? {
             match key {
+                // Compared where they are, not copied.
                 KeyName::Kind => {
-                    let value: String = map.next_value()?;
-                    kind = value.strip_suffix("List") == Some(self.list_kind);
+                    kind = map.next_value_seed(Equals {
+                        text: self.list_kind,
+                        suffix: "List",
+                    })?;
                 }
                 KeyName::ApiVersion => {
-                    let value: String = map.next_value()?;
-                    api_version = value == self.api_version;
+                    api_version = map.next_value_seed(Equals {
+                        text: self.api_version,
+                        suffix: "",
+                    })?;
                 }
                 KeyName::Items if !items => {
                     map.next_value_seed(Items {
+                        namespace: self.namespace,
                         item: &mut *self.item,
                     })?;
                     items = true;
@@ -306,6 +493,32 @@ impl<'de, F: FnMut(Value) -> bool> Visitor<'de> for &mut Page<'_, F> {
             return Err(de::Error::custom("not the list asked for"));
         }
         Ok(token)
+    }
+}
+
+/// Whether a string is `text` followed by `suffix`, without copying it.
+struct Equals {
+    text: &'static str,
+    suffix: &'static str,
+}
+
+impl<'de> DeserializeSeed<'de> for Equals {
+    type Value = bool;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<bool, D::Error> {
+        deserializer.deserialize_str(self)
+    }
+}
+
+impl Visitor<'_> for Equals {
+    type Value = bool;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a string")
+    }
+
+    fn visit_str<E: de::Error>(self, value: &str) -> Result<bool, E> {
+        Ok(value.strip_suffix(self.suffix) == Some(self.text))
     }
 }
 
@@ -340,8 +553,10 @@ impl<'de> de::Deserialize<'de> for KeyName {
     }
 }
 
-/// A page's `items`: at most `PAGE_SIZE`, each handed to the caller and dropped.
+/// A page's `items`: at most `PAGE_SIZE`, each built under its own budget, checked to be in the
+/// namespace asked for, handed to the caller and dropped.
 struct Items<'f, F> {
+    namespace: &'f str,
     item: &'f mut F,
 }
 
@@ -363,10 +578,16 @@ impl<'de, F: FnMut(Value) -> bool> Visitor<'de> for Items<'_, F> {
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
         let mut count = 0usize;
-        while let Some(value) = seq.next_element::<Value>()? {
+        loop {
+            let mut budget = Budget::new(MAX_VALUE_BYTES);
+            let Some(value) = seq.next_element_seed(Budgeted(&mut budget))? else {
+                break;
+            };
             count += 1;
-            // The server returns at most `limit` items: more is not the answer asked for.
-            if count > PAGE_SIZE || !(self.item)(value) {
+            // The server returns at most `limit` items, all in the namespace asked for: anything
+            // else is not the answer asked for.
+            let namespace = value.pointer("/metadata/namespace").and_then(Value::as_str);
+            if count > PAGE_SIZE || namespace != Some(self.namespace) || !(self.item)(value) {
                 return Err(de::Error::custom("item"));
             }
         }
@@ -382,7 +603,10 @@ impl<'de, F: FnMut(Value) -> bool> Visitor<'de> for Items<'_, F> {
     }
 }
 
-/// A list's `metadata`: only `continue`, which is sent back with the next page and not kept.
+/// A list's `metadata`: only `continue`, which is sent back with the next page and not kept. The
+/// token is cluster text that reaches the request's URL, and the client's trace span records the
+/// URL: only a token in the alphabet the API server writes (base64url, and `=`) of at most
+/// [`MAX_CONTINUE_BYTES`] is accepted, and anything else fails the list before it is copied.
 struct ListMeta;
 
 impl<'de> DeserializeSeed<'de> for ListMeta {
@@ -404,19 +628,52 @@ impl<'de> Visitor<'de> for ListMeta {
         let mut token = None;
         while let Some(key) = map.next_key::<MetaKey>()? {
             match key {
-                MetaKey::Continue => {
-                    let value: Option<String> = map.next_value()?;
-                    token = value.filter(|t| !t.is_empty());
-                }
+                MetaKey::Continue => token = map.next_value_seed(Token)?,
                 MetaKey::Other => {
                     map.next_value::<IgnoredAny>()?;
                 }
             }
         }
-        if token.as_ref().is_some_and(|t| t.len() > MAX_CONTINUE_BYTES) {
-            return Err(de::Error::custom("continue"));
-        }
         Ok(token)
+    }
+}
+
+/// A continue token: `null` or empty is none; checked before it is copied.
+struct Token;
+
+impl<'de> DeserializeSeed<'de> for Token {
+    type Value = Option<String>;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
+        deserializer.deserialize_option(self)
+    }
+}
+
+impl<'de> Visitor<'de> for Token {
+    type Value = Option<String>;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a continue token")
+    }
+
+    fn visit_none<E: de::Error>(self) -> Result<Self::Value, E> {
+        Ok(None)
+    }
+
+    fn visit_unit<E: de::Error>(self) -> Result<Self::Value, E> {
+        Ok(None)
+    }
+
+    fn visit_some<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
+        deserializer.deserialize_str(self)
+    }
+
+    fn visit_str<E: de::Error>(self, token: &str) -> Result<Self::Value, E> {
+        let alphabet = |b: &u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'=');
+        if token.len() > MAX_CONTINUE_BYTES || !token.as_bytes().iter().all(alphabet) {
+            return Err(E::custom("continue"));
+        }
+        Ok(Some(token.to_owned()).filter(|t| !t.is_empty()))
     }
 }
 

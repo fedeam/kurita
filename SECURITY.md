@@ -35,10 +35,12 @@ cluster ([Live reads](docs/reference/live-reads.md)), but the binary does not ca
 chart, no image is published and no permission is requested. The attack surface today is the
 build and the supply chain:
 
-- **Dependencies:** the Kubernetes client `kube` (only its `client` feature: no TLS and no runtime
-  compiled in) with `k8s-openapi`, `tokio` (only `time`), `http`, `http-body`, `serde` and
-  `serde_json`, at the versions kausa uses; 130 crates besides kurita in `Cargo.lock`, the
-  test-only ones included. `deny.toml` admits crates only from crates.io, with permissive
+- **Dependencies:** the Kubernetes client `kube` (only its `client` feature, which also compiles
+  in kube-client's kubeconfig reader with its exec-plugin authentication and tokio's runtime,
+  network and signal parts; no TLS crate) with `k8s-openapi`, `tokio` (kurita asks only for
+  `time`), `http`, `http-body`, `serde` and `serde_json`, at the versions kausa uses; 131 crates
+  besides kurita in `Cargo.lock`, the test-only ones included (`cap`, the memory test's heap
+  counter, among them). `deny.toml` admits crates only from crates.io, with permissive
   licenses (`BSD-3-Clause` and `Unicode-3.0` were added for two of them, each with its reason in
   the file) and no known advisory; `cargo audit` checks the RustSec database. The build downloads
   them from crates.io, checked against the checksums in `Cargo.lock`.
@@ -60,8 +62,9 @@ The permissions of v0.1, in short (the exact rules are in 0006, point 11):
   and HorizontalPodAutoscalers, never with `watch`. [0008](docs/adr/0008-contract-with-kausa.md),
   proposed and not accepted, adds `list` and `watch` on kausa's incidents, never on a workload.
   The live reads use `get` on all six and `list` on ReplicaSets only, in the incident's
-  namespace, each request with a timeout and a byte cap and nothing retried
-  ([Live reads](docs/reference/live-reads.md)); a test checks every request they can send.
+  namespace, each request with a timeout and a byte cap and sent once, through a client the caller
+  must build without kube's retry layer ([Live reads](docs/reference/live-reads.md)); a test
+  checks every request they can send.
 - **Writes:** core Events (`create`), its own Lease, and its record, whose rules wait for `0008`,
   proposed and not accepted.
   No verb that changes a workload.

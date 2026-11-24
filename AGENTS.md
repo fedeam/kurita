@@ -89,10 +89,11 @@ cargo run --locked -- --help
 
 `rust-toolchain.toml` pins the compiler; rustup installs it the first time `cargo` runs in the
 checkout. The binary reads nothing and connects to nothing. The code is `src/main.rs` (the
-binary) and the decision core under `src/decision/` (a library the binary does not call yet),
-each with its unit tests: the core's are in `src/decision/tests.rs` and `src/decision/tests/`.
-`tests/` holds the frozen measurement cases of [0007](docs/adr/0007-the-decider.md), which the
-build does not read.
+binary), the decision core under `src/decision/` and the live reads that feed it under
+`src/live_reads/` (a library the binary does not call yet), each with its unit tests: the core's
+are in `src/decision/tests.rs` and `src/decision/tests/`, the live reads' in
+`src/live_reads/tests.rs`, and their memory bound in `tests/memory.rs`. `tests/cases/` holds the
+frozen measurement cases of [0007](docs/adr/0007-the-decider.md), which the build does not read.
 
 ## Verification (same as CI)
 
