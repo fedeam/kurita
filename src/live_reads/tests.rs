@@ -881,8 +881,9 @@ async fn pod_detections_stop_where_the_core_stops() {
     assert_eq!(reading.managed_by, Some(ManagedBy::Unknown));
 }
 
-/// The judge's cases: the Deployment read fails or is gone, and the Pod's live chain no longer
-/// passes through it (its ReplicaSet is an orphan, annotated by Argo CD in the last case). The
+/// Three cases, for D001 and D003: the Deployment's read is denied (`403`) or gone (`404`), and the
+/// Pod's live chain no longer passes through it (its ReplicaSet is an orphan, annotated by Argo CD
+/// in the last case). The
 /// incident's object is not established, so `managed_by` is `unknown`, never absent nor the
 /// orphan's tool, and the Deployment is not read a second time.
 #[tokio::test]
