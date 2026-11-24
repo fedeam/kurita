@@ -153,7 +153,12 @@ kurita parses each Incident strictly against its own copy of that schema. An Inc
 unknown detection, a field whose shape or bounds differ, or another version is ignored whole and
 counted in a counter by reason (this ADR proposes the name `kurita_incidents_ignored_total`; the
 reference page fixes it with the code); a field kurita does not know is skipped and
-counted, so that kausa can add fields within `v1alpha1`. The namespace is taken from
+counted, so that kausa can add fields within `v1alpha1`. The parse also checks `metadata.name`
+against the `spec`: an Incident not named `kausa.<fingerprint>.<firstSeenUnix>` of its own
+`fingerprint` and `firstSeen` in Unix seconds (`firstSeen` is RFC 3339 in UTC to the second) is
+ignored and counted in the same way, so the Remediation's name of point 2 follows from either. Of
+an ignored Incident kurita logs the namespace and the name, which the API server validated as
+names, and the reason from a closed list; nothing of its `spec`. The namespace is taken from
 `metadata.namespace` only: the `spec` has no namespace. kurita reads no label or annotation of an
 Incident, since the schema does not bound them.
 
@@ -341,9 +346,12 @@ kausa did not report": the list is read only for the Deployment of an incident k
 and no Pod in it becomes a target. E3 would take a Pod's failure time from live data, not from
 kausa; which live field gives it is open ("Not verified").
 
-For `D001` to `D005`, the live sample Pod, read by its name, must still be controlled by a
-ReplicaSet the incident's Deployment controls; if it is not, or it is gone, no acting id is
-recorded: the row's acting candidates are skipped and its next candidate applies.
+For `D001` to `D005`, the live sample Pod is read by its name. If it is gone, or read with
+another UID, the outcome is `none{target-replaced}` before any candidate, as 0006 point 5 has for
+a replaced target: the next candidate would be an `inspect` of that Pod, which cannot be named
+once it is gone. If it is there with its UID but no longer controlled by a ReplicaSet the
+incident's Deployment controls, no acting id is recorded: the row's acting candidates are skipped
+and its next candidate applies.
 
 ### 6. Event incidents about a workload
 
@@ -399,7 +407,10 @@ The records are kept by age, `remediations.days` days (default 7, at least 1, si
 windows are 6 hours and less and G3's is a day), and capped at 500. The cap is on what kurita
 creates: while its count of Remediations is 500 or more, kurita creates none, so it claims and
 decides nothing new; the Incident is skipped and counted in point 1's counter with its own reason,
-and is decided later only if a slot frees while it is still younger than 6 hours. kurita's sweep
+and is decided later only if a slot frees while it is still younger than 6 hours. kurita keeps
+that count as it keeps the windows': from the list at the start of its term and its own creates
+and deletes, so records others create during a term count towards the cap from the next term's
+list (kurita has no `watch` on `remediations`, point 7). kurita's sweep
 never deletes a record younger than 6 hours by `creationTimestamp`, the longest budget window: at
 the cap (500 or more records), it deletes the oldest record older than 6 hours to make room, and the
 age limit, at least a day, never reaches inside the window. The cap is shared across namespaces, as
@@ -408,9 +419,12 @@ kausa's ADR 0014 says of its own: it protects the datastore, not fairness.
 So eviction and retention never remove a record that a budget window still counts, and neither can
 widen the budget, whatever the count is and whoever filled the cap. The cost: 500 records younger
 than 6 hours, from one tenant's volume of incidents or forged, silence kurita across the cluster
-until the oldest of them passes 6 hours; kausa still notifies. A forged record cannot push a genuine
-one out. The resource is part of kurita's chart, so turning it off or uninstalling deletes the
-records; the execution ADR revisits retention for that reason, since G3 would count from them.
+until the oldest of them passes 6 hours, and for as long as new ones come: one record every
+21,600 / 500 = 43.2 seconds holds the cap, since the sweep deletes no record younger than 6 hours.
+Forged records silence kurita from its next term, by the count above; kausa still notifies. A
+forged record cannot push a genuine one out. The resource is part of kurita's chart, so turning
+it off or uninstalling deletes the records; the execution ADR revisits retention for that reason,
+since G3 would count from them.
 
 ### 9. Without kausa, and out of step
 
@@ -489,8 +503,15 @@ a new create, or a create with any valid `spec`.
   kurita's proposal budget, by every record it makes kurita create that counts (point 8);
   suppress an undo proposal, or let one through, by forging the revisions of point 4; push
   kausa's sweep past its target of 500, so that it deletes older Incidents of every namespace,
-  younger than 6 hours included (kausa's ADR 0028); and make kausa send nothing about it, since
-  kausa reports only from what it holds in memory.
+  younger than 6 hours included (kausa's ADR 0028); bring kurita to its cap of 500 Remediations
+  younger than 6 hours with Incidents that nothing in this contract bounds for that writer, since
+  kurita decides and records each one, which silences kurita across the cluster for as long as it
+  goes on (point 8); take first, with a name that matches its `spec` (point 1), the name of an
+  Incident kausa is about to create, whose create then fails, is logged and counted, and is not
+  retried (kausa's ADR 0028); and make kausa send nothing about it, since kausa reports only from
+  what it holds in memory. kausa's ADR 0028 says a ResourceQuota on
+  `count/incidents.kausa.fedeam.com` in a namespace bounds what that namespace can hold, against
+  writers of Incidents, and does not bound kausa's table.
 - **A writer of Remediations in N can:** make kausa send one false "kurita proposed X", where X is
   an action id allowed for a real incident kausa detected in N, at most once per Incident and
   within kausa's bound on `remediation` messages: at most the value of `--notify-max-per-hour`
@@ -504,9 +525,12 @@ a new create, or a create with any valid `spec`.
     `creationTimestamp`, which the writer cannot set; this only moves kurita towards not
     proposing;
   - fill the cap of 500 with records younger than 6 hours, which silences kurita across the
-    cluster until the oldest of them passes 6 hours (point 8), again towards not proposing; a
-    forged record does not push a genuine one out, since the sweep deletes no record younger than
-    6 hours;
+    cluster from its next term (point 8) until the oldest of them passes 6 hours, and for as long
+    as the writer goes on: one create every 21,600 / 500 = 43.2 seconds holds the cap, again
+    towards not proposing; a forged record does not push a genuine one out, since the sweep
+    deletes no record younger than 6 hours. A ResourceQuota on
+    `count/remediations.kurita.fedeam.com` in N would bound how many records N holds, kurita's
+    own creates there included, but not the cap, which counts every namespace (not verified);
   - delete Remediations: for each deleted record whose Incident still exists and is younger than 6
     hours, kurita's next term decides that Incident once more, and a later Incident of the same
     namespace and fingerprint inside the window is counted without the deleted record (point 3).
@@ -528,7 +552,8 @@ owner kausa holds for a Pod of N it has seen.
   which spends kurita's budget for its namespace and fingerprint if that outcome counts (point 8),
   and takes a place in kausa's table of created Incidents (point 1). 500 of them in 6 hours stop
   new Incidents in every namespace until the oldest of them passes 6 hours, and for as long as
-  the writer goes on: one create every 6 × 3,600 / 500 = 43.2 seconds holds the stop. With
+  the writer goes on: one create every 6 × 3,600 / 500 = 43.2 seconds holds the stop. The records
+  kurita makes of those Incidents also bring it to its cap of 500 (point 8) for as long. With
   `--dedup-hours` at 6 or more each of those creates takes a new fingerprint; with less, fewer
   fingerprints do, down to one fingerprint that recurs when `--dedup-hours` is set to `0`.
 - **And a sent `remediation` message** "kurita proposed needs-human" about an object the writer
@@ -549,9 +574,13 @@ owner kausa holds for a Pod of N it has seen.
   confirms; `needs-human{unreadable}` for a read that fails; and, once the read confirms the
   failure, `needs-human{cooldown}` or `needs-human{budget}` and the row's own outcomes, such as
   `inspect`.
-- **What it cannot:** an Event alone never yields an acting id, since kurita records one only after
-  a live read confirms the target's UID (point 2); it reaches nothing outside N; and it is bounded
-  by kausa's create gate and table (point 1) and by kausa's bound on `remediation` messages.
+- **What it chooses, and what it reaches:** every object it chooses, and every "kurita proposed
+  needs-human" it gets sent, is in N; an Event alone never yields an acting id, since kurita
+  records one only after a live read confirms the target's UID (point 2). Outside N it has one
+  effect, towards silence: it stops kausa's new Incidents, and with them kurita's proposals, in
+  every namespace, for as long as it makes kausa create one Incident every 43.2 seconds (above);
+  kausa still writes its Events and posts its `detected` messages. It is bounded by kausa's
+  create gate and table (point 1) and by kausa's bound on `remediation` messages.
 
 **Already true before this contract, and out of its scope:** editors of kausa's namespace can read
 the webhook's Secret and post anything to the receiver directly; and anyone who can create Events
@@ -685,6 +714,10 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   before this ADR is accepted. kurita never reads Nodes (0006 point 11), so it does not know the
   Pod's node, and a Remediation is namespaced while a Node is not. The decision core names the
   Pod today.
+- **What a ResourceQuota on `count/remediations.kurita.fedeam.com` bounds** (trust statement):
+  how many records a namespace holds, kurita's own creates there included, and not the cap. From
+  the Kubernetes documentation's object count quota, not tested. Test: in kind, set the quota in
+  one namespace and create records there as another principal and as kurita.
 - **Not found:** a research note of kurita's on the rules table, which the design brief named;
   the data 0007 found missing was taken from 0007 point 7 instead.
 - **Nothing above is measured.** The Event latency is computed from measured totals.
@@ -706,10 +739,15 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
 - **A writer of Events in a namespace gains, besides the forged detection it had,** Incidents about
   objects of its choice there and, for the outcomes kurita gives without a live confirmation, a
   sent "kurita proposed needs-human" about them (trust statement); never an acting id, and
-  nothing outside that namespace.
+  nothing it chooses outside that namespace.
+- **A writer of Events can stop every namespace's incidents reaching kurita:** outside its
+  namespace its one effect is that cost. While it makes kausa create one Incident every 43.2
+  seconds, kausa creates no new Incident in any namespace, and kurita proposes nothing for the
+  incidents it does not get; kausa still writes its Events and posts its `detected` messages
+  (trust statement).
 - **500 Remediations younger than 6 hours silence kurita** across the cluster, whoever made
-  them, until the oldest passes 6 hours (point 8); kausa still notifies. Retention never widens
-  the budget.
+  them, until the oldest passes 6 hours, and for as long as one more comes every 43.2 seconds
+  (point 8); kausa still notifies. Retention never widens the budget.
 - **`delete-evicted-pods` is proposed for no detection in v0.1** (point 5).
 - **A kurita down for more than 6 hours** proposes nothing for the incidents it missed (point 3).
 - **The records are lost with the chart's resource.** The execution ADR has to settle retention

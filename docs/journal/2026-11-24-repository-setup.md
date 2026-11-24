@@ -422,3 +422,24 @@ for `what: node` in `D003` and `D010`, and its Status names it next to the budge
 index's "the open items 0008 names" includes it. In the same commit, point 1 makes
 `sample.controller` optional, absent for a Pod with no controller `ownerReference`, and its
 `revision` optional, as kausa's code and the decision core already have them.
+
+## Later still: a security reading of the alignment
+
+The request: apply six findings of a security reader of this branch to 0008, docs only.
+
+- **Done in 0008:** a writer of Events reaches nothing outside N that it chooses, but outside N it
+  has one effect, towards silence: one create every 43.2 seconds stops kausa's new Incidents, and
+  with them kurita's proposals, in every namespace, and the records of those Incidents bring
+  kurita to its cap; the trust statement and Consequences say so, without saying whether those
+  records spend the budget's cluster window, which stays open. A writer of Incidents can bring
+  kurita to its cap too, and can take an Incident's name before kausa creates it. The cap holds
+  for as long as one record comes every 43.2 seconds, and its count is kept as the windows' are,
+  so forged records silence kurita from its next term. kurita's strict parse rejects an Incident
+  whose name does not match its `spec`'s fingerprint and first-seen time, and logs only the
+  namespace, the name and a reason of an ignored Incident. Point 5 now says what the decision core
+  does: a sample Pod that is gone or has another UID gives `none{target-replaced}`.
+- **Decisions:** the name check and what is logged of an ignored Incident, both from the review.
+- No rule the decision core implements changed; the comment in `src/decision/check.rs` that
+  quotes the old text of point 5 is corrected with the next change to the core.
+- **Follow-ups:** test what a ResourceQuota on `count/remediations.kurita.fedeam.com` bounds, now
+  under "Not verified"; the core's parse of an Incident checks the name when that part is written.
