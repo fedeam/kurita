@@ -23,3 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its action is `inspect` or an acting id (`Outcome::spends_budget`), so a limit's own
   `needs-human` record never extends its window, and `inspect{node}` names the sample Pod, never
   a Node.
+- The live reads, as a library nothing runs before ADR 0008 is accepted: for one incident, the
+  `get` and `list` requests its row in the decision core uses, with only the permissions of ADR
+  0006 point 11, in the incident's namespace, each with a timeout and a byte cap, lists paginated,
+  and every value typed before the core sees it; the template comparison of the newest
+  ReplicaSets; and `managed_by` from the GitOps markers of the target and its owners
+  ([Live reads](docs/reference/live-reads.md)). The repository's first dependencies come with
+  them: the Kubernetes client `kube`, at kausa's versions.
