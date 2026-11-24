@@ -362,13 +362,32 @@ ADR 0028 says after a security and a docs review changed it, without redesigning
   kausa's table and kausa's worst case of 1,000 Incidents; bar 5 is a sweep of 1,000 Incidents and
   0028's new bar 8 is 0008's bar 10, so 0008 has ten bars; the open item on the watcher's page
   size became the memory of a relist with large `metadata`.
-- **Corrected:** 0008's Costs said kurita's budget bounds only acting ids. It counts every
-  proposal, as 0006 point 1 and the decision core have it; the rate of records follows kausa's
-  Incidents because kurita records every outcome.
+- **Corrected:** 0008's Costs said kurita's budget bounds only acting ids. The rate of records
+  follows kausa's Incidents because kurita records every outcome, whatever the budget counts;
+  which outcomes it counts is open (below).
 - **Not done:** the trust statement's paragraph on whoever can create Events, which 0028 added.
   0028 lists `D006` and `D011` as the only outcomes reached without a live read, but 0006 point 5
   also gives `needs-human{unconfirmable}` when kurita cannot identify the object, and the core
   gives it for an Event incident whose object has no UID (`D012`, `D013`, and `D008` about a Job
   that is its own owner), which an Event's writer can choose. To be settled in both ADRs before
   0008 takes that paragraph.
+- No rule the decision core implements changed.
+
+## Later still: 0028's second review, and the open items closed in 0008
+
+kausa's ADR 0028 changed again after a second security round, and the paragraph left out above
+was settled in kurita's favour: kurita's ADR is the authority on kurita's own behaviour.
+
+- **Done in 0008:** the trust statement now has whoever can create Events in N, with every
+  `needs-human{unconfirmable}` it can reach without a live read that confirms the failure, the
+  cases where kurita cannot identify the object included, and Consequences say what that writer
+  gains. A `remediation` message is best effort, last in kausa's queue: a `detected` or an
+  `explained` message waits only for one already being sent, at most 10 + 30 + 10 = 50 seconds.
+  One create every 6 × 3,600 / 500 = 43.2 seconds keeps kausa's table full; with `--dedup-hours`
+  under 6, fewer fingerprints do it. How kausa looks an Incident up, which 0008 had left to 0028,
+  is in point 2: in its own memory.
+- **Opened:** which recorded outcomes count in the budget's windows. 0006 and the decision core
+  do not settle it, so 0008 lists it under "Not verified", to be decided with the part that reads
+  the Remediations before 0008 is accepted, and its sentences that depended on one reading now
+  say so.
 - No rule the decision core implements changed.

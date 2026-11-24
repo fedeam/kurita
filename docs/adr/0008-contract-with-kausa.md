@@ -235,13 +235,19 @@ incident, a Pod's Node). The other parameters are 0006 point 2's, in the resourc
 parameter is the Remediation's own. kausa's webhook sends, after its checks, the action id, the
 result `proposed`, the time and the object, as the Security policy's commitment 7 lists them: the
 action id and the time come from the Remediation, the object and the detection from what kausa
-holds in memory, never read back from the Remediation (kausa's ADR 0028).
+holds in memory, never read back from the Remediation (kausa's ADR 0028). The message is best
+effort, last in kausa's notification queue: kausa takes it only when no `detected` and no
+`explained` message is queued, so under load it goes out late or is dropped. What kurita proposed
+stays in the Remediation and in kurita's `Proposed` Event (point 10) either way.
 
 kausa reports a Remediation only for an Incident of the same namespace: it looks the Incident up by
 the name derived from the Remediation's (`kausa.` in place of `kurita.`) in the Remediation's own
-namespace, and compares the Incident's UID with `incident.uid`. kurita relies on this, so a writer
-of Remediations in a namespace cannot make kausa report about another namespace's incident; kausa's
-ADR 0028 records it.
+namespace, in its own memory: the table of point 1, which keeps every Incident kausa created in
+this process until it is 6 hours old, kurita's whole window to decide one (point 3). It reads no
+Incident, and compares the UID the server gave its Incident with `incident.uid`; a Remediation
+whose Incident is not in the table, is in another namespace or has another UID is never reported
+(`incident-unknown`). kurita relies on this, so a writer of Remediations in a namespace cannot
+make kausa report about another namespace's incident; kausa's ADR 0028 records it.
 
 ### 3. The claim is the create
 
@@ -368,8 +374,10 @@ check adds `patch` there.
 
 ### 8. Budget and retention
 
-The proposal budget of 0006 point 9 is counted from the Remediations. Its per-fingerprint window
-is keyed by the namespace and the fingerprint, never by the fingerprint alone: kausa's fingerprint
+The proposal budget of 0006 point 9 is counted from the Remediations; which recorded outcomes
+count in each window is open ("Not verified"), and what follows holds under any answer. Its
+per-fingerprint window is keyed by the namespace and the fingerprint, never by the fingerprint
+alone: kausa's fingerprint
 is not cryptographic and, for an Event incident, hashes text that the Event's writer chooses. A
 record counts at its `metadata.creationTimestamp`, which the API server sets, never at its
 `proposedAt`, which any writer of Remediations sets. The holder of the Lease lists the
@@ -410,7 +418,8 @@ records; the execution ADR revisits retention for that reason, since G3 would co
 - **After a kausa restart or failover,** kausa does not report Remediations of Incidents it created
   before (`incident-unknown`), the new process may create 500 Incidents more (point 1), and it may
   create a second Incident for the same fingerprint; kurita's per-fingerprint budget absorbs it
-  (`needs-human{cooldown}`).
+  (`needs-human{cooldown}`) when the first Incident's record counts in that window, and otherwise
+  kurita decides the second like any other Incident (point 8: which records count is open).
 
 ### 10. The `Proposed` Event
 
@@ -467,10 +476,11 @@ The schema bounds the `spec` for every writer. It does not bound `metadata`, a d
 a new create, or a create with any valid `spec`.
 
 - **A writer of Incidents can:** make kurita check the live objects again, in N only; spend
-  kurita's proposal budget; suppress an undo proposal, or let one through, by forging the
-  revisions of point 4; push kausa's sweep past its target of 500, so that it deletes older
-  Incidents of every namespace, younger than 6 hours included (kausa's ADR 0028); and make kausa
-  send nothing about it, since kausa reports only from what it holds in memory.
+  kurita's proposal budget, by every record it makes kurita create that counts (point 8);
+  suppress an undo proposal, or let one through, by forging the revisions of point 4; push
+  kausa's sweep past its target of 500, so that it deletes older Incidents of every namespace,
+  younger than 6 hours included (kausa's ADR 0028); and make kausa send nothing about it, since
+  kausa reports only from what it holds in memory.
 - **A writer of Remediations in N can:** make kausa send one false "kurita proposed X", where X is
   an action id allowed for a real incident kausa detected in N, at most once per Incident and
   within kausa's bound on `remediation` messages (at most `--notify-max-per-hour` of them in any
@@ -496,9 +506,41 @@ a new create, or a create with any valid `spec`.
     than 0006 point 9 allows, in any of its windows. Whoever can delete a namespace does the same
     for that namespace's records, and its Incidents go with them.
 
+**Whoever can create Events in N**, which the built-in `edit` role in N can, writes no Incident but
+chooses, through kausa, what some of kausa's Incidents in N say (kausa's ADR 0028): the
+fingerprint of an Event incident, as many as it likes; for `D008`, `D011`, `D012` and `D013`, the
+`object`, existing or not, with any UID or none, except that for a Job or a ReplicaSet with an
+owner the `object` is that owner as kausa reads it; and for `D006`, `D007` and `D010`, which
+owner kausa holds for a Pod of N it has seen.
+
+- **What that achieves:** Incidents in N with those objects. Each makes kurita record an outcome,
+  which spends kurita's budget for its namespace and fingerprint if that outcome counts (point 8),
+  and takes a place in kausa's table of created Incidents (point 1). 500 of them in 6 hours stop
+  new Incidents in every namespace, for 6 hours after the last of them and for as long as the
+  writer goes on: one create every 6 × 3,600 / 500 = 43.2 seconds holds the stop. With
+  `--dedup-hours` at 6 or more each of those creates takes a new fingerprint; with less, fewer
+  fingerprints do, down to one that recurs at `0`.
+- **And a sent `remediation` message** "kurita proposed needs-human" about an object the writer
+  chose in N, for the outcomes kurita gives without a live read that confirms the failure. Those
+  are `needs-human{unconfirmable}` (0006 point 5): `D006` when the live Pod has no container with
+  a readiness probe that is running and not ready (0006 point 4, its row); `D011` whose `object`
+  is neither a Deployment nor a ReplicaSet, or whose `regarding` names another kind (point 6);
+  and whenever kurita cannot identify the object, which it decides before reading anything: a
+  `D012` or `D013` whose `object` has no UID or is not of the kind the row reads; a `D008` whose
+  `object` is the Job itself with no UID, whose `regarding` is not a Job, or which has no
+  `regarding` under another owner; and a `D011` with no `regarding` whose owner has no UID.
+- **Every other outcome follows a live read of the object:** one that does not fail gives
+  `none{not-reproduced}`, which kausa does not send; a forged UID gives `none{target-replaced}`;
+  and a Pod that fails in another way gives `needs-human{live-differs}`, about a failure the read
+  confirms.
+- **What it cannot:** an Event alone never yields an acting id, since kurita records one only after
+  a live read confirms the target's UID (point 2); it reaches nothing outside N; and it is bounded
+  by kausa's create gate and table (point 1) and by kausa's bound on `remediation` messages.
+
 **Already true before this contract, and out of its scope:** editors of kausa's namespace can read
 the webhook's Secret and post anything to the receiver directly; and anyone who can create Events
 can make kausa detect a forged Event incident and post its `detected` message (kausa's ADR 0027).
+What this contract adds to that is the paragraph above.
 
 Checked in the Kubernetes documentation and source while this was designed: `edit` can create
 Events; `edit` can impersonate service accounts and create their tokens; a `*/status` rule reaches
@@ -615,9 +657,14 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   identified (by name from the incident, at a cost in kausa's memory, or from the live list,
   bounded to Pods that failed after the incident's detection), which live field gives E3 its
   time, and the redesign of E3 that 0006 lists under its known gaps.
-- **Left to kausa's ADR 0028:** how kausa looks an Incident up by the name derived from a
-  Remediation's, from its own memory or by a read of its own resource; kurita relies only on the
-  result (point 2).
+- **Which recorded outcomes count in each window of the budget** (point 8), to be decided with the
+  part of kurita that reads the Remediations, before this ADR is accepted: every record; every
+  record but `none`; or only proposals of an action. And whether the `cooldown` and `budget`
+  records themselves count, which would extend the window they report. The texts do not settle
+  it: 0006 point 9 speaks of "one proposal per fingerprint every 6 hours" and has kurita record a
+  limit "once"; 0006's threat model has a forged Event incident spend the budget, though it gets
+  only `inspect`, `none` or `needs-human`; and the decision core gives `none` and every
+  `needs-human` of the live check before it checks the budget, which reaches it only as counts.
 - **Not found:** a research note of kurita's on the rules table, which the design brief named;
   the data 0007 found missing was taken from 0007 point 7 instead.
 - **Nothing above is measured.** The Event latency is computed from measured totals.
@@ -632,7 +679,14 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   why; kausa with its defaults is unchanged; neither chart depends on the other.
 - **A kurita-token holder gains one thing:** making kausa's webhook send one false "kurita
   proposed X" per incident, when kausa's reporting is on (0006 point 1), within kausa's bound on
-  `remediation` messages, which never costs a `detected` or an `explained` message.
+  `remediation` messages. Those messages are best effort and last in kausa's queue (point 2): a
+  `detected` or an `explained` message waits for one only when it is already being sent, at most
+  10 + 30 + 10 = 50 seconds (an attempt, the wait before the one retry, and the retry; kausa's ADR
+  0028).
+- **A writer of Events in a namespace gains, besides the forged detection it had,** Incidents about
+  objects of its choice there and, for the outcomes kurita gives without a live confirmation, a
+  sent "kurita proposed needs-human" about them (trust statement); never an acting id, and
+  nothing outside that namespace.
 - **500 Remediations younger than 6 hours silence kurita** across the cluster, whoever made
   them, until the oldest passes 6 hours (point 8); kausa still notifies. Retention never widens
   the budget.
