@@ -9,9 +9,11 @@ Status as of 2026-11-24: only the skeleton exists (`kurita --version` and `kurit
 decision library and the live reads that feed it, which the binary does not call, and the checks run
 over it. The live reads are tested with no cluster and no network but loopback: against a fake API
 service in the unit tests, one of which also sends requests to a loopback listener, and in
-`tests/memory.rs`, its own test binary, which caps the heap at the memory bound of [Live
-reads](../reference/live-reads.md#memory) and prints what each scenario took (`cargo test --locked
---test memory` runs it alone; `cargo test` runs it too). There is no chart and no cluster to test
+`tests/memory.rs`, its own test binary, whose fake server answers on a loopback port. That test
+caps the heap at the memory bound of [Live reads](../reference/live-reads.md#memory) and prints,
+after each scenario, the highest heap so far, cumulative over the scenarios before it: an upper
+bound of each one's (`cargo test --locked --test memory` runs it alone; `cargo test` runs it
+too). There is no chart and no cluster to test
 against yet, so there is no `helm`, `promtool` or kind step; they arrive with v0.1. The first build
 downloads the dependencies from crates.io.
 

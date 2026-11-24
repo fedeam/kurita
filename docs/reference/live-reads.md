@@ -7,8 +7,8 @@ yet:** the binary does not call them, and no release wires them before
 [0008](../adr/0008-contract-with-kausa.md) is accepted.
 
 `live_reads::read` takes one typed incident, the names the incident carries (`Names`: the object,
-the sample Pod, the object `regarding` names), a `kube::Client` built by `live_reads::client` and
-the extra GitOps marker keys.
+the sample Pod, the object `regarding` names), a `LiveClient` built by `live_reads::client` and the
+extra GitOps marker keys.
 It returns the core's `Observations` and the target's `managed_by`, and never fails: a read that
 fails is `Failed` in the observations, and the core decides what that means
 ([0006](../adr/0006-security-model-and-action-catalog.md) point 5).
@@ -89,13 +89,14 @@ The module sends each request once. **The client must be built without kube's re
 `Client::try_from(Config)`) keep the default, `true`, which adds a layer that resends a `429`,
 `503` or `504` up to 15 times, honouring `Retry-After`. The timeout wraps the client's whole
 `send`, so such a layer would still end at it, but each request of the module could then be up to
-16 HTTP requests, against an API server that is already throttling. `live_reads::client(Config)`
-builds the client with the layer off, and is the only supported way to build the one `read` takes:
-when the binary uses it, the requirement is met by construction. `read` cannot check a client
-built elsewhere, since a `Client` does not show whether the layer is there. The test
-`the_module_client_sends_one_request_per_read` builds a client from a default `Config` through
-that function, against a loopback server that answers `503`, and counts one request; the control,
-built with `Client::try_from`, sends more than one.
+16 HTTP requests, against an API server that is already throttling. A `Client` does not show
+whether the layer is there, so `read` does not take one: it takes a `LiveClient`, whose field is
+private, and outside the module only `live_reads::client(Config)` builds one, with the layer off.
+The requirement is enforced by the type: a client from `Client::try_default` does not compile as
+`read`'s argument. The test `the_module_client_sends_one_request_per_read` builds a client from a
+default `Config` through that function, against a loopback server that answers `503`, and counts
+one request; the control, a plain `kube::Client` from `Client::try_from` that sends its request
+without `read`, sends more than one.
 
 **Time.** One incident's reads take at most `INCIDENT_DEADLINE`, 30 s, plus the mapping of what
 was already read. Each request takes at most 10 s, and less when the deadline comes first.
@@ -215,18 +216,22 @@ the bound plus 1 MiB around each scenario, so passing the bound aborts the test.
 the shapes that expand most at the caps (`env` entries of `{"name":"a"}` and `{"a":0}`, arrays of
 `[]` and of `""`, an annotation that is all escapes), a list whose two templates are near the
 budget, an item past the budget (the list fails), and 5000 ReplicaSets with eight 253-byte owners
-each. Measured on 2026-11-24 (debug build), as the process's highest heap less the heap at the
-scenario's start, an upper bound (the high-water mark never resets, so each figure also covers the
-scenarios before it, and the test labels it cumulative): at most 9 MiB for the `get`s against 24
-MiB, and 22 MiB for the lists against 72 MiB. The same bodies built as a plain `serde_json::Value`
-take 64 to 332 MiB, which the test prints as its control.
+each, served on a loopback port through the client of `live_reads::client`. Measured on 2026-11-24
+(debug build), as the process's highest heap less the heap at the scenario's start, an upper bound
+(the high-water mark never resets, so each figure also covers the scenarios before it, and the test
+labels it cumulative; hyper's buffers are in it): at most 10 MiB for the `get`s against 24 MiB, and
+22 MiB for the lists against 72 MiB. The same bodies built as a plain `serde_json::Value` take 64 to
+332 MiB, which the test prints as its control.
 
 **Not measured: the factor of the image's allocator.** The release binary is linked against musl,
-whose allocator (mallocng) has its own size classes. From those classes the factor is estimated at
-1.18, and at 1.27 for glibc's, both under the 1.3 above; neither is measured. Measure: run
-`tests/memory.rs` built for the musl target (in a stage of the `Dockerfile` with the `build`
-stage's toolchain; the `ci` stage's tests run on glibc), or run the release binary in kind, and
-record the process's resident memory next to the heap the test counts, for each scenario.
+whose allocator (mallocng) has its own size classes. From those classes, the real heap of one value
+is estimated at up to 1.18 times `MAX_VALUE_BYTES` with musl, and 1.27 with glibc: relative to the
+budget, not the factor above. Real over requested reaches about 1.32 on glibc for arrays of 1-byte
+strings, whose real heap is still under the budget. The bound does not change; neither estimate is
+measured. Measure: run `tests/memory.rs` built for the musl target (in a stage of the `Dockerfile`
+with the `build` stage's toolchain; the `ci` stage's tests run on glibc), or run the release binary
+in kind, and record the process's resident memory next to the heap the test counts, for each
+scenario.
 
 **What a workload's writer controls.** Whoever can create ReplicaSets or Pods in a watched
 namespace chooses their number, size and shape, up to the API server's limits and quotas. That

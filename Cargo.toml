@@ -26,8 +26,8 @@ publish = false
 # in; the binary that will build a client from a kubeconfig adds TLS with that change. The `client`
 # feature still brings, through kube-client, its `config` feature (the kubeconfig reader and its
 # exec-plugin authentication) and tokio's `rt`, `net`, `signal` and `sync`; the live reads use none
-# of these, only a `Client` built from a `Config` by `live_reads::client`, which turns kube's retry
-# layer off (docs/reference/live-reads.md, Bounds).
+# of these, only the `LiveClient` that `live_reads::client` builds from a `Config`, with kube's
+# retry layer off (docs/reference/live-reads.md, Bounds).
 kube = { version = "4.2.0", default-features = false, features = ["client"] }
 # The Kubernetes API types under kube-core, which needs one API version selected: the oldest this
 # release supports, as kausa's. The live reads map JSON themselves and use none of these types.
@@ -47,7 +47,8 @@ serde_json = "1.0.154"
 
 [dev-dependencies]
 # The tests' runtime, with a paused clock for the timeouts, and a loopback listener (`net`,
-# `io-util`) for the one test that needs a client built from a `Config`: the retry layer's.
+# `io-util`) for the tests that need a client built from a `Config`: the retry layer's and
+# `tests/memory.rs`.
 tokio = { version = "1.54.1", default-features = false, features = [
     "io-util",
     "macros",

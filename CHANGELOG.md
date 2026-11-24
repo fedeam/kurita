@@ -34,5 +34,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or one list item), so one incident's reads ask the allocator for at most about 72 MiB whatever the
   cluster sends; `tests/memory.rs` pins the bound with the test-only dependency `cap`, a counting
   allocator.
-- `live_reads::client`, the only supported way to build the client the live reads take: from a
-  `kube::Config`, with kube's retry layer off, so that each request is sent once.
+- `live_reads::client`, the only way outside the module to build the `LiveClient` the live reads
+  take: from a `kube::Config`, with kube's retry layer off, so that each request is sent once,
+  enforced by the type.
