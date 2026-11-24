@@ -1,0 +1,495 @@
+{
+  "type": "object",
+  "description": "What kurita decided for one kausa Incident, written by kurita: one object per Incident, named kurita.<fingerprint>.<firstSeenUnix> after it, in its namespace. Its create is kurita's claim on the Incident. v0.1 only proposes: nothing here was executed.",
+  "required": [
+    "spec"
+  ],
+  "properties": {
+    "spec": {
+      "type": "object",
+      "description": "What kurita decided for one Incident, written once by kurita when it creates the object. It is required and immutable, for kurita and for everyone else.",
+      "required": [
+        "incident",
+        "target",
+        "action",
+        "mode",
+        "proposedAt",
+        "preconditions",
+        "decider"
+      ],
+      "x-kubernetes-validations": [
+        {
+          "rule": "self == oldSelf",
+          "message": "spec is immutable"
+        },
+        {
+          "rule": "has(self.inspect) == (self.action == 'inspect')",
+          "message": "inspect is set exactly when action is inspect"
+        },
+        {
+          "rule": "has(self.rolloutUndo) == (self.action == 'rollout-undo')",
+          "message": "rolloutUndo is set exactly when action is rollout-undo"
+        },
+        {
+          "rule": "has(self.deleteEvictedPods) == (self.action == 'delete-evicted-pods')",
+          "message": "deleteEvictedPods is set exactly when action is delete-evicted-pods"
+        },
+        {
+          "rule": "has(self.raiseMemoryLimit) == (self.action == 'raise-memory-limit')",
+          "message": "raiseMemoryLimit is set exactly when action is raise-memory-limit"
+        },
+        {
+          "rule": "has(self.setImagePullPolicy) == (self.action == 'set-image-pull-policy')",
+          "message": "setImagePullPolicy is set exactly when action is set-image-pull-policy"
+        },
+        {
+          "rule": "!has(self.reason) || self.action in ['none', 'needs-human']",
+          "message": "reason is set only with none or needs-human"
+        },
+        {
+          "rule": "self.action != 'none' || (has(self.reason) && self.reason in ['not-reproduced', 'target-replaced'])",
+          "message": "none needs reason not-reproduced or target-replaced"
+        },
+        {
+          "rule": "self.action != 'needs-human' || (has(self.reason) && !(self.reason in ['not-reproduced', 'target-replaced']))",
+          "message": "needs-human needs a reason other than not-reproduced and target-replaced"
+        },
+        {
+          "rule": "self.action != 'rollout-undo' || self.incident.detection in ['D001', 'D002', 'D003', 'D004', 'D005', 'D014']",
+          "message": "rollout-undo is allowed for D001 to D005 and D014"
+        },
+        {
+          "rule": "self.action != 'delete-evicted-pods'",
+          "message": "delete-evicted-pods is allowed for no detection"
+        },
+        {
+          "rule": "self.action != 'raise-memory-limit' || self.incident.detection == 'D003'",
+          "message": "raise-memory-limit is allowed for D003 only"
+        },
+        {
+          "rule": "self.action != 'set-image-pull-policy' || self.incident.detection == 'D002'",
+          "message": "set-image-pull-policy is allowed for D002 only"
+        },
+        {
+          "rule": "!has(self.inspect) || (self.inspect.what == 'previous-logs' && self.incident.detection in ['D001', 'D008']) || (self.inspect.what == 'pod-events' && self.incident.detection in ['D002', 'D004', 'D005', 'D006', 'D007']) || (self.inspect.what == 'node' && self.incident.detection in ['D003', 'D010']) || (self.inspect.what == 'quota' && self.incident.detection == 'D011') || (self.inspect.what == 'storage-class' && self.incident.detection == 'D012') || (self.inspect.what == 'metrics-api' && self.incident.detection == 'D013')",
+          "message": "inspect.what is not allowed for this detection"
+        },
+        {
+          "rule": "!has(self.inspect) || self.inspect.what != 'node' || self.inspect.object.kind == 'Pod'",
+          "message": "inspect node names a Pod"
+        },
+        {
+          "rule": "!has(self.rolloutUndo) || self.rolloutUndo.toRevision < self.rolloutUndo.fromRevision",
+          "message": "rolloutUndo.toRevision is below fromRevision"
+        }
+      ],
+      "properties": {
+        "incident": {
+          "type": "object",
+          "description": "The Incident this records: the one whose name is this object's with kausa. in place of kurita.",
+          "required": [
+            "name",
+            "uid",
+            "detection",
+            "fingerprint"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The Incident's name, kausa.<fingerprint>.<firstSeenUnix>.",
+              "pattern": "^kausa\\.[0-9a-f]{16}\\.[0-9]{1,10}$",
+              "maxLength": 33
+            },
+            "uid": {
+              "type": "string",
+              "description": "The UID the API server gave the Incident.",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "maxLength": 36
+            },
+            "detection": {
+              "type": "string",
+              "description": "The Incident's detection.",
+              "enum": [
+                "D001",
+                "D002",
+                "D003",
+                "D004",
+                "D005",
+                "D006",
+                "D007",
+                "D008",
+                "D009",
+                "D010",
+                "D011",
+                "D012",
+                "D013",
+                "D014"
+              ],
+              "maxLength": 4
+            },
+            "fingerprint": {
+              "type": "string",
+              "description": "The Incident's fingerprint, 16 lowercase hexadecimal digits.",
+              "pattern": "^[0-9a-f]{16}$",
+              "maxLength": 16
+            }
+          }
+        },
+        "target": {
+          "type": "object",
+          "description": "The Incident's object, the top-level owner of the failing workload, with the bounds kausa's Incident gives it.",
+          "required": [
+            "apiVersion",
+            "kind",
+            "name"
+          ],
+          "properties": {
+            "apiVersion": {
+              "type": "string",
+              "description": "The object's apiVersion, an optional group and a version, for example apps/v1.",
+              "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[a-z]([-a-z0-9]*[a-z0-9])?$",
+              "maxLength": 253
+            },
+            "kind": {
+              "type": "string",
+              "description": "The object's kind, for example Deployment.",
+              "pattern": "^[A-Z][A-Za-z0-9]*$",
+              "maxLength": 63
+            },
+            "name": {
+              "type": "string",
+              "description": "The object's name, in this object's namespace.",
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+              "maxLength": 253
+            },
+            "uid": {
+              "type": "string",
+              "description": "The object's UID, when the Incident carries one. An acting id is recorded only with it.",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "maxLength": 36
+            }
+          }
+        },
+        "action": {
+          "type": "string",
+          "description": "The outcome's id, from the closed vocabulary.",
+          "enum": [
+            "none",
+            "needs-human",
+            "inspect",
+            "rollout-undo",
+            "delete-evicted-pods",
+            "raise-memory-limit",
+            "set-image-pull-policy"
+          ],
+          "maxLength": 21
+        },
+        "mode": {
+          "type": "string",
+          "description": "How the outcome is recorded. v0.1 only proposes.",
+          "enum": [
+            "proposed"
+          ],
+          "maxLength": 8
+        },
+        "proposedAt": {
+          "type": "string",
+          "description": "When kurita decided, by kurita's clock, in UTC to the second. The budget counts the server's creationTimestamp, never this.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+          "maxLength": 20
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why nothing is proposed: set with none and needs-human only.",
+          "enum": [
+            "not-reproduced",
+            "target-replaced",
+            "no-safe-action",
+            "controller-owned",
+            "cooldown",
+            "budget",
+            "live-differs",
+            "unreadable",
+            "changed-since-detection",
+            "unconfirmable"
+          ],
+          "maxLength": 23
+        },
+        "inspect": {
+          "type": "object",
+          "description": "The parameters of inspect: the fixed read-only command for a person.",
+          "required": [
+            "what",
+            "object"
+          ],
+          "properties": {
+            "what": {
+              "type": "string",
+              "description": "What the command looks at.",
+              "enum": [
+                "previous-logs",
+                "pod-events",
+                "node",
+                "quota",
+                "storage-class",
+                "metrics-api"
+              ],
+              "maxLength": 13
+            },
+            "object": {
+              "type": "object",
+              "description": "The object the command starts from, identified live by its UID, in this object's namespace. For node it is a Pod, never a Node.",
+              "required": [
+                "kind",
+                "name",
+                "uid"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "description": "The object's kind.",
+                  "enum": [
+                    "Pod",
+                    "Job",
+                    "ReplicaSet",
+                    "Deployment",
+                    "PersistentVolumeClaim",
+                    "HorizontalPodAutoscaler"
+                  ],
+                  "maxLength": 23
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The object's name.",
+                  "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+                  "maxLength": 253
+                },
+                "uid": {
+                  "type": "string",
+                  "description": "The object's UID.",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                  "maxLength": 36
+                }
+              }
+            }
+          }
+        },
+        "rolloutUndo": {
+          "type": "object",
+          "description": "The parameters of rollout-undo, proposed only. The Deployment is the target.",
+          "required": [
+            "fromRevision",
+            "toRevision",
+            "differs"
+          ],
+          "properties": {
+            "fromRevision": {
+              "type": "integer",
+              "format": "int64",
+              "description": "The newest revision, read live.",
+              "minimum": 2,
+              "maximum": 9007199254740992
+            },
+            "toRevision": {
+              "type": "integer",
+              "format": "int64",
+              "description": "The previous revision, read live, below fromRevision.",
+              "minimum": 1,
+              "maximum": 9007199254740992
+            },
+            "differs": {
+              "type": "array",
+              "description": "What differs between the two Pod templates.",
+              "maxItems": 7,
+              "x-kubernetes-list-type": "set",
+              "items": {
+                "type": "string",
+                "description": "A part of the Pod template.",
+                "enum": [
+                  "image",
+                  "env",
+                  "resources",
+                  "probes",
+                  "command",
+                  "volumes",
+                  "other"
+                ],
+                "maxLength": 9
+              }
+            }
+          }
+        },
+        "deleteEvictedPods": {
+          "type": "object",
+          "description": "The parameters of delete-evicted-pods, which no detection may record in v0.1.",
+          "required": [
+            "owner",
+            "pods"
+          ],
+          "properties": {
+            "owner": {
+              "type": "object",
+              "description": "The ReplicaSet that controls every Pod, in this object's namespace.",
+              "required": [
+                "name",
+                "uid"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "The ReplicaSet's name.",
+                  "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+                  "maxLength": 253
+                },
+                "uid": {
+                  "type": "string",
+                  "description": "The ReplicaSet's UID.",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                  "maxLength": 36
+                }
+              }
+            },
+            "pods": {
+              "type": "array",
+              "description": "The evicted Pods, the earliest failed first.",
+              "maxItems": 20,
+              "items": {
+                "type": "object",
+                "description": "One evicted Pod, in this object's namespace.",
+                "required": [
+                  "name",
+                  "uid"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The Pod's name.",
+                    "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+                    "maxLength": 253
+                  },
+                  "uid": {
+                    "type": "string",
+                    "description": "The Pod's UID.",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                    "maxLength": 36
+                  }
+                }
+              }
+            }
+          }
+        },
+        "raiseMemoryLimit": {
+          "type": "object",
+          "description": "The parameters of raise-memory-limit, proposed only: the new value is a person's.",
+          "required": [
+            "container",
+            "fromBytes"
+          ],
+          "properties": {
+            "container": {
+              "type": "string",
+              "description": "The container's name.",
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "maxLength": 63
+            },
+            "fromBytes": {
+              "type": "integer",
+              "format": "int64",
+              "description": "The container's current memory limit, in bytes.",
+              "minimum": 1,
+              "maximum": 9007199254740992
+            }
+          }
+        },
+        "setImagePullPolicy": {
+          "type": "object",
+          "description": "The parameters of set-image-pull-policy, proposed only: the new value is a person's.",
+          "required": [
+            "container",
+            "from"
+          ],
+          "properties": {
+            "container": {
+              "type": "string",
+              "description": "The container's name.",
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "maxLength": 63
+            },
+            "from": {
+              "type": "string",
+              "description": "The container's current imagePullPolicy.",
+              "enum": [
+                "Never"
+              ],
+              "maxLength": 5
+            }
+          }
+        },
+        "preconditions": {
+          "type": "array",
+          "description": "The preconditions the decision evaluated, each with whether it held.",
+          "maxItems": 12,
+          "x-kubernetes-list-type": "map",
+          "x-kubernetes-list-map-keys": [
+            "id"
+          ],
+          "items": {
+            "type": "object",
+            "description": "One precondition.",
+            "required": [
+              "id",
+              "held"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The precondition's id.",
+                "enum": [
+                  "R1",
+                  "R2",
+                  "R3",
+                  "R4",
+                  "R5",
+                  "R6",
+                  "E1",
+                  "E2",
+                  "E3",
+                  "E4",
+                  "C1",
+                  "C2"
+                ],
+                "maxLength": 2
+              },
+              "held": {
+                "type": "boolean",
+                "description": "Whether it held."
+              }
+            }
+          }
+        },
+        "decider": {
+          "type": "string",
+          "description": "What chose the outcome. v0.1 has only the rules table.",
+          "enum": [
+            "table"
+          ],
+          "maxLength": 5
+        },
+        "managedBy": {
+          "type": "string",
+          "description": "The GitOps tool that manages the target, absent when no marker was found.",
+          "enum": [
+            "argocd",
+            "flux",
+            "unknown"
+          ],
+          "maxLength": 7
+        }
+      }
+    },
+    "status": {
+      "type": "object",
+      "description": "Empty: the place of a later decision on execution. Nothing writes it."
+    }
+  }
+}

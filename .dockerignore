@@ -11,3 +11,5 @@
 !LICENSE-MIT
 !LICENSE-APACHE
 !LICENSES/
+# The Remediation's schema, which the tests in src/remediation/ read.
+!charts/

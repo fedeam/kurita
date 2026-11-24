@@ -1,7 +1,7 @@
 [package]
 name = "kurita"
-# Pre-release of the planned v0.1: a decision library the binary does not call, nothing that reads
-# a cluster, and no release yet.
+# Pre-release of the planned v0.1: a decision library and a Remediation record library that the
+# binary does not call, nothing that reads a cluster, and no release yet.
 version = "0.1.0-dev"
 edition = "2024"
 # Minimum supported Rust version: the toolchain pinned in rust-toolchain.toml when this was
@@ -17,10 +17,12 @@ categories = ["development-tools"]
 # Not on crates.io until the name is reserved deliberately.
 publish = false
 
-# Standard library only for now: every dependency needs a reason (see AGENTS.md) and must pass
-# `cargo deny --locked check`. Dependencies arrive with the code that needs them
-# (docs/adr/0002-rust-and-dual-license.md).
+# Every dependency needs a reason (see AGENTS.md) and must pass `cargo deny --locked check`.
+# Dependencies arrive with the code that needs them (docs/adr/0002-rust-and-dual-license.md).
 [dependencies]
+# The Remediation's create body, the listed Remediations the budget ledger reads leniently, and
+# the tests that read the schema file are JSON values. Default features only; no derive.
+serde_json = "1.0.154"
 
 # The binary in the image: one optimized, stripped executable. A panic aborts, so it ends the
 # process instead of unwinding.
