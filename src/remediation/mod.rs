@@ -14,8 +14,11 @@
 //!   [`Refused`]; [`check`] is the Rust mirror of the schema's CEL rules, kept in
 //!   `charts/kurita/files/remediation-schema.json`. The mapping is reached only through a
 //!   [`Slot`], so every body comes with the ledger's count of it.
-//! - [`Ledger`] counts the budget's three windows from the list made at the start of a term and
-//!   kurita's own creates and deletes, feeds the cap, remembers the claimed names, and selects
+//! - [`ListReader`] walks the list made at the start of a term one item at a time, so the
+//!   wiring can read it page by page, and gives the [`Ledger`] or, from a list too long for one,
+//!   the sweep's selection ([`Unledgered`]).
+//! - [`Ledger`] counts the budget's three windows from that list and kurita's own creates and
+//!   deletes, feeds the cap, remembers the claimed names, and selects
 //!   what the sweep deletes. A decision borrows it from [`Ledger::reserve`] until its create's
 //!   result is committed, and [`Slot::decide`] runs the core's `decide` with the slot's own
 //!   counts, so the holder decides one Incident at a time and no decision spends room another
@@ -42,9 +45,9 @@ pub use context::{
     RecordContext, Target,
 };
 pub use ledger::{
-    CAP, Create, CreateResult, Deletion, ENTRY_BYTES, Ledger, Listing, MAX_CLAIMED, MAX_LISTED,
-    MAX_RESOURCE_VERSION, NoLedger, ResourceVersion, RetentionDays, SWEEP_BATCH, Skip, Slot,
-    decidable, sweep_by_age, sweep_too_long,
+    CAP, Create, CreateResult, DELETION_BYTES, Deletion, ENTRY_BYTES, Ledger, ListReader, Listing,
+    MAX_CLAIMED, MAX_LISTED, MAX_RESOURCE_VERSION, NoLedger, ResourceVersion, RetentionDays,
+    SWEEP_BATCH, Skip, Slot, Unledgered, decidable, sweep_by_age, sweep_too_long,
 };
 pub use record::{API_VERSION, Action, KIND, Reason, Refused, Rule, check};
 pub use time::{DAY, HOUR, SIX_HOURS, Time};

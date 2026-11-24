@@ -645,9 +645,21 @@ fn the_entry_fits_its_byte_bound() {
         "{key} + {value}: {}",
         3 * (key + value) + heap
     );
+    // A delete in the `Vec` a sweep returns: twice its inline size, since a `Vec` grown by
+    // doubling holds at most twice what it uses, and the same strings.
+    let deletion = 2 * size_of::<Deletion>() + heap;
+    assert!(deletion <= DELETION_BYTES, "{deletion}");
+    // The walk, or the ledger: at most 2,500 of either bound, one at a time.
+    assert_eq!((MAX_LISTED + SWEEP_BATCH) * ENTRY_BYTES, 2_560_000);
+    // `Ledger::sweep` sorts borrowed candidates, at most one per entry, in a `Vec` of at most
+    // twice their number; 48 bytes bound one.
+    let scratch = 2 * Ledger::sweep_candidate_size();
+    assert!(scratch <= 48, "{scratch}");
+    // The ledger, its sweep's candidates and what it returns, at most one delete per entry: the
+    // peak.
     assert_eq!(
-        (MAX_LISTED + MAX_CLAIMED + SWEEP_BATCH) * ENTRY_BYTES,
-        3_072_000
+        (MAX_LISTED + MAX_CLAIMED) * ENTRY_BYTES + MAX_LISTED * (48 + DELETION_BYTES),
+        3_808_000
     );
 }
 
@@ -864,4 +876,179 @@ fn a_list_too_long_for_a_ledger_still_sweeps_its_oldest() {
             .remove(key);
     }
     assert!(sweep_too_long(Listing::Complete(&bare), now).is_empty());
+}
+
+/// Probe `q6` of review round 2: a create forgotten, which runs no code at all, still counts, so
+/// the next slot reads the room it took.
+#[test]
+fn a_forgotten_create_still_counts() {
+    let world = World::new(Detection::D008);
+    let now = at(T0 + 3 * HOUR);
+    let mut ledger = ledger_of(&inspects(0, 9, 60, now), now);
+    let mut outcomes = Vec::new();
+    for fp in [100, 101] {
+        let context = consistent(&world.incident, fp, now);
+        let create =
+            decide(ledger.reserve(&context, now, now).expect("a slot"), &world).expect("a body");
+        outcomes.push(create.decision().outcome().clone());
+        std::mem::forget(create);
+    }
+    assert!(matches!(outcomes[0], Outcome::Inspect(_)));
+    assert_eq!(outcomes[1], Outcome::NeedsHuman(NeedsHumanReason::Budget));
+    // Both records count in the cap; only the inspect counts in the windows.
+    assert_eq!(ledger.count(), 11);
+    assert_eq!(budget(&ledger, SHOP, 999, now), use_of(0, 10, 10));
+    assert_eq!(budget(&ledger, SHOP, 999, at(now.unix() + HOUR)), NONE);
+    assert_eq!(
+        budget(&ledger, SHOP, 100, at(now.unix() + HOUR)),
+        use_of(1, 0, 0)
+    );
+    assert_eq!(budget(&ledger, SHOP, 100, at(now.unix() + SIX_HOURS)), NONE);
+    // Without its UID, the sweep never selects it: the entry stays until the next ledger.
+    let days = RetentionDays::new(1).expect("days");
+    let later = ledger.sweep(days, at(now.unix() + 2 * DAY));
+    assert_eq!(later.len(), 9);
+}
+
+/// The `inspect` records of indexes `range` in `shop`, the one of index `fp` `age(fp)` seconds old
+/// at `now`.
+fn inspects_aged(range: std::ops::Range<u64>, now: Time, age: impl Fn(u64) -> u64) -> Vec<Value> {
+    range
+        .map(|fp| item(SHOP, fp, "inspect", at(now.unix() - age(fp))))
+        .collect()
+}
+
+/// The records of [`inspects_aged`] for `0..count`, built one page of `limit` at a time; each page
+/// is dropped once `read` has seen it.
+fn read_by_pages(
+    count: u64,
+    limit: u64,
+    now: Time,
+    age: impl Fn(u64) -> u64,
+    mut read: impl FnMut(&Value),
+) {
+    for start in (0..count).step_by(limit as usize) {
+        let page = inspects_aged(start..(start + limit).min(count), now, &age);
+        for item in &page {
+            read(item);
+        }
+    }
+}
+
+#[test]
+fn a_list_read_page_by_page_gives_what_the_whole_list_gives() {
+    let now = at(T0 + 3 * DAY);
+    let age = |fp: u64| (fp * 37) % (2 * DAY);
+    for count in [
+        0,
+        1,
+        499,
+        500,
+        MAX_LISTED as u64,
+        MAX_LISTED as u64 + 1,
+        5_000,
+    ] {
+        let whole = inspects_aged(0..count, now, age);
+        let mut reader = ListReader::new(now);
+        read_by_pages(count, 250, now, age, |item| reader.read(item));
+        let paged = reader.complete();
+        match Ledger::from_list(Listing::Complete(&whole), now) {
+            Ok(ledger) => {
+                let paged = paged.expect("a ledger");
+                assert_eq!(paged.count(), ledger.count());
+                assert_eq!(paged.names(), ledger.names());
+                let days = RetentionDays::new(1).expect("days");
+                assert_eq!(paged.sweep(days, now), ledger.sweep(days, now));
+                for fp in [0, 1, 7] {
+                    assert_eq!(
+                        budget(&paged, SHOP, fp, now),
+                        budget(&ledger, SHOP, fp, now)
+                    );
+                }
+            }
+            Err(why) => {
+                let unledgered = paged.map(|_| ()).expect_err("no ledger");
+                assert_eq!(unledgered.why, why);
+                assert_eq!(
+                    unledgered.sweep,
+                    sweep_too_long(Listing::Complete(&whole), now)
+                );
+                assert_eq!(unledgered.sweep.len(), SWEEP_BATCH);
+            }
+        }
+        // `sweep_by_age` looks at each item alone: page by page, it selects the same.
+        let days = RetentionDays::new(1).expect("days");
+        let mut by_pages = Vec::new();
+        read_by_pages(count, 250, now, age, |item| {
+            by_pages.extend(sweep_by_age([item], days, now));
+        });
+        by_pages.truncate(MAX_LISTED);
+        assert_eq!(by_pages, sweep_by_age(&whole, days, now), "{count}");
+    }
+    // A list cut short gives no ledger, however much was read.
+    let mut reader = ListReader::new(now);
+    read_by_pages(5_000, 250, now, age, |item| reader.read(item));
+    assert_eq!(reader.incomplete(), NoLedger::Incomplete);
+}
+
+#[test]
+fn a_list_reader_reports_the_first_reason_and_still_sweeps() {
+    let now = at(T0 + 3 * DAY);
+    let old = |_| 7 * HOUR;
+    // An unreadable item first, then a list too long: the first reason, and the selection.
+    let mut reader = ListReader::new(now);
+    reader.read(&json!({"metadata": {"name": "kurita.x"}}));
+    read_by_pages(MAX_LISTED as u64, 500, now, old, |item| reader.read(item));
+    let unledgered = reader.complete().map(|_| ()).expect_err("no ledger");
+    assert_eq!(unledgered.why, NoLedger::Namespace);
+    assert_eq!(unledgered.sweep.len(), SWEEP_BATCH);
+    // Exactly 2,000 items, one of them unreadable: not too long, so nothing to sweep.
+    let mut reader = ListReader::new(now);
+    reader.read(&json!({"metadata": {"name": "kurita.x"}}));
+    read_by_pages(MAX_LISTED as u64 - 1, 500, now, old, |item| {
+        reader.read(item)
+    });
+    assert_eq!(
+        reader.complete().map(|_| ()),
+        Err(Unledgered {
+            why: NoLedger::Namespace,
+            sweep: Vec::new()
+        })
+    );
+    // A duplicate in a list that fits: no ledger, and nothing to sweep from it.
+    let mut reader = ListReader::new(now);
+    read_by_pages(10, 5, now, old, |item| reader.read(item));
+    reader.read(&item(SHOP, 3, "inspect", at(now.unix() - old(3))));
+    assert_eq!(
+        reader.complete().map(|_| ()),
+        Err(Unledgered {
+            why: NoLedger::Duplicate,
+            sweep: Vec::new()
+        })
+    );
+}
+
+/// An item that cannot be read still counts in the list's length.
+#[test]
+fn a_list_too_long_only_with_its_unreadable_items_still_sweeps() {
+    let now = at(T0 + 3 * DAY);
+    let mut items = aged(MAX_LISTED as u64, now, |_| 7 * HOUR);
+    assert!(sweep_too_long(Listing::Complete(&items), now).is_empty());
+    let mut unreadable = item(SHOP, 1 << 40, "none", at(now.unix() - DAY));
+    unreadable["metadata"]
+        .as_object_mut()
+        .expect("an object")
+        .remove("creationTimestamp");
+    items.push(unreadable);
+    assert_eq!(
+        Ledger::from_list(Listing::Complete(&items), now).map(|_| ()),
+        Err(NoLedger::TooLong)
+    );
+    let selected = sweep_too_long(Listing::Complete(&items), now);
+    assert_eq!(selected.len(), SWEEP_BATCH);
+    assert!(
+        selected
+            .iter()
+            .all(|d| d.name.as_str() != format!("kurita.{:016x}.{}", 1u64 << 40, now.unix() - DAY))
+    );
 }

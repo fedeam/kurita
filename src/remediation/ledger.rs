@@ -8,20 +8,27 @@
 //! committed ([`Create::commit`]), and the decision recorded is the one [`Slot::decide`] makes
 //! with the slot's own counts while the slot is held: no other value gives a [`Create`], so a
 //! decision made from counts read earlier, or from another slot, cannot be recorded. [`Ledger`]
-//! is not `Clone`, so one list's ledger gives one slot at a time. A [`Create`] dropped without a
-//! result counts as [`CreateResult::Unknown`].
+//! is not `Clone`, so one list's ledger gives one slot at a time. The record counts from the
+//! moment [`Slot::decide`] returns its [`Create`], as an unknown result at the slot's `now`;
+//! [`Create::commit`] replaces it with what the answer says, and a [`Create`] dropped or
+//! forgotten keeps it.
 //!
 //! # Bounds
 //!
-//! A list of more than [`MAX_LISTED`] items gives no ledger. While the count is 500 or more,
-//! nothing is created, so the entries never number more than [`MAX_LISTED`]; the names claimed
-//! by others during the term ([`CreateResult::AlreadyExists`]) number at most [`MAX_CLAIMED`],
-//! each counted at an entry's size though smaller. [`ENTRY_BYTES`] bounds one entry, its heap
-//! included, so the ledger holds at most `(MAX_LISTED + MAX_CLAIMED) × ENTRY_BYTES` = 2,500 ×
-//! 1,024 = 2,560,000 bytes. [`sweep_too_long`] keeps at most [`SWEEP_BATCH`] candidates of the
-//! same bound while it walks a list too long for a ledger, 512,000 bytes. Counted together, though
-//! no ledger exists while it runs: 3,072,000 bytes, about 2.9 MiB, 0.14% of 2 GiB. The bound is
-//! computed, not measured. The list the wiring reads is not counted here.
+//! A [`ListReader`] takes the list one item at a time, so the wiring can drop each page once
+//! read; it keeps at most [`MAX_LISTED`] entries and [`SWEEP_BATCH`] candidates of the same
+//! bound, whatever the list's length. While the count is 500 or more, nothing is created, so the
+//! entries never number more than [`MAX_LISTED`]; the names claimed by others during the term
+//! ([`CreateResult::AlreadyExists`]) number at most [`MAX_CLAIMED`], each counted at an entry's
+//! size though smaller. [`ENTRY_BYTES`] bounds one entry or candidate, its heap included, so the
+//! walk holds at most `(MAX_LISTED + SWEEP_BATCH) × ENTRY_BYTES` and the ledger at most
+//! `(MAX_LISTED + MAX_CLAIMED) × ENTRY_BYTES`, each 2,500 × 1,024 = 2,560,000 bytes; the
+//! entries move from the walk to the ledger, and the candidates go when the walk ends. A sweep
+//! returns at most [`MAX_LISTED`] deletes of at most [`DELETION_BYTES`] each, 1,152,000 bytes,
+//! and [`Ledger::sweep`] sorts at most as many borrowed candidates, at most 48 bytes each, 96,000
+//! bytes. So the peak, with one walk or one ledger at a time, is the ledger while it sweeps:
+//! 3,808,000 bytes, about 3.6 MiB, 0.18% of 2 GiB. The bound is computed, not measured. A page
+//! of the list the wiring reads is not counted here.
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -51,6 +58,11 @@ pub const MAX_CLAIMED: usize = 500;
 
 /// The most deletes [`sweep_too_long`] selects in one pass, from a list too long for a ledger.
 pub const SWEEP_BATCH: usize = 500;
+
+/// The bytes one [`Deletion`] takes at most in the `Vec` a sweep returns: twice its inline size
+/// (a `Vec` grown by doubling holds at most twice what it uses), plus a namespace of 63 bytes, a
+/// name of 253 and a `resourceVersion` of 64, rounded up. A test pins it against `size_of`.
+pub const DELETION_BYTES: usize = 576;
 
 /// The longest `resourceVersion` kept: it is opaque, and the API server writes a decimal number.
 pub const MAX_RESOURCE_VERSION: usize = 64;
@@ -266,7 +278,8 @@ pub struct Ledger {
 }
 
 impl Ledger {
-    /// The ledger of one complete list made at `now`, the start of the term.
+    /// The ledger of one complete list made at `now`, the start of the term: a [`ListReader`]
+    /// over every item.
     pub fn from_list<'v, I>(listing: Listing<I>, now: Time) -> Result<Ledger, NoLedger>
     where
         I: IntoIterator<Item = &'v Value>,
@@ -274,21 +287,11 @@ impl Ledger {
         let Listing::Complete(items) = listing else {
             return Err(NoLedger::Incomplete);
         };
-        let mut entries = BTreeMap::new();
-        for (index, item) in items.into_iter().enumerate() {
-            if index >= MAX_LISTED {
-                return Err(NoLedger::TooLong);
-            }
-            let (key, entry) = entry(item)?;
-            if entries.insert(key, entry).is_some() {
-                return Err(NoLedger::Duplicate);
-            }
+        let mut reader = ListReader::new(now);
+        for item in items {
+            reader.read(item);
         }
-        Ok(Ledger {
-            entries,
-            claimed: BTreeMap::new(),
-            listed_at: now,
-        })
+        reader.complete().map_err(|unledgered| unledgered.why)
     }
 
     /// The count the cap reads: the listed records, plus kurita's creates, minus its deletes.
@@ -413,6 +416,8 @@ impl Ledger {
 /// The sweep's selection from a partial view, a list that gave no ledger: only the items
 /// `remediations.days` old or more that carry their namespace, name, `creationTimestamp`, UID
 /// and `resourceVersion`, at most [`MAX_LISTED`]. Never "the oldest", which needs the whole view.
+/// It looks at each item alone, so the wiring can call it on each page and stop at
+/// [`MAX_LISTED`] in all.
 pub fn sweep_by_age<'v, I>(items: I, days: RetentionDays, now: Time) -> Vec<Deletion>
 where
     I: IntoIterator<Item = &'v Value>,
@@ -434,13 +439,9 @@ where
 }
 
 /// The sweep's selection from a complete list of more than [`MAX_LISTED`] items, which gives no
-/// ledger (0008 point 8: at the cap, the oldest records more than 6 hours old go). The oldest
-/// such records, at most [`SWEEP_BATCH`], by the guards of [`Ledger::sweep`]: never one 6 hours
-/// old or younger, never one dated after `now`, and only those whose UID and `resourceVersion`
-/// are known. Nothing from an incomplete list, which is not the whole view, or from a list of
-/// [`MAX_LISTED`] items or fewer, whose ledger sweeps. An item it cannot read is skipped and
-/// still counted in the list's length. It keeps at most [`SWEEP_BATCH`] candidates while it walks
-/// the items, so its memory does not grow with the list.
+/// ledger: a [`ListReader`] over every item, and its [`Unledgered::sweep`]. Nothing from an
+/// incomplete list, which is not the whole view, or from a list of [`MAX_LISTED`] items or fewer,
+/// whose ledger sweeps.
 pub fn sweep_too_long<'v, I>(listing: Listing<I>, now: Time) -> Vec<Deletion>
 where
     I: IntoIterator<Item = &'v Value>,
@@ -448,48 +449,141 @@ where
     let Listing::Complete(items) = listing else {
         return Vec::new();
     };
-    let mut listed = 0usize;
-    // The oldest first; ties by namespace and name, as in [`Ledger::sweep`].
-    let mut oldest: BTreeMap<(Reverse<u64>, Key), (Uid, ResourceVersion)> = BTreeMap::new();
+    let mut reader = ListReader::new(now);
     for item in items {
-        listed = listed.saturating_add(1);
-        let Ok((key, e)) = entry(item) else {
-            continue;
+        reader.read(item);
+    }
+    reader
+        .complete()
+        .map_or_else(|unledgered| unledgered.sweep, |_| Vec::new())
+}
+
+/// One walk of a list of Remediations made at `now`, fed one item at a time, so the wiring can
+/// read the list page by page and drop each page once read. It keeps at most [`MAX_LISTED`]
+/// entries and [`SWEEP_BATCH`] candidates, whatever the list's length, and gives either the
+/// ledger or, without one, the long list's selection.
+#[derive(Debug)]
+pub struct ListReader {
+    now: Time,
+    /// The items read, counted whether or not they can be read.
+    listed: usize,
+    /// The entries while the list can still give a ledger; emptied at the first reason not to.
+    entries: BTreeMap<Key, Entry>,
+    /// The first reason the list gives no ledger, in the list's order.
+    failure: Option<NoLedger>,
+    /// The oldest records more than 6 hours old, at most [`SWEEP_BATCH`]; oldest first, ties by
+    /// namespace and name, as in [`Ledger::sweep`].
+    oldest: BTreeMap<(Reverse<u64>, Key), (Uid, ResourceVersion)>,
+}
+
+/// A complete list that gives no ledger: why, and what the sweep may delete from it.
+#[derive(Debug, PartialEq)]
+pub struct Unledgered {
+    /// The first reason, in the list's order.
+    pub why: NoLedger,
+    /// When the list holds more than [`MAX_LISTED`] items (0008 point 8: at the cap, the oldest
+    /// records more than 6 hours old go): the oldest records more than 6 hours old, at most
+    /// [`SWEEP_BATCH`], by the guards of [`Ledger::sweep`]: never one 6 hours old or younger,
+    /// never one dated after `now`, and only those whose UID and `resourceVersion` are known; an
+    /// item that cannot be read is never selected and still counts in the list's length.
+    /// Otherwise empty.
+    pub sweep: Vec<Deletion>,
+}
+
+impl ListReader {
+    /// A walk of a list made at `now`, the start of the term.
+    pub fn new(now: Time) -> ListReader {
+        ListReader {
+            now,
+            listed: 0,
+            entries: BTreeMap::new(),
+            failure: None,
+            oldest: BTreeMap::new(),
+        }
+    }
+
+    /// Reads the list's next item.
+    pub fn read(&mut self, item: &Value) {
+        self.listed = self.listed.saturating_add(1);
+        if self.failure.is_none() && self.listed > MAX_LISTED {
+            self.fail(NoLedger::TooLong);
+        }
+        let (key, e) = match entry(item) {
+            Ok(read) => read,
+            Err(why) => {
+                self.fail(why);
+                return;
+            }
         };
+        self.candidate(&key, &e);
+        if self.failure.is_none() && self.entries.insert(key, e).is_some() {
+            self.fail(NoLedger::Duplicate);
+        }
+    }
+
+    /// The list was read to its end: the ledger, or why there is none and the long list's
+    /// selection.
+    pub fn complete(self) -> Result<Ledger, Unledgered> {
+        let Some(why) = self.failure else {
+            return Ok(Ledger {
+                entries: self.entries,
+                claimed: BTreeMap::new(),
+                listed_at: self.now,
+            });
+        };
+        let sweep = if self.listed > MAX_LISTED {
+            self.oldest
+                .into_iter()
+                .map(
+                    |((_, Key(namespace, name)), (uid, resource_version))| Deletion {
+                        namespace,
+                        name,
+                        uid,
+                        resource_version,
+                    },
+                )
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Err(Unledgered { why, sweep })
+    }
+
+    /// A page failed, or the list was cut short: no ledger and nothing to sweep from it.
+    pub fn incomplete(self) -> NoLedger {
+        NoLedger::Incomplete
+    }
+
+    fn fail(&mut self, why: NoLedger) {
+        if self.failure.is_none() {
+            self.failure = Some(why);
+            self.entries = BTreeMap::new();
+        }
+    }
+
+    fn candidate(&mut self, key: &Key, e: &Entry) {
         let (Some(age), Some(uid), Some(resource_version)) =
-            (now.since(e.created), e.uid, e.resource_version)
+            (self.now.since(e.created), e.uid, &e.resource_version)
         else {
-            continue;
+            return;
         };
         if age <= SIX_HOURS {
-            continue;
+            return;
         }
-        let candidate = (Reverse(age), key);
-        if oldest.len() >= SWEEP_BATCH {
-            if oldest
+        let candidate = (Reverse(age), key.clone());
+        if self.oldest.len() >= SWEEP_BATCH {
+            if self
+                .oldest
                 .last_key_value()
                 .is_some_and(|(youngest, _)| candidate >= *youngest)
             {
-                continue;
+                return;
             }
-            oldest.pop_last();
+            self.oldest.pop_last();
         }
-        oldest.insert(candidate, (uid, resource_version));
+        self.oldest
+            .insert(candidate, (uid, resource_version.clone()));
     }
-    if listed <= MAX_LISTED {
-        return Vec::new();
-    }
-    oldest
-        .into_iter()
-        .map(
-            |((_, Key(namespace, name)), (uid, resource_version))| Deletion {
-                namespace,
-                name,
-                uid,
-                resource_version,
-            },
-        )
-        .collect()
 }
 
 /// One Incident being decided: the counts it reads stay as they are until its create's result
@@ -532,17 +626,32 @@ impl<'a> Slot<'a> {
         };
         let decision = decision::decide(incident, live, &guards);
         let body = record::record(&decision, self.context)?;
+        let spends = decision.outcome().spends_budget();
+        // The record counts from here, as an unknown result at `now`, whatever the caller then
+        // does with the create: commit, drop or forget.
+        self.ledger.entries.insert(
+            Key(
+                self.context.namespace().clone(),
+                self.context.record_name().clone(),
+            ),
+            Entry {
+                created: self.now,
+                spends,
+                fingerprint: Some(self.context.fingerprint()),
+                uid: None,
+                resource_version: None,
+            },
+        );
         Ok(Create {
             ledger: self.ledger,
             context: self.context,
             pending: Pending {
                 body,
-                spends: decision.outcome().spends_budget(),
+                spends,
                 decision,
                 incident_created: self.incident_created,
                 now: self.now,
             },
-            committed: false,
         })
     }
 }
@@ -556,13 +665,14 @@ struct Pending {
     now: Time,
 }
 
-/// A create to send, with the ledger held until its result is committed.
+/// A create to send, with the ledger held until its result is committed. Its record is already
+/// counted, as an unknown result at the slot's `now`: [`Create::commit`] replaces that entry with
+/// what the answer says, and a create dropped or forgotten keeps it.
 #[derive(Debug)]
 pub struct Create<'a> {
     ledger: &'a mut Ledger,
     context: &'a RecordContext,
     pending: Pending,
-    committed: bool,
 }
 
 impl Create<'_> {
@@ -576,16 +686,9 @@ impl Create<'_> {
         &self.pending.decision
     }
 
-    /// Commits the create's result.
-    pub fn commit(mut self, result: CreateResult<'_>) {
-        self.apply(result);
-    }
-
-    fn apply(&mut self, result: CreateResult<'_>) {
-        if self.committed {
-            return;
-        }
-        self.committed = true;
+    /// Commits the create's result: replaces the entry of unknown result that [`Slot::decide`]
+    /// counted with what the answer says.
+    pub fn commit(self, result: CreateResult<'_>) {
         let pending = &self.pending;
         let key = Key(
             self.context.namespace().clone(),
@@ -611,20 +714,13 @@ impl Create<'_> {
                 let entry = entry(created, uid, resource_version);
                 self.ledger.entries.insert(key, entry);
             }
-            CreateResult::Unknown => {
-                let entry = entry(pending.now, None, None);
-                self.ledger.entries.insert(key, entry);
-            }
+            // The entry counted at `now` stays.
+            CreateResult::Unknown => {}
             CreateResult::AlreadyExists => {
+                self.ledger.entries.remove(&key);
                 self.ledger.claimed.insert(key, pending.incident_created);
             }
         }
-    }
-}
-
-impl Drop for Create<'_> {
-    fn drop(&mut self) {
-        self.apply(CreateResult::Unknown);
     }
 }
 
@@ -649,5 +745,10 @@ impl Ledger {
             size_of::<(Reverse<u64>, Key)>(),
             size_of::<(Uid, ResourceVersion)>(),
         )
+    }
+
+    /// The inline size of one of [`Ledger::sweep`]'s candidates, which borrow the entry.
+    pub(super) fn sweep_candidate_size() -> usize {
+        size_of::<(u64, &Key, &Entry)>()
     }
 }
