@@ -145,7 +145,7 @@ and `managed_by` is `unknown`, never absent:
 
 | Target | Established when |
 |---|---|
-| The sample Pod | It answers the sample's UID, and the Deployment, when the plan reads it, answers the object's UID |
+| The sample Pod | It answers the sample's UID, whatever the Deployment read after it answers |
 | The Deployment (Pod detections, `D011`, `D014`) | It answers the object's UID |
 | The Job (`D008`) | It answers the object's UID when the Job is the object, and `regarding`'s UID when the incident carries one |
 | The ReplicaSet `regarding` names (`D011`) | It answers `regarding`'s UID when there is one, the object's UID when the object is a ReplicaSet, and, under a Deployment object with a UID, its controller is that UID; a `regarding` of another kind establishes nothing |
@@ -154,7 +154,10 @@ and `managed_by` is `unknown`, never absent:
 
 A read that is gone or fails establishes nothing either; `D011` does not fall back to the
 Deployment when the ReplicaSet `regarding` names is not established. The test
-`the_walk_starts_only_from_the_incident_target` pins each row.
+`the_walk_starts_only_from_the_incident_target` pins each row, and the oracle
+`the_planned_reads_decide_as_all_the_reads` recomputes `managed_by` from this table and the
+markers above on thousands of generated clusters, with owner chains, failures and malformed
+objects.
 
 ## Memory
 

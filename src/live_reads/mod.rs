@@ -227,8 +227,10 @@ impl Reader<'_> {
         if incident.object.kind != ObjectKind::Deployment || !(undo_row || as_seen) {
             return start;
         }
-        // Gone, replaced or unreadable, the core stops there: no walk either.
-        let deployment = self.read_deployment(owner).await?;
+        // Gone, replaced or unreadable, the core stops there; the Pod is still the target.
+        let Some(deployment) = self.read_deployment(owner).await else {
+            return start;
+        };
         // The owner check needs the list when the Pod's controller is a ReplicaSet.
         let for_owner = pod
             .controller

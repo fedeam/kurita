@@ -3,8 +3,10 @@
 //!
 //! - The plan: the exact requests of each detection, and that every request of every test is a
 //!   permitted one (`assert_permitted`).
-//! - The oracle: on thousands of generated clusters and incidents, the decision on the planned
-//!   reads equals the decision on every read the core could use.
+//! - The oracle: on thousands of generated clusters and incidents, with GitOps markers, owner
+//!   chains, malformed objects and whole resources that deny, fail or never answer, the decision
+//!   on the planned reads equals the decision on every read the core could use, and the walk's
+//!   `managed_by` equals the one the page's rules give, computed from the cluster directly.
 //! - Pagination, the byte caps, the timeouts and the deadline, and each failure.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -221,6 +223,15 @@ fn short(line: &str) -> String {
 struct World {
     /// By (plural, name), so a list is in name order.
     objects: BTreeMap<(String, String), Value>,
+    /// The resources whose every request, `get` or `list`, fails, by plural (a role without the
+    /// verb, a server error, a server that never answers).
+    faults: BTreeMap<String, Fault>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Fault {
+    Status(u16),
+    Timeout,
 }
 
 fn plural(kind: &str) -> &'static str {
@@ -258,6 +269,19 @@ impl World {
         self.objects.get(&(plural.to_owned(), name.to_owned()))
     }
 
+    /// The object a `get` of a resource that does not fail finds.
+    fn readable(&self, plural: &str, name: &str) -> Option<&Value> {
+        if self.faults.contains_key(plural) {
+            return None;
+        }
+        self.get(plural, name)
+    }
+
+    /// The objects a `list` of a resource that does not fail finds.
+    fn listable(&self, of: &str) -> Option<Vec<&Value>> {
+        (!self.faults.contains_key(of)).then(|| self.list(of))
+    }
+
     fn list(&self, of: &str) -> Vec<&Value> {
         self.objects
             .iter()
@@ -272,6 +296,14 @@ impl World {
             ["api", "v1", rest @ ..] | ["apis", _, _, rest @ ..] => rest,
             _ => return status(400),
         };
+        if let ["namespaces", _, plural, ..] = rest
+            && let Some(fault) = self.faults.get(*plural)
+        {
+            return match fault {
+                Fault::Status(code) => status(*code),
+                Fault::Timeout => Reply::Never,
+            };
+        }
         match rest {
             ["namespaces", ns, _, ..] if *ns != NS => status(404),
             ["namespaces", _, plural, name] => match self.get(plural, name) {
@@ -842,7 +874,8 @@ async fn pod_detections_stop_where_the_core_stops() {
         ]
     );
 
-    // The Deployment read with another UID: no list.
+    // The Deployment read with another UID: no list. The Pod is still the target, so the walk
+    // runs, and the Deployment its ReplicaSet names is not the one read: `unknown`.
     let mut other = world();
     let mut replacement = deployment_object(Some(2), 3, Some(3), None);
     replacement["metadata"]["uid"] = json!(uid(OTHER).to_string());
@@ -853,7 +886,15 @@ async fn pod_detections_stop_where_the_core_stops() {
         names("web"),
     )
     .await;
-    assert_eq!(plan, ["get pods/web-abc", "get deployments/web"]);
+    assert_eq!(
+        plan,
+        [
+            "get pods/web-abc",
+            "get deployments/web",
+            "get replicasets/web-new",
+            "get deployments/web"
+        ]
+    );
     assert_eq!(reading.observations.replica_sets, Listed::Failed);
     assert_eq!(reading.managed_by, Some(ManagedBy::Unknown));
 }
@@ -1504,6 +1545,7 @@ fn scenario(rng: &mut Rng) -> (World, Incident, Names, Guards) {
             deployment["metadata"]["ownerReferences"] =
                 controller("example.com/v1", "Rollout", "web", OTHER);
         }
+        mark(&mut deployment, rng.pick(&MARKS));
         world.put(deployment);
     }
     for (rs_name, n) in [
@@ -1554,6 +1596,7 @@ fn scenario(rng: &mut Rng) -> (World, Incident, Names, Guards) {
         if rng.fault() {
             rs["spec"].as_object_mut().unwrap().remove("template");
         }
+        mark(&mut rs, rng.pick(&MARKS));
         world.put(rs);
     }
     if !rng.fault() {
@@ -1585,13 +1628,16 @@ fn scenario(rng: &mut Rng) -> (World, Incident, Names, Guards) {
         );
         let memory = rng.pick(&[None, Some("256Mi"), Some("1Gi")]);
         let policy = rng.pick(&["Always", "IfNotPresent", "Never"]);
-        world.put(pod_object(
-            rng.mostly(POD, &[OTHER]),
-            owner,
-            state,
-            memory,
-            policy,
-        ));
+        let mut pod = pod_object(rng.mostly(POD, &[OTHER]), owner, state, memory, policy);
+        if rng.fault() {
+            pod["spec"]["containers"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("imagePullPolicy");
+            assert!(map::pod(&pod).is_none());
+        }
+        mark(&mut pod, rng.pick(&MARKS));
+        world.put(pod);
     }
     // Another Pod: the core's R2 also looks at the listed Pods, which the reads never list.
     if rng.chance(50) {
@@ -1604,23 +1650,56 @@ fn scenario(rng: &mut Rng) -> (World, Incident, Names, Guards) {
         world.put(sibling);
     }
     if !rng.fault() {
-        world.put(job_object(rng.chance(70), rng.chance(50)));
+        let mut job = job_object(rng.chance(70), rng.chance(50));
+        if rng.fault() {
+            job["status"]["conditions"] = json!("Failed");
+            assert!(map::job(&job).is_none());
+        }
+        mark(&mut job, rng.pick(&MARKS));
+        world.put(job);
     }
     if !rng.fault() {
-        world.put(claim_object(
+        let mut claim = claim_object(
             rng.pick(&["Pending", "Bound", "Lost"]),
             rng.pick(&["", "pv-1"]),
-        ));
+        );
+        if rng.fault() {
+            claim["status"]["phase"] = json!(5);
+            assert!(map::claim(&claim).is_none());
+        }
+        mark(&mut claim, rng.pick(&MARKS));
+        world.put(claim);
     }
     if !rng.fault() {
-        world.put(autoscaler_object(
+        let mut autoscaler = autoscaler_object(
             rng.pick(&[
                 ("False", "FailedGetResourceMetric"),
                 ("True", "ValidMetricFound"),
                 ("False", "Other"),
             ]),
             rng.pick(&[("False", "FailedGetScale"), ("True", "SucceededGetScale")]),
-        ));
+        );
+        if rng.fault() {
+            autoscaler["status"]["conditions"] = json!(7);
+            assert!(map::autoscaler(&autoscaler).is_none());
+        }
+        mark(&mut autoscaler, rng.pick(&MARKS));
+        world.put(autoscaler);
+    }
+    // Whole resources that fail: at a quarter of the fault rate each, so most scenarios read.
+    let rate = rng.faults / 4;
+    for resource in [
+        "pods",
+        "deployments",
+        "replicasets",
+        "jobs",
+        "persistentvolumeclaims",
+        "horizontalpodautoscalers",
+    ] {
+        if rng.chance(rate) {
+            let fault = rng.pick(&[Fault::Status(403), Fault::Status(500), Fault::Timeout]);
+            world.faults.insert(resource.to_owned(), fault);
+        }
     }
 
     let right = match detection {
@@ -1729,6 +1808,208 @@ fn scenario(rng: &mut Rng) -> (World, Incident, Names, Guards) {
     (world, incident, names, guards)
 }
 
+/// The GitOps marker an object of the oracle's world carries.
+#[derive(Clone, Copy, Debug)]
+enum Mark {
+    No,
+    Argocd,
+    Flux,
+    /// `app.kubernetes.io/instance` without Argo CD's annotation.
+    Instance,
+}
+
+const MARKS: [Mark; 6] = [
+    Mark::No,
+    Mark::No,
+    Mark::No,
+    Mark::Argocd,
+    Mark::Flux,
+    Mark::Instance,
+];
+
+fn mark(object: &mut Value, mark: Mark) {
+    let metadata = &mut object["metadata"];
+    match mark {
+        Mark::No => {}
+        Mark::Argocd => {
+            metadata["annotations"]["argocd.argoproj.io/tracking-id"] = json!("shop:apps/x:shop/y");
+        }
+        Mark::Flux => metadata["labels"]["kustomize.toolkit.fluxcd.io/name"] = json!("shop"),
+        Mark::Instance => metadata["labels"]["app.kubernetes.io/instance"] = json!("web"),
+    }
+}
+
+/// The oracle's `managed_by`, from the page's rules (live-reads.md, GitOps markers) and not from
+/// the module: the target the incident establishes, else `unknown`; from it, every owner up the
+/// chain through ReplicaSets, Deployments and Jobs, each read by name and checked by UID.
+fn expected_managed_by(world: &World, incident: &Incident, names: &Names) -> Option<ManagedBy> {
+    let Some(target) = established_target(world, incident, names) else {
+        return Some(ManagedBy::Unknown);
+    };
+    let (mut argocd, mut flux, mut unknown) = (false, false, false);
+    let mut visited = BTreeSet::new();
+    let mut queue = VecDeque::from([target]);
+    while let Some(object) = queue.pop_front() {
+        let metadata = &object["metadata"];
+        let has = |map: &str, key: &str| metadata[map].get(key).is_some();
+        let tracked = has("annotations", "argocd.argoproj.io/tracking-id");
+        argocd |= tracked;
+        flux |= has("labels", "kustomize.toolkit.fluxcd.io/name");
+        unknown |= has("labels", "app.kubernetes.io/instance") && !tracked;
+        visited.insert(object["metadata"]["uid"].as_str().unwrap().to_owned());
+        for reference in metadata["ownerReferences"].as_array().into_iter().flatten() {
+            let plural = match (
+                reference["apiVersion"].as_str().unwrap(),
+                reference["kind"].as_str().unwrap(),
+            ) {
+                ("apps/v1", "ReplicaSet") => "replicasets",
+                ("apps/v1", "Deployment") => "deployments",
+                ("batch/v1", "Job") => "jobs",
+                _ => {
+                    unknown = true;
+                    continue;
+                }
+            };
+            let owner_uid = reference["uid"].as_str().unwrap();
+            if visited.contains(owner_uid) {
+                continue;
+            }
+            let owner = world
+                .readable(plural, reference["name"].as_str().unwrap())
+                .filter(|owner| owner["metadata"]["uid"] == owner_uid);
+            match owner {
+                Some(owner) => {
+                    visited.insert(owner_uid.to_owned());
+                    queue.push_back(owner);
+                }
+                None => unknown = true,
+            }
+        }
+    }
+    match (argocd, flux, unknown) {
+        (true, false, _) => Some(ManagedBy::Argocd),
+        (false, true, _) => Some(ManagedBy::Flux),
+        (true, true, _) | (false, false, true) => Some(ManagedBy::Unknown),
+        (false, false, false) => None,
+    }
+}
+
+/// The object the walk starts from, as the page's table "Established when" and the plan's "Made
+/// when" state it, read from the world directly.
+fn established_target<'w>(
+    world: &'w World,
+    incident: &Incident,
+    names: &Names,
+) -> Option<&'w Value> {
+    use Detection as D;
+    use ObjectKind as K;
+    let object = incident.object;
+    let uid_of = |value: &Value| map::uid(value);
+    // Read by name, mapped as the core needs it, with the expected UID when there is one.
+    let get = |plural: &str, name: Option<&ObjectName>, mapped: fn(&Value) -> bool| {
+        world
+            .readable(plural, name?.as_str())
+            .filter(|value| mapped(value))
+    };
+    let is = |want: Option<Uid>, value: &Value| want.is_none_or(|want| uid_of(value) == Some(want));
+    // The Deployment the incident names, when it is its object with a UID and answers that UID.
+    let deployment = || {
+        get("deployments", Some(&names.object), |v| {
+            map::deployment(v).is_some()
+        })
+        .filter(|v| object.uid.is_some_and(|want| uid_of(v) == Some(want)))
+    };
+    match incident.detection {
+        D::D008 => {
+            let regarding = incident.regarding;
+            if regarding.is_some_and(|r| r.kind != RegardingKind::Job)
+                || (object.kind == K::Job && object.uid.is_none())
+            {
+                return None;
+            }
+            let own = object.kind == K::Job;
+            let name = match regarding {
+                Some(_) => names.regarding.as_ref(),
+                None if own => Some(&names.object),
+                None => None,
+            };
+            get("jobs", name, |v| map::job(v).is_some())
+                .filter(|v| is(regarding.and_then(|r| r.uid), v) && (!own || is(object.uid, v)))
+        }
+        D::D011 => {
+            if !matches!(object.kind, K::Deployment | K::ReplicaSet) {
+                return None;
+            }
+            let read_deployment = object.kind == K::Deployment && object.uid.is_some();
+            let owner = if read_deployment {
+                Some(deployment()?)
+            } else {
+                None
+            };
+            match incident.regarding {
+                Some(r) if r.kind == RegardingKind::ReplicaSet => {
+                    get("replicasets", names.regarding.as_ref(), |v| {
+                        map::replica_set(v).is_some()
+                    })
+                    .filter(|v| {
+                        let rs = map::replica_set(v).unwrap();
+                        is(r.uid, v)
+                            && (object.kind != K::ReplicaSet || is(object.uid, v))
+                            && (!read_deployment || rs.controller_uid == object.uid)
+                    })
+                }
+                Some(_) => None,
+                None => {
+                    let want = object.uid?;
+                    // A list that fails leaves the Deployment, when it was read, as the target.
+                    let listed: Option<Vec<&Value>> = world.listable("replicasets").and_then(|l| {
+                        l.into_iter()
+                            .map(|v| map::replica_set(v).map(|_| v))
+                            .collect()
+                    });
+                    let Some(listed) = listed else {
+                        return owner;
+                    };
+                    let kept: Vec<&Value> = listed
+                        .into_iter()
+                        .filter(|v| {
+                            let rs = map::replica_set(v).unwrap();
+                            match object.kind {
+                                K::ReplicaSet => rs.uid == want,
+                                _ => rs.controller_uid == Some(want),
+                            }
+                        })
+                        .collect();
+                    let failing = kept
+                        .iter()
+                        .find(|v| map::replica_set(v).unwrap().replica_failure);
+                    let itself = kept.iter().find(|v| uid_of(v) == Some(want));
+                    failing.or(itself).copied().or(owner)
+                }
+            }
+        }
+        D::D012 if object.kind == K::PersistentVolumeClaim => {
+            get("persistentvolumeclaims", Some(&names.object), |v| {
+                map::claim(v).is_some()
+            })
+            .filter(|v| object.uid.is_some() && is(object.uid, v))
+        }
+        D::D013 if object.kind == K::HorizontalPodAutoscaler => {
+            get("horizontalpodautoscalers", Some(&names.object), |v| {
+                map::autoscaler(v).is_some()
+            })
+            .filter(|v| object.uid.is_some() && is(object.uid, v))
+        }
+        D::D014 if object.kind == K::Deployment => deployment(),
+        D::D012 | D::D013 | D::D014 => None,
+        _ => {
+            let sample = incident.sample?;
+            get("pods", names.sample_pod.as_ref(), |v| map::pod(v).is_some())
+                .filter(|v| uid_of(v) == Some(sample.pod_uid))
+        }
+    }
+}
+
 /// Every read the core could use, each made: the objects by the names the incident carries, every
 /// ReplicaSet and every Pod of the namespace, and the comparison of every pair of templates.
 fn read_all(world: &World, incident: &Incident, names: &Names) -> Observations {
@@ -1741,18 +2022,25 @@ fn read_all(world: &World, incident: &Incident, names: &Names) -> Observations {
         let Some(name) = name else {
             return Read::Failed;
         };
+        if world.faults.contains_key(plural) {
+            return Read::Failed;
+        }
         match world.get(plural, name.as_str()) {
             Some(value) => map(value).map_or(Read::Failed, Read::Found),
             None => Read::Gone,
         }
     }
     fn all<T>(world: &World, plural: &str, map: fn(&Value) -> Option<T>) -> Listed<T> {
-        let items: Option<Vec<T>> = world.list(plural).into_iter().map(map).collect();
+        let Some(listed) = world.listable(plural) else {
+            return Listed::Failed;
+        };
+        let items: Option<Vec<T>> = listed.into_iter().map(map).collect();
         items.map_or(Listed::Failed, Listed::Items)
     }
     let mut template_diffs = Vec::new();
-    for a in world.list("replicasets") {
-        for b in world.list("replicasets") {
+    let replica_sets = world.listable("replicasets").unwrap_or_default();
+    for &a in &replica_sets {
+        for &b in &replica_sets {
             let (Some(x), Some(y)) = (map::replica_set(a), map::replica_set(b)) else {
                 continue;
             };
@@ -1762,9 +2050,12 @@ fn read_all(world: &World, incident: &Incident, names: &Names) -> Observations {
             }
         }
     }
+    // The Job of a `D008` incident as 0008 point 1 defines it, not as the plan picks it: the
+    // object `regarding` names when it is a Job, else the incident's object when it is a Job.
     let job_name = match incident.regarding {
-        Some(_) => names.regarding.as_ref(),
-        None => Some(&names.object),
+        Some(r) if r.kind == RegardingKind::Job => names.regarding.as_ref(),
+        _ if incident.object.kind == ObjectKind::Job => Some(&names.object),
+        _ => None,
     };
     Observations {
         pod: by(world, "pods", names.sample_pod.as_ref(), map::pod),
@@ -1806,13 +2097,15 @@ fn outcome_id(outcome: &Outcome) -> &'static str {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn the_planned_reads_decide_as_all_the_reads() {
     let mut rng = Rng {
         state: 0x6b75_7269_7461_0001,
         faults: 0,
     };
     let mut seen: BTreeMap<(Detection, &str), usize> = BTreeMap::new();
+    let mut managed: BTreeSet<String> = BTreeSet::new();
+    let mut faults: BTreeSet<String> = BTreeSet::new();
     let mut requests = 0;
     for i in 0..6000 {
         let (world, incident, names, guards) = scenario(&mut rng);
@@ -1820,12 +2113,33 @@ async fn the_planned_reads_decide_as_all_the_reads() {
         let reading = read(&fake.client, &incident, &names, &[]).await;
         let plan = fake.plan();
         requests += plan.len();
-        let planned = decide(&incident, &reading.observations, &guards);
-        let full = decide(&incident, &read_all(&world, &incident, &names), &guards);
+        let expected = expected_managed_by(&world, &incident, &names);
+        assert_eq!(
+            reading.managed_by, expected,
+            "scenario {i}: {incident:?} {names:?} {plan:?}"
+        );
+        let planned = decide(
+            &incident,
+            &reading.observations,
+            &Guards {
+                managed_by: reading.managed_by,
+                ..guards
+            },
+        );
+        let full = decide(
+            &incident,
+            &read_all(&world, &incident, &names),
+            &Guards {
+                managed_by: expected,
+                ..guards
+            },
+        );
         assert_eq!(
             planned, full,
             "scenario {i}: {incident:?} {names:?} {plan:?}"
         );
+        managed.insert(format!("{expected:?}"));
+        faults.extend(world.faults.values().map(|f| format!("{f:?}")));
         *seen
             .entry((incident.detection, outcome_id(&full.outcome)))
             .or_default() += 1;
@@ -1850,6 +2164,9 @@ async fn the_planned_reads_decide_as_all_the_reads() {
         );
     }
     assert!(requests > 0);
+    // The walk is exercised: every value of `managed_by` occurs, and every kind of failure.
+    assert_eq!(managed.len(), 4, "{managed:?}");
+    assert_eq!(faults.len(), 3, "{faults:?}");
 }
 
 // ---------------------------------------------------------------------------------------------
