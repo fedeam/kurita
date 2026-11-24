@@ -461,3 +461,42 @@ The request: apply a further security reading and the judge's finding to 0008, d
 - No rule the decision core implements changed.
 - **Follow-ups:** the budget item of "Not verified" now also decides whether a writer of Events
   can fill the cluster window.
+
+## Later still: the two open items of 0008 decided
+
+The request: record the decision on 0008's two open items, what the proposal budget counts and
+what `inspect{node}` names, taken from two designs and a review that chose between them.
+
+- **Done in 0008:** in each of the budget's three windows a record counts when its action is
+  `inspect` or an acting id; `none` and every `needs-human`, `cooldown` and `budget` included,
+  count in none, so a limit's own record never extends its window, and a record whose action
+  kurita cannot read counts. Each Incident that meets a spent limit gets one record, its claim:
+  "once" in 0006 point 9 is once per Incident. One namespace adds at most 10 to the cluster's 60
+  in an hour. `inspect{node}` names the sample Pod by its live UID, never a Node: `Node` leaves
+  `inspect.object.kind`, its `uid` is required, and a CEL rule keeps `kind` to `Pod` for
+  `what: node`; the fixed command reads the Pod's `spec.nodeName`, so it is an operator's
+  command. The Status no longer waits for these items.
+- **A writer of Events outside its namespace** still reaches three things, all towards silence.
+  The stop of kausa's creates (one every 43.2 seconds) and the filled bound on `remediation`
+  messages stay, the second now stated at one Incident every 120 seconds "or a little above it",
+  since kausa's bound is a rolling 60 minutes whose code is not written. The third, the cluster
+  budget, was conditional on the open item and is now bounded: the outcomes given before a live
+  read count in no window, but an `inspect` after a live read that confirms a failing object of
+  its namespace counts in all three, so one object that really fails, named in Events with new
+  fingerprints, gives up to 10 counted `inspect` an hour there, 10 of the cluster's 60; filling
+  the cluster window takes that in 6 namespaces.
+- **0006:** one appended Update on points 1, 2 and 9.
+- **The decision core:** `Outcome::spends_budget`, the one rule for which records count, used by
+  the walk's invariant and pinned by two tests; doc comments follow the decision. No decision
+  changes.
+- **Decisions, the maintainer's:** `D010` keeps `inspect{node}`; the windows stay keyed by
+  namespace and fingerprint; the budget's numbers and the window's edge stay defaults; `D003`'s
+  fallback stays as the core has it. Each is under 0008's alternatives or consequences with its
+  cost.
+- **Known, not changed:** the core gives `D003`'s `inspect{node}` whenever the owner cannot be
+  acted on, even with a memory limit set (the measured case `d003-06`).
+- **Follow-ups:** the new items of 0008's "Not verified", each with its test: concurrent
+  decisions against the 10 a namespace adds, the `SystemOOM` Event, the `node` command as
+  written, `view` and Nodes end to end, the `spec.nodeName` rules on the supported k3s, kausa's
+  parse of `inspect.object`, a forged Event's fingerprint against a Pod incident's, and kausa's
+  bound on `remediation` messages once its code exists.
