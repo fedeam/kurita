@@ -1,0 +1,1960 @@
+//! Request-level tests of the live reads against a fake API server: a function behind the
+//! Kubernetes client, no network, no cluster. Every value is fake.
+//!
+//! - The plan: the exact requests of each detection, and that every request of every test is a
+//!   permitted one (`assert_permitted`).
+//! - The oracle: on thousands of generated clusters and incidents, the decision on the planned
+//!   reads equals the decision on every read the core could use.
+//! - Pagination, the byte caps, the timeouts and the deadline, and each failure.
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::convert::Infallible;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
+use std::time::Duration;
+
+use bytes::Bytes;
+use http_body::{Frame, SizeHint};
+use kube::Client;
+use serde_json::{Value, json};
+use tokio::time::Instant;
+
+use super::api::{Api, Got, ListFailed, Resource};
+use super::*;
+use crate::decision::{
+    BudgetUse, DeploymentAtDetection, Guards, IncidentObject, Missing, Namespace,
+    PER_CLUSTER_PER_HOUR, PER_FINGERPRINT_PER_6H, PER_NAMESPACE_PER_HOUR, Regarding, Revision,
+    Sample, SampleController, decide,
+};
+use crate::decision::{Outcome, TemplateDiff};
+
+const NS: &str = "shop";
+
+// The objects' UIDs.
+const POD: u8 = 1;
+const RS_NEW: u8 = 2;
+const RS_OLD: u8 = 3;
+const DEPLOY: u8 = 4;
+const JOB: u8 = 5;
+const CLAIM: u8 = 6;
+const HPA: u8 = 7;
+const RS_OLDER: u8 = 8;
+const OTHER: u8 = 9;
+const CRON: u8 = 10;
+const RS_FOREIGN: u8 = 11;
+const FOREIGN_DEPLOY: u8 = 12;
+const SIBLING: u8 = 13;
+
+fn uid(n: u8) -> Uid {
+    Uid::from_bytes([n; 16])
+}
+
+fn name(text: &str) -> ObjectName {
+    ObjectName::new(text).unwrap()
+}
+
+// ---------------------------------------------------------------------------------------------
+// The fake API server.
+
+/// A response body: chunks, one that never ends, one that claims a size, or one that must never
+/// be read.
+enum FakeBody {
+    Chunks(VecDeque<Bytes>),
+    Stall,
+    Claims(u64),
+    Poison,
+}
+
+impl http_body::Body for FakeBody {
+    type Data = Bytes;
+    type Error = Infallible;
+
+    fn poll_frame(
+        self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, Infallible>>> {
+        match self.get_mut() {
+            FakeBody::Chunks(chunks) => Poll::Ready(chunks.pop_front().map(|c| Ok(Frame::data(c)))),
+            FakeBody::Stall => Poll::Pending,
+            FakeBody::Claims(_) => panic!("a body larger than the cap was read"),
+            FakeBody::Poison => panic!("the body of a response that is not 200 was read"),
+        }
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        match self {
+            FakeBody::Claims(size) => SizeHint::with_exact(*size),
+            _ => SizeHint::default(),
+        }
+    }
+}
+
+enum Reply {
+    Body(u16, FakeBody),
+    Never,
+    After(Duration, Box<Reply>),
+}
+
+fn json_reply(value: &Value) -> Reply {
+    bytes_reply(200, serde_json::to_vec(value).unwrap())
+}
+
+fn bytes_reply(status: u16, body: Vec<u8>) -> Reply {
+    Reply::Body(
+        status,
+        FakeBody::Chunks(VecDeque::from([Bytes::from(body)])),
+    )
+}
+
+/// A status whose body is never read: reading it panics.
+fn status(code: u16) -> Reply {
+    Reply::Body(code, FakeBody::Poison)
+}
+
+async fn respond(mut reply: Reply) -> http::Response<FakeBody> {
+    loop {
+        match reply {
+            Reply::Body(code, body) => {
+                return http::Response::builder().status(code).body(body).unwrap();
+            }
+            Reply::Never => std::future::pending::<()>().await,
+            Reply::After(delay, next) => {
+                tokio::time::sleep(delay).await;
+                reply = *next;
+            }
+        }
+    }
+}
+
+struct Fake {
+    client: Client,
+    seen: Arc<Mutex<Vec<String>>>,
+}
+
+impl Fake {
+    /// Every request, as `METHOD path?query`.
+    fn seen(&self) -> Vec<String> {
+        self.seen.lock().unwrap().clone()
+    }
+
+    /// The requests in short: `get <plural>/<name>` or `list <plural>?<query>`.
+    fn plan(&self) -> Vec<String> {
+        let seen = self.seen();
+        assert_permitted(&seen);
+        seen.iter().map(|line| short(line)).collect()
+    }
+}
+
+fn fake(handler: impl Fn(&str, Option<&str>) -> Reply + Send + Sync + 'static) -> Fake {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let log = Arc::clone(&seen);
+    let service = tower::service_fn(move |request: http::Request<kube::client::Body>| {
+        let path = request.uri().path().to_owned();
+        let query = request.uri().query().map(str::to_owned);
+        let line = match &query {
+            Some(query) => format!("{} {path}?{query}", request.method()),
+            None => format!("{} {path}", request.method()),
+        };
+        log.lock().unwrap().push(line);
+        let reply = handler(&path, query.as_deref());
+        async move { Ok::<_, Infallible>(respond(reply).await) }
+    });
+    Fake {
+        client: Client::new(service, "default"),
+        seen,
+    }
+}
+
+/// The permissions of 0006 §11 that the reads use: `get` on the six resources and `list` on
+/// `replicasets`, in the incident's namespace, and nothing else.
+fn assert_permitted(seen: &[String]) {
+    const GETS: [&str; 6] = [
+        "/api/v1/namespaces/shop/pods/",
+        "/apis/apps/v1/namespaces/shop/deployments/",
+        "/apis/apps/v1/namespaces/shop/replicasets/",
+        "/apis/batch/v1/namespaces/shop/jobs/",
+        "/api/v1/namespaces/shop/persistentvolumeclaims/",
+        "/apis/autoscaling/v2/namespaces/shop/horizontalpodautoscalers/",
+    ];
+    for line in seen {
+        let (method, rest) = line.split_once(' ').unwrap();
+        assert_eq!(method, "GET", "{line}");
+        let (path, query) = match rest.split_once('?') {
+            Some((path, query)) => (path, Some(query)),
+            None => (rest, None),
+        };
+        let get = query.is_none()
+            && GETS.iter().any(|prefix| {
+                path.strip_prefix(prefix)
+                    .is_some_and(|name| ObjectName::new(name).is_some())
+            });
+        let list = path == "/apis/apps/v1/namespaces/shop/replicasets"
+            && query.is_some_and(|q| {
+                // The client writes `?&limit=10`: an empty pair, which the API server ignores.
+                q.split('&').all(|pair| {
+                    pair.is_empty() || pair == "limit=10" || pair.starts_with("continue=")
+                }) && q.split('&').any(|pair| pair == "limit=10")
+            });
+        assert!(get || list, "not permitted: {line}");
+    }
+}
+
+fn short(line: &str) -> String {
+    let rest = line.split_once(' ').unwrap().1;
+    let rest = rest
+        .split_once("/namespaces/shop/")
+        .unwrap()
+        .1
+        .replace("?&", "?");
+    if rest.split('?').next().unwrap().contains('/') {
+        format!("get {rest}")
+    } else {
+        format!("list {rest}")
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// A fake cluster served by the fake server.
+
+#[derive(Clone, Default)]
+struct World {
+    /// By (plural, name), so a list is in name order.
+    objects: BTreeMap<(String, String), Value>,
+}
+
+fn plural(kind: &str) -> &'static str {
+    match kind {
+        "Pod" => "pods",
+        "Deployment" => "deployments",
+        "ReplicaSet" => "replicasets",
+        "Job" => "jobs",
+        "PersistentVolumeClaim" => "persistentvolumeclaims",
+        "HorizontalPodAutoscaler" => "horizontalpodautoscalers",
+        other => panic!("{other}"),
+    }
+}
+
+fn list_kind(plural: &str) -> (&'static str, &'static str) {
+    match plural {
+        "pods" => ("v1", "PodList"),
+        "deployments" => ("apps/v1", "DeploymentList"),
+        "replicasets" => ("apps/v1", "ReplicaSetList"),
+        "jobs" => ("batch/v1", "JobList"),
+        "persistentvolumeclaims" => ("v1", "PersistentVolumeClaimList"),
+        "horizontalpodautoscalers" => ("autoscaling/v2", "HorizontalPodAutoscalerList"),
+        other => panic!("{other}"),
+    }
+}
+
+impl World {
+    fn put(&mut self, value: Value) {
+        let kind = value["kind"].as_str().unwrap();
+        let name = value["metadata"]["name"].as_str().unwrap().to_owned();
+        self.objects.insert((plural(kind).to_owned(), name), value);
+    }
+
+    fn get(&self, plural: &str, name: &str) -> Option<&Value> {
+        self.objects.get(&(plural.to_owned(), name.to_owned()))
+    }
+
+    fn list(&self, of: &str) -> Vec<&Value> {
+        self.objects
+            .iter()
+            .filter(|((p, _), _)| p == of)
+            .map(|(_, v)| v)
+            .collect()
+    }
+
+    fn serve(&self, path: &str, query: Option<&str>) -> Reply {
+        let segments: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+        let rest = match segments.as_slice() {
+            ["api", "v1", rest @ ..] | ["apis", _, _, rest @ ..] => rest,
+            _ => return status(400),
+        };
+        match rest {
+            ["namespaces", ns, _, ..] if *ns != NS => status(404),
+            ["namespaces", _, plural, name] => match self.get(plural, name) {
+                Some(object) => json_reply(object),
+                None => status(404),
+            },
+            ["namespaces", _, plural] => {
+                let mut limit = usize::MAX;
+                let mut start = 0;
+                for pair in query.unwrap_or("").split('&') {
+                    match pair.split_once('=') {
+                        Some(("limit", n)) => limit = n.parse().unwrap(),
+                        Some(("continue", token)) => {
+                            start = token.strip_prefix('t').unwrap().parse().unwrap();
+                        }
+                        _ => {}
+                    }
+                }
+                let items = self.list(plural);
+                let end = items.len().min(start + limit);
+                let next = (end < items.len()).then(|| format!("t{end}"));
+                let (api_version, kind) = list_kind(plural);
+                json_reply(&json!({
+                    "apiVersion": api_version,
+                    "kind": kind,
+                    "metadata": {"resourceVersion": "100", "continue": next},
+                    "items": items[start..end],
+                }))
+            }
+            _ => status(400),
+        }
+    }
+}
+
+fn serve(world: World) -> Fake {
+    fake(move |path, query| world.serve(path, query))
+}
+
+// Object builders.
+
+fn metadata(name: &str, n: u8) -> Value {
+    json!({"name": name, "namespace": NS, "uid": uid(n).to_string()})
+}
+
+fn controller(api_version: &str, kind: &str, name: &str, n: u8) -> Value {
+    json!([{"apiVersion": api_version, "kind": kind, "name": name, "uid": uid(n).to_string(), "controller": true}])
+}
+
+fn deployment_object(
+    revision: Option<u64>,
+    generation: u64,
+    observed: Option<u64>,
+    progressing: Option<(&str, &str)>,
+) -> Value {
+    let mut metadata = metadata("web", DEPLOY);
+    metadata["generation"] = json!(generation);
+    if let Some(revision) = revision {
+        metadata["annotations"] =
+            json!({"deployment.kubernetes.io/revision": revision.to_string()});
+    }
+    let conditions: Vec<Value> = progressing
+        .map(|(status, reason)| json!({"type": "Progressing", "status": status, "reason": reason}))
+        .into_iter()
+        .collect();
+    json!({
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": metadata,
+        "spec": {"replicas": 2},
+        "status": {"observedGeneration": observed, "conditions": conditions}
+    })
+}
+
+fn replica_set_object(
+    name: &str,
+    n: u8,
+    owner: Option<u8>,
+    revision: Option<u64>,
+    (available, ready): (u32, u32),
+    failure: bool,
+    image: &str,
+) -> Value {
+    let mut metadata = metadata(name, n);
+    if let Some(owner) = owner {
+        metadata["ownerReferences"] = controller("apps/v1", "Deployment", "web", owner);
+    }
+    if let Some(revision) = revision {
+        metadata["annotations"] =
+            json!({"deployment.kubernetes.io/revision": revision.to_string()});
+    }
+    let conditions: Vec<Value> = failure
+        .then(|| json!({"type": "ReplicaFailure", "status": "True", "reason": "FailedCreate"}))
+        .into_iter()
+        .collect();
+    json!({
+        "apiVersion": "apps/v1",
+        "kind": "ReplicaSet",
+        "metadata": metadata,
+        "spec": {"replicas": 1, "template": {
+            "metadata": {"labels": {"app": "web", "pod-template-hash": format!("h{n}")}},
+            "spec": {"containers": [{"name": "app", "image": image, "env": [{"name": "MODE", "value": "a"}]}]}
+        }},
+        "status": {"availableReplicas": available, "readyReplicas": ready, "conditions": conditions}
+    })
+}
+
+/// The state of the fake Pod's one container.
+#[derive(Clone, Copy, Debug)]
+enum PodState {
+    /// `CrashLoopBackOff` after a termination with this reason.
+    CrashLoop(&'static str),
+    Waiting(&'static str),
+    Terminated(&'static str),
+    NotReady,
+    Unschedulable,
+    NotStarted,
+    Evicted,
+    Healthy,
+}
+
+fn pod_object(
+    n: u8,
+    owner: Option<(&str, &str, &str, u8)>,
+    state: PodState,
+    memory: Option<&str>,
+    policy: &str,
+) -> Value {
+    use PodState as S;
+    let none = json!({});
+    let (phase, scheduled, started, container, last, ready, reason) = match state {
+        S::CrashLoop(last) => (
+            "Running",
+            "True",
+            "True",
+            json!({"waiting": {"reason": "CrashLoopBackOff"}}),
+            json!({"terminated": {"reason": last}}),
+            false,
+            None,
+        ),
+        S::Waiting(why) => (
+            "Pending",
+            "True",
+            "True",
+            json!({"waiting": {"reason": why}}),
+            none,
+            false,
+            None,
+        ),
+        S::Terminated(why) => (
+            "Running",
+            "True",
+            "True",
+            json!({"terminated": {"reason": why}}),
+            none,
+            false,
+            None,
+        ),
+        S::NotReady => (
+            "Running",
+            "True",
+            "True",
+            json!({"running": {}}),
+            none,
+            false,
+            None,
+        ),
+        S::Unschedulable => ("Pending", "False", "False", json!({}), none, false, None),
+        S::NotStarted => (
+            "Pending",
+            "True",
+            "False",
+            json!({"waiting": {"reason": "ContainerCreating"}}),
+            none,
+            false,
+            None,
+        ),
+        S::Evicted => (
+            "Failed",
+            "True",
+            "False",
+            json!({"terminated": {"reason": "Error"}}),
+            none,
+            false,
+            Some("Evicted"),
+        ),
+        S::Healthy => (
+            "Running",
+            "True",
+            "True",
+            json!({"running": {}}),
+            none,
+            true,
+            None,
+        ),
+    };
+    let mut metadata = metadata("web-abc", n);
+    if let Some((api_version, kind, owner_name, owner)) = owner {
+        metadata["ownerReferences"] = controller(api_version, kind, owner_name, owner);
+    }
+    let mut spec = json!({
+        "name": "app", "image": "registry.example.com/app:2", "imagePullPolicy": policy,
+        "readinessProbe": {"httpGet": {"path": "/ready", "port": 8080}}
+    });
+    if let Some(memory) = memory {
+        spec["resources"] = json!({"limits": {"memory": memory}});
+    }
+    json!({
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "metadata": metadata,
+        "spec": {"containers": [spec]},
+        "status": {
+            "phase": phase,
+            "reason": reason,
+            "conditions": [
+                {"type": "PodScheduled", "status": scheduled},
+                {"type": "PodReadyToStartContainers", "status": started}
+            ],
+            "containerStatuses": [{
+                "name": "app", "ready": ready, "restartCount": 3,
+                "state": container, "lastState": last
+            }]
+        }
+    })
+}
+
+fn job_object(failed: bool, cron: bool) -> Value {
+    let mut metadata = metadata("nightly", JOB);
+    if cron {
+        metadata["ownerReferences"] = controller("batch/v1", "CronJob", "nightly", CRON);
+    }
+    let status = if failed { "True" } else { "False" };
+    json!({
+        "apiVersion": "batch/v1", "kind": "Job", "metadata": metadata,
+        "status": {"conditions": [{"type": "Failed", "status": status, "reason": "BackoffLimitExceeded"}]}
+    })
+}
+
+fn claim_object(phase: &str, volume: &str) -> Value {
+    json!({
+        "apiVersion": "v1", "kind": "PersistentVolumeClaim", "metadata": metadata("data", CLAIM),
+        "spec": {"volumeName": volume}, "status": {"phase": phase}
+    })
+}
+
+fn autoscaler_object(active: (&str, &str), able: (&str, &str)) -> Value {
+    json!({
+        "apiVersion": "autoscaling/v2", "kind": "HorizontalPodAutoscaler", "metadata": metadata("web", HPA),
+        "status": {"conditions": [
+            {"type": "ScalingActive", "status": active.0, "reason": active.1},
+            {"type": "AbleToScale", "status": able.0, "reason": able.1}
+        ]}
+    })
+}
+
+const POD_UNDER_NEW: Option<(&str, &str, &str, u8)> =
+    Some(("apps/v1", "ReplicaSet", "web-new", RS_NEW));
+
+/// A Deployment mid-rollout: revision 2 crash-loops, revision 1 is ready, only the image differs.
+fn world() -> World {
+    let mut world = World::default();
+    let mut deployment =
+        deployment_object(Some(2), 3, Some(3), Some(("True", "ReplicaSetUpdated")));
+    deployment["metadata"]["annotations"]["argocd.argoproj.io/tracking-id"] =
+        json!("shop:apps/Deployment:shop/web");
+    world.put(deployment);
+    world.put(replica_set_object(
+        "web-new",
+        RS_NEW,
+        Some(DEPLOY),
+        Some(2),
+        (0, 0),
+        false,
+        "registry.example.com/app:2",
+    ));
+    world.put(replica_set_object(
+        "web-old",
+        RS_OLD,
+        Some(DEPLOY),
+        Some(1),
+        (1, 1),
+        false,
+        "registry.example.com/app:1",
+    ));
+    world.put(replica_set_object(
+        "api-1",
+        RS_FOREIGN,
+        Some(FOREIGN_DEPLOY),
+        Some(5),
+        (1, 1),
+        true,
+        "registry.example.com/api:5",
+    ));
+    world.put(pod_object(
+        POD,
+        POD_UNDER_NEW,
+        PodState::CrashLoop("Error"),
+        Some("256Mi"),
+        "IfNotPresent",
+    ));
+    world.put(job_object(true, true));
+    world.put(claim_object("Pending", ""));
+    world.put(autoscaler_object(
+        ("False", "FailedGetResourceMetric"),
+        ("True", "SucceededGetScale"),
+    ));
+    world
+}
+
+fn incident(detection: Detection, kind: ObjectKind, object: Option<u8>) -> Incident {
+    Incident {
+        detection,
+        namespace: Namespace::new(NS).unwrap(),
+        object: IncidentObject {
+            kind,
+            uid: object.map(uid),
+        },
+        sample: Some(Sample {
+            pod_uid: uid(POD),
+            controller: Some(SampleController {
+                kind: ControllerKind::ReplicaSet,
+                uid: uid(RS_NEW),
+                revision: Revision::new(2),
+            }),
+        }),
+        deployment: Some(DeploymentAtDetection {
+            generation: 3,
+            revision: Revision::new(2).unwrap(),
+        }),
+        regarding: None,
+        missing: Missing::default(),
+    }
+}
+
+fn names(object: &str) -> Names {
+    Names {
+        object: name(object),
+        sample_pod: Some(name("web-abc")),
+        regarding: None,
+    }
+}
+
+fn guards(managed_by: Option<ManagedBy>) -> Guards {
+    Guards {
+        budget: BudgetUse::default(),
+        managed_by,
+    }
+}
+
+const LIST: &str = "list replicasets?limit=10";
+
+// ---------------------------------------------------------------------------------------------
+// The plan.
+
+#[tokio::test]
+async fn the_reads_feed_the_core_end_to_end() {
+    let fake = serve(world());
+    let incident = incident(Detection::D001, ObjectKind::Deployment, Some(DEPLOY));
+    let reading = read(&fake.client, &incident, &names("web"), &[]).await;
+    assert_eq!(
+        fake.plan(),
+        ["get pods/web-abc", "get deployments/web", LIST]
+    );
+    assert_eq!(reading.managed_by, Some(ManagedBy::Argocd));
+    let decision = decide(
+        &incident,
+        &reading.observations,
+        &guards(reading.managed_by),
+    );
+    let Outcome::RolloutUndo(undo) = decision.outcome else {
+        panic!("{decision:?}");
+    };
+    assert_eq!(undo.deployment.name.as_str(), "web");
+    assert_eq!(decision.managed_by, Some(ManagedBy::Argocd));
+    // Only the Deployment's ReplicaSets are kept, and one comparison, newest against previous.
+    let Listed::Items(kept) = &reading.observations.replica_sets else {
+        panic!();
+    };
+    assert_eq!(
+        kept.iter().map(|rs| rs.uid).collect::<Vec<_>>(),
+        [uid(RS_NEW), uid(RS_OLD)]
+    );
+    let [diff]: &[TemplateDiff] = reading.observations.template_diffs.as_slice() else {
+        panic!();
+    };
+    assert_eq!((diff.newer, diff.older), (uid(RS_NEW), uid(RS_OLD)));
+    assert!(diff.differs.is_image_only() && diff.same_containers && diff.same_repositories);
+    // Never read.
+    assert_eq!(reading.observations.pods, Listed::Failed);
+    assert_eq!(reading.observations.job, Read::Failed);
+}
+
+/// Each detection's requests in the same cluster, and that each is permitted.
+#[tokio::test]
+async fn every_detection_reads_only_its_plan() {
+    use Detection as D;
+    use ObjectKind as K;
+    let pod_plan = ["get pods/web-abc", "get deployments/web", LIST].as_slice();
+    let cases: [(Detection, K, u8, &str, &[&str]); 14] = [
+        (D::D001, K::Deployment, DEPLOY, "web", pod_plan),
+        (D::D002, K::Deployment, DEPLOY, "web", pod_plan),
+        (D::D003, K::Deployment, DEPLOY, "web", pod_plan),
+        (D::D004, K::Deployment, DEPLOY, "web", pod_plan),
+        (D::D005, K::Deployment, DEPLOY, "web", pod_plan),
+        (D::D006, K::Deployment, DEPLOY, "web", pod_plan),
+        (D::D007, K::Deployment, DEPLOY, "web", pod_plan),
+        (D::D008, K::Job, JOB, "nightly", &["get jobs/nightly"]),
+        (D::D009, K::Deployment, DEPLOY, "web", pod_plan),
+        (D::D010, K::Deployment, DEPLOY, "web", pod_plan),
+        (
+            D::D011,
+            K::Deployment,
+            DEPLOY,
+            "web",
+            &["get deployments/web", LIST],
+        ),
+        (
+            D::D012,
+            K::PersistentVolumeClaim,
+            CLAIM,
+            "data",
+            &["get persistentvolumeclaims/data"],
+        ),
+        (
+            D::D013,
+            K::HorizontalPodAutoscaler,
+            HPA,
+            "web",
+            &["get horizontalpodautoscalers/web"],
+        ),
+        // The Deployment is not past its deadline: the core stops there, so no list.
+        (
+            D::D014,
+            K::Deployment,
+            DEPLOY,
+            "web",
+            &["get deployments/web"],
+        ),
+    ];
+    for (detection, kind, object, object_name, plan) in cases {
+        let fake = serve(world());
+        let incident = incident(detection, kind, Some(object));
+        read(&fake.client, &incident, &names(object_name), &[]).await;
+        assert_eq!(fake.plan(), plan, "{detection:?}");
+    }
+}
+
+#[tokio::test]
+async fn pod_detections_stop_where_the_core_stops() {
+    use Detection as D;
+    use ObjectKind as K;
+    let run = |world: World, incident: Incident, names: Names| async move {
+        let fake = serve(world);
+        let reading = read(&fake.client, &incident, &names, &[]).await;
+        (fake.plan(), reading)
+    };
+
+    // No sample: nothing to read, and the walk cannot say the target is unmanaged.
+    let mut no_sample = incident(D::D001, K::Deployment, Some(DEPLOY));
+    no_sample.sample = None;
+    let (plan, reading) = run(world(), no_sample, names("web")).await;
+    assert!(plan.is_empty());
+    assert_eq!(reading.managed_by, Some(ManagedBy::Unknown));
+
+    // The sample's name not carried: no request, the Pod unreadable.
+    let mut nameless = names("web");
+    nameless.sample_pod = None;
+    let (plan, reading) = run(
+        world(),
+        incident(D::D001, K::Deployment, Some(DEPLOY)),
+        nameless,
+    )
+    .await;
+    assert!(plan.is_empty());
+    assert_eq!(reading.observations.pod, Read::Failed);
+
+    // The Pod is gone, or another Pod has its name: nothing more.
+    let mut gone = world();
+    gone.objects
+        .remove(&("pods".to_owned(), "web-abc".to_owned()));
+    let (plan, reading) = run(
+        gone,
+        incident(D::D001, K::Deployment, Some(DEPLOY)),
+        names("web"),
+    )
+    .await;
+    assert_eq!(plan, ["get pods/web-abc"]);
+    assert_eq!(reading.observations.pod, Read::Gone);
+    let mut replaced = world();
+    replaced.put(pod_object(
+        OTHER,
+        POD_UNDER_NEW,
+        PodState::CrashLoop("Error"),
+        None,
+        "Always",
+    ));
+    let (plan, reading) = run(
+        replaced,
+        incident(D::D001, K::Deployment, Some(DEPLOY)),
+        names("web"),
+    )
+    .await;
+    assert_eq!(plan, ["get pods/web-abc"]);
+    assert_eq!(reading.managed_by, Some(ManagedBy::Unknown));
+
+    // Not an undo row, and the Pod's controller is not the one kausa saw: the core stops at the
+    // Pod, and only the walk reads on from it. An undo row reads on (0008 point 5 decides it).
+    let mut moved = world();
+    moved.put(pod_object(
+        POD,
+        Some(("apps/v1", "ReplicaSet", "web-old", RS_OLD)),
+        PodState::NotReady,
+        None,
+        "Always",
+    ));
+    let (plan, _) = run(
+        moved.clone(),
+        incident(D::D006, K::Deployment, Some(DEPLOY)),
+        names("web"),
+    )
+    .await;
+    assert_eq!(
+        plan,
+        [
+            "get pods/web-abc",
+            "get replicasets/web-old",
+            "get deployments/web"
+        ]
+    );
+    let (plan, _) = run(
+        moved,
+        incident(D::D001, K::Deployment, Some(DEPLOY)),
+        names("web"),
+    )
+    .await;
+    assert_eq!(plan, ["get pods/web-abc", "get deployments/web", LIST]);
+
+    // An owner that is not a Deployment: the Pod only, then the walk reads its owners.
+    let (plan, reading) = run(
+        world(),
+        incident(D::D006, K::ReplicaSet, Some(RS_NEW)),
+        names("web-new"),
+    )
+    .await;
+    assert_eq!(
+        plan,
+        [
+            "get pods/web-abc",
+            "get replicasets/web-new",
+            "get deployments/web"
+        ]
+    );
+    assert_eq!(reading.managed_by, Some(ManagedBy::Argocd));
+
+    // A Deployment owner without a UID cannot be identified: the Pod only.
+    let (plan, _) = run(
+        world(),
+        incident(D::D001, K::Deployment, None),
+        names("web"),
+    )
+    .await;
+    assert_eq!(
+        plan,
+        [
+            "get pods/web-abc",
+            "get replicasets/web-new",
+            "get deployments/web"
+        ]
+    );
+
+    // The Deployment read with another UID: no list.
+    let mut other = world();
+    let mut replacement = deployment_object(Some(2), 3, Some(3), None);
+    replacement["metadata"]["uid"] = json!(uid(OTHER).to_string());
+    other.put(replacement);
+    let (plan, reading) = run(
+        other,
+        incident(D::D001, K::Deployment, Some(DEPLOY)),
+        names("web"),
+    )
+    .await;
+    assert_eq!(plan, ["get pods/web-abc", "get deployments/web"]);
+    assert_eq!(reading.observations.replica_sets, Listed::Failed);
+    assert_eq!(reading.managed_by, Some(ManagedBy::Unknown));
+}
+
+#[tokio::test]
+async fn the_list_is_read_for_the_owner_check_or_the_change_check() {
+    use Detection as D;
+    use ObjectKind as K;
+    // The Pod under a Job: no owner check; the change check of an undo row still needs the newest
+    // ReplicaSet, when the live revision is the sample's.
+    let mut under_job = world();
+    under_job.put(pod_object(
+        POD,
+        Some(("batch/v1", "Job", "nightly", JOB)),
+        PodState::CrashLoop("Error"),
+        None,
+        "Always",
+    ));
+    let fake = serve(under_job.clone());
+    let reading = read(
+        &fake.client,
+        &incident(D::D001, K::Deployment, Some(DEPLOY)),
+        &names("web"),
+        &[],
+    )
+    .await;
+    assert_eq!(
+        fake.plan(),
+        [
+            "get pods/web-abc",
+            "get deployments/web",
+            LIST,
+            "get jobs/nightly"
+        ]
+    );
+    // No template comparison: the Pod is not under the ReplicaSet kausa saw.
+    assert!(reading.observations.template_diffs.is_empty());
+    // The CronJob above the Job is not read: unknown.
+    assert_eq!(reading.managed_by, Some(ManagedBy::Unknown));
+
+    // The live revision already differs from the sample's: a change whatever the list holds.
+    let mut moved_on = under_job;
+    moved_on.put(deployment_object(Some(3), 3, Some(3), None));
+    let fake = serve(moved_on);
+    read(
+        &fake.client,
+        &incident(D::D001, K::Deployment, Some(DEPLOY)),
+        &names("web"),
+        &[],
+    )
+    .await;
+    assert_eq!(
+        fake.plan(),
+        [
+            "get pods/web-abc",
+            "get deployments/web",
+            "get jobs/nightly"
+        ]
+    );
+
+    // A failed lookup at detection: the change check cannot run, no list for it.
+    let mut world_job = world();
+    world_job.put(pod_object(
+        POD,
+        Some(("batch/v1", "Job", "nightly", JOB)),
+        PodState::CrashLoop("Error"),
+        None,
+        "Always",
+    ));
+    let mut missing = incident(D::D001, K::Deployment, Some(DEPLOY));
+    missing.missing.revision_lookup_failed = true;
+    let fake = serve(world_job.clone());
+    read(&fake.client, &missing, &names("web"), &[]).await;
+    assert_eq!(
+        fake.plan(),
+        [
+            "get pods/web-abc",
+            "get deployments/web",
+            "get jobs/nightly"
+        ]
+    );
+
+    // The Pod does not show the detection: the core stops before the change check.
+    let mut healthy = world_job;
+    healthy.put(pod_object(
+        POD,
+        Some(("batch/v1", "Job", "nightly", JOB)),
+        PodState::Healthy,
+        None,
+        "Always",
+    ));
+    let fake = serve(healthy);
+    read(
+        &fake.client,
+        &incident(D::D001, K::Deployment, Some(DEPLOY)),
+        &names("web"),
+        &[],
+    )
+    .await;
+    assert_eq!(
+        fake.plan(),
+        [
+            "get pods/web-abc",
+            "get deployments/web",
+            "get jobs/nightly"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn d008_reads_the_job_regarding_names() {
+    use ObjectKind as K;
+    let run = |incident: Incident, names: Names| async move {
+        let fake = serve(world());
+        let reading = read(&fake.client, &incident, &names, &[]).await;
+        (fake.plan(), reading)
+    };
+    let regarding_job = |kind| {
+        let mut i = incident(Detection::D008, K::CronJob, Some(CRON));
+        i.regarding = Some(Regarding {
+            kind,
+            uid: Some(uid(JOB)),
+        });
+        i
+    };
+    let mut by_regarding = names("nightly");
+    by_regarding.regarding = Some(name("nightly"));
+    let (plan, reading) = run(regarding_job(RegardingKind::Job), by_regarding.clone()).await;
+    assert_eq!(plan, ["get jobs/nightly"]);
+    assert!(matches!(reading.observations.job, Read::Found(ref job) if job.failed));
+    let (plan, _) = run(regarding_job(RegardingKind::CronJob), by_regarding).await;
+    assert!(plan.is_empty());
+    // A regarding the incident carries without its name: no request, unreadable.
+    let (plan, reading) = run(regarding_job(RegardingKind::Job), names("nightly")).await;
+    assert!(plan.is_empty());
+    assert_eq!(reading.observations.job, Read::Failed);
+    // Neither a Job owner nor a regarding: nothing the core can identify.
+    let (plan, _) = run(
+        incident(Detection::D008, K::CronJob, Some(CRON)),
+        names("nightly"),
+    )
+    .await;
+    assert!(plan.is_empty());
+    let (plan, _) = run(incident(Detection::D008, K::Job, None), names("nightly")).await;
+    assert!(plan.is_empty());
+}
+
+#[tokio::test]
+async fn d011_reads_the_replica_set_or_the_list() {
+    use ObjectKind as K;
+    let run = |incident: Incident, names: Names| async move {
+        let fake = serve(world());
+        let reading = read(&fake.client, &incident, &names, &[]).await;
+        (fake.plan(), reading)
+    };
+    let mut with_regarding = incident(Detection::D011, K::Deployment, Some(DEPLOY));
+    with_regarding.regarding = Some(Regarding {
+        kind: RegardingKind::ReplicaSet,
+        uid: Some(uid(RS_NEW)),
+    });
+    let mut regarding_names = names("web");
+    regarding_names.regarding = Some(name("web-new"));
+    let (plan, reading) = run(with_regarding.clone(), regarding_names.clone()).await;
+    assert_eq!(plan, ["get deployments/web", "get replicasets/web-new"]);
+    assert!(matches!(reading.observations.replica_set, Read::Found(_)));
+
+    // A ReplicaSet owner: the ReplicaSet by name, no Deployment.
+    let mut rs_owner = with_regarding.clone();
+    rs_owner.object = IncidentObject {
+        kind: K::ReplicaSet,
+        uid: Some(uid(RS_NEW)),
+    };
+    let (plan, _) = run(rs_owner.clone(), regarding_names.clone()).await;
+    assert_eq!(plan, ["get replicasets/web-new", "get deployments/web"]);
+    // Without regarding: the list, keeping the owner itself.
+    rs_owner.regarding = None;
+    let (plan, reading) = run(rs_owner, names("web-new")).await;
+    assert_eq!(plan, [LIST, "get deployments/web"]);
+    let Listed::Items(kept) = reading.observations.replica_sets else {
+        panic!();
+    };
+    assert_eq!(
+        kept.iter().map(|rs| rs.uid).collect::<Vec<_>>(),
+        [uid(RS_NEW)]
+    );
+
+    // A regarding of another kind, or an owner of another kind: nothing after the owner.
+    let mut other_kind = with_regarding;
+    other_kind.regarding = Some(Regarding {
+        kind: RegardingKind::StatefulSet,
+        uid: None,
+    });
+    let (plan, _) = run(other_kind, regarding_names).await;
+    assert_eq!(plan, ["get deployments/web"]);
+    let (plan, _) = run(
+        incident(Detection::D011, K::StatefulSet, Some(OTHER)),
+        names("web"),
+    )
+    .await;
+    assert!(plan.is_empty());
+}
+
+#[tokio::test]
+async fn d012_d013_need_their_kind_and_uid() {
+    for (detection, right) in [
+        (Detection::D012, ObjectKind::PersistentVolumeClaim),
+        (Detection::D013, ObjectKind::HorizontalPodAutoscaler),
+    ] {
+        for (kind, object) in [(right, None), (ObjectKind::Deployment, Some(DEPLOY))] {
+            let fake = serve(world());
+            read(
+                &fake.client,
+                &incident(detection, kind, object),
+                &names("web"),
+                &[],
+            )
+            .await;
+            assert!(fake.plan().is_empty(), "{detection:?} {kind:?}");
+        }
+    }
+    let fake = serve(world());
+    let reading = read(
+        &fake.client,
+        &incident(
+            Detection::D012,
+            ObjectKind::PersistentVolumeClaim,
+            Some(CLAIM),
+        ),
+        &names("data"),
+        &[],
+    )
+    .await;
+    assert!(matches!(reading.observations.claim, Read::Found(_)));
+    assert_eq!(reading.managed_by, None);
+}
+
+#[tokio::test]
+async fn d014_lists_only_when_unchanged() {
+    let past_deadline = |revision, generation| {
+        let mut w = world();
+        w.put(deployment_object(
+            Some(revision),
+            generation,
+            Some(generation),
+            Some(("False", "ProgressDeadlineExceeded")),
+        ));
+        w
+    };
+    let d014 = incident(Detection::D014, ObjectKind::Deployment, Some(DEPLOY));
+    let fake = serve(past_deadline(2, 3));
+    let reading = read(&fake.client, &d014, &names("web"), &[]).await;
+    assert_eq!(fake.plan(), ["get deployments/web", LIST]);
+    assert_eq!(reading.observations.template_diffs.len(), 1);
+    for (revision, generation) in [(3, 3), (2, 4)] {
+        let fake = serve(past_deadline(revision, generation));
+        read(&fake.client, &d014, &names("web"), &[]).await;
+        assert_eq!(fake.plan(), ["get deployments/web"]);
+    }
+    let mut no_at = d014.clone();
+    no_at.deployment = None;
+    let fake = serve(past_deadline(2, 3));
+    read(&fake.client, &no_at, &names("web"), &[]).await;
+    assert_eq!(fake.plan(), ["get deployments/web"]);
+}
+
+#[tokio::test]
+async fn extra_marker_keys_mark_unknown() {
+    let mut marked = world();
+    let mut deployment =
+        deployment_object(Some(2), 3, Some(3), Some(("True", "ReplicaSetUpdated")));
+    deployment["metadata"]["labels"] = json!({"example.com/pipeline": "deploys"});
+    marked.put(deployment);
+    let incident = incident(Detection::D001, ObjectKind::Deployment, Some(DEPLOY));
+    let fake = serve(marked.clone());
+    assert_eq!(
+        read(&fake.client, &incident, &names("web"), &[])
+            .await
+            .managed_by,
+        None
+    );
+    let extra = [MarkerKey::new("example.com/pipeline").unwrap()];
+    let fake = serve(marked);
+    let reading = read(&fake.client, &incident, &names("web"), &extra).await;
+    assert_eq!(reading.managed_by, Some(ManagedBy::Unknown));
+}
+
+#[tokio::test]
+async fn the_walk_is_bounded() {
+    // A Job owned by a Job owned by a Job...: at most MAX_WALK_READS owner reads, then unknown.
+    let mut chain = World::default();
+    for i in 0..10u8 {
+        let mut metadata = metadata(&format!("job-{i}"), 100 + i);
+        metadata["ownerReferences"] =
+            controller("batch/v1", "Job", &format!("job-{}", i + 1), 101 + i);
+        chain.put(json!({
+            "apiVersion": "batch/v1", "kind": "Job", "metadata": metadata,
+            "status": {"conditions": [{"type": "Failed", "status": "True"}]}
+        }));
+    }
+    let mut d008 = incident(Detection::D008, ObjectKind::Job, Some(100));
+    d008.sample = None;
+    let fake = serve(chain);
+    let reading = read(&fake.client, &d008, &names("job-0"), &[]).await;
+    let plan = fake.plan();
+    assert_eq!(plan.len(), 1 + MAX_WALK_READS, "{plan:?}");
+    assert_eq!(reading.managed_by, Some(ManagedBy::Unknown));
+
+    // An owner answering with another UID is unknown.
+    let mut cycle = World::default();
+    let mut job = job_object(true, false);
+    job["metadata"]["ownerReferences"] = controller("batch/v1", "Job", "nightly", OTHER);
+    cycle.put(job);
+    let fake = serve(cycle);
+    let reading = read(
+        &fake.client,
+        &incident(Detection::D008, ObjectKind::Job, Some(JOB)),
+        &names("nightly"),
+        &[],
+    )
+    .await;
+    assert_eq!(fake.plan(), ["get jobs/nightly", "get jobs/nightly"]);
+    assert_eq!(reading.managed_by, Some(ManagedBy::Unknown));
+}
+
+// ---------------------------------------------------------------------------------------------
+// The oracle: the planned reads decide as all the reads.
+
+/// A small deterministic generator (xorshift64*), so a failure is reproducible, with a rate of
+/// faults: each fact of a scenario is the one a proposal needs, or a fault at that rate.
+struct Rng {
+    state: u64,
+    faults: u64,
+}
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.state ^= self.state >> 12;
+        self.state ^= self.state << 25;
+        self.state ^= self.state >> 27;
+        self.state.wrapping_mul(0x2545_f491_4f6c_dd1d)
+    }
+
+    fn chance(&mut self, percent: u64) -> bool {
+        self.next() % 100 < percent
+    }
+
+    fn fault(&mut self) -> bool {
+        self.chance(self.faults)
+    }
+
+    fn pick<T: Copy>(&mut self, items: &[T]) -> T {
+        items[(self.next() % items.len() as u64) as usize]
+    }
+
+    /// `good`, or on a fault one of `others`.
+    fn mostly<T: Copy>(&mut self, good: T, others: &[T]) -> T {
+        if self.fault() {
+            self.pick(others)
+        } else {
+            good
+        }
+    }
+}
+
+/// A state of the Pod that shows the detection.
+fn showing(detection: Detection) -> PodState {
+    use Detection as D;
+    match detection {
+        D::D002 => PodState::Waiting("ImagePullBackOff"),
+        D::D003 => PodState::CrashLoop("OOMKilled"),
+        D::D004 => PodState::Waiting("CreateContainerConfigError"),
+        D::D005 => PodState::Unschedulable,
+        D::D006 => PodState::NotReady,
+        D::D007 | D::D010 => PodState::NotStarted,
+        D::D009 => PodState::Evicted,
+        _ => PodState::CrashLoop("Error"),
+    }
+}
+
+fn scenario(rng: &mut Rng) -> (World, Incident, Names, Guards) {
+    use ObjectKind as K;
+    rng.faults = rng.pick(&[0, 0, 5, 20, 40]);
+    let detection = rng.pick(&Detection::ALL);
+    let mut world = World::default();
+
+    if !rng.fault() {
+        let mut deployment = deployment_object(
+            rng.mostly(Some(2), &[None, Some(1), Some(3)]),
+            rng.mostly(3, &[2, 4]),
+            rng.mostly(Some(3), &[None, Some(2)]),
+            rng.mostly(
+                match detection {
+                    Detection::D014 => Some(("False", "ProgressDeadlineExceeded")),
+                    _ => Some(("True", "ReplicaSetUpdated")),
+                },
+                &[
+                    Some(("True", "ReplicaSetUpdated")),
+                    Some(("False", "ProgressDeadlineExceeded")),
+                    Some(("True", "NewReplicaSetAvailable")),
+                    None,
+                ],
+            ),
+        );
+        if rng.fault() {
+            deployment["spec"]["paused"] = json!(true);
+        }
+        if rng.fault() {
+            deployment["metadata"]["ownerReferences"] =
+                controller("example.com/v1", "Rollout", "web", OTHER);
+        }
+        world.put(deployment);
+    }
+    for (rs_name, n) in [
+        ("web-new", RS_NEW),
+        ("web-old", RS_OLD),
+        ("web-older", RS_OLDER),
+        ("api-1", RS_FOREIGN),
+    ] {
+        if rng.fault() {
+            continue;
+        }
+        let owner = match rs_name {
+            "api-1" => Some(FOREIGN_DEPLOY),
+            _ => rng.mostly(Some(DEPLOY), &[Some(FOREIGN_DEPLOY), None]),
+        };
+        let revision = match rs_name {
+            "web-new" => rng.mostly(Some(2), &[None, Some(1), Some(3)]),
+            "web-old" => rng.mostly(Some(1), &[None, Some(2), Some(3)]),
+            _ => rng.pick(&[None, Some(1), Some(2), Some(5)]),
+        };
+        let image = match rs_name {
+            "web-new" => rng.mostly(
+                "registry.example.com/app:2",
+                &["registry.example.com/other:2", "registry.example.com/app:1"],
+            ),
+            _ => "registry.example.com/app:1",
+        };
+        let available = match rs_name {
+            "web-new" => rng.mostly(0, &[1]),
+            _ => rng.pick(&[0, 1]),
+        };
+        let ready = match rs_name {
+            "web-old" => rng.mostly(1, &[0]),
+            _ => rng.pick(&[0, 1]),
+        };
+        let mut rs = replica_set_object(
+            rs_name,
+            n,
+            owner,
+            revision,
+            (available, ready),
+            rng.chance(30),
+            image,
+        );
+        if rng.fault() {
+            rs["spec"]["template"]["spec"]["containers"][0]["env"][0]["value"] = json!("b");
+        }
+        if rng.fault() {
+            rs["spec"].as_object_mut().unwrap().remove("template");
+        }
+        world.put(rs);
+    }
+    if !rng.fault() {
+        let owner = rng.mostly(
+            POD_UNDER_NEW,
+            &[
+                Some(("apps/v1", "ReplicaSet", "web-old", RS_OLD)),
+                Some(("batch/v1", "Job", "nightly", JOB)),
+                Some(("apps/v1", "StatefulSet", "db", OTHER)),
+                None,
+            ],
+        );
+        let state = rng.mostly(
+            showing(detection),
+            &[
+                PodState::CrashLoop("Error"),
+                PodState::CrashLoop("OOMKilled"),
+                PodState::CrashLoop("StartError"),
+                PodState::Waiting("ImagePullBackOff"),
+                PodState::Waiting("CreateContainerConfigError"),
+                PodState::Terminated("OOMKilled"),
+                PodState::Terminated("Error"),
+                PodState::NotReady,
+                PodState::Unschedulable,
+                PodState::NotStarted,
+                PodState::Evicted,
+                PodState::Healthy,
+            ],
+        );
+        let memory = rng.pick(&[None, Some("256Mi"), Some("1Gi")]);
+        let policy = rng.pick(&["Always", "IfNotPresent", "Never"]);
+        world.put(pod_object(
+            rng.mostly(POD, &[OTHER]),
+            owner,
+            state,
+            memory,
+            policy,
+        ));
+    }
+    // Another Pod: the core's R2 also looks at the listed Pods, which the reads never list.
+    if rng.chance(50) {
+        let owner = rng.pick(&[
+            POD_UNDER_NEW,
+            Some(("apps/v1", "ReplicaSet", "web-old", RS_OLD)),
+        ]);
+        let mut sibling = pod_object(SIBLING, owner, showing(detection), None, "Always");
+        sibling["metadata"]["name"] = json!("web-xyz");
+        world.put(sibling);
+    }
+    if !rng.fault() {
+        world.put(job_object(rng.chance(70), rng.chance(50)));
+    }
+    if !rng.fault() {
+        world.put(claim_object(
+            rng.pick(&["Pending", "Bound", "Lost"]),
+            rng.pick(&["", "pv-1"]),
+        ));
+    }
+    if !rng.fault() {
+        world.put(autoscaler_object(
+            rng.pick(&[
+                ("False", "FailedGetResourceMetric"),
+                ("True", "ValidMetricFound"),
+                ("False", "Other"),
+            ]),
+            rng.pick(&[("False", "FailedGetScale"), ("True", "SucceededGetScale")]),
+        ));
+    }
+
+    let right = match detection {
+        Detection::D008 => K::Job,
+        Detection::D012 => K::PersistentVolumeClaim,
+        Detection::D013 => K::HorizontalPodAutoscaler,
+        _ => K::Deployment,
+    };
+    let kind = rng.mostly(
+        right,
+        &[
+            K::Deployment,
+            K::ReplicaSet,
+            K::Pod,
+            K::Job,
+            K::CronJob,
+            K::StatefulSet,
+            K::Other,
+        ],
+    );
+    let (object_name, real) = match kind {
+        K::Deployment => ("web", DEPLOY),
+        K::ReplicaSet => ("web-new", RS_NEW),
+        K::Pod => ("web-abc", POD),
+        K::Job => ("nightly", JOB),
+        K::CronJob => ("nightly", CRON),
+        K::PersistentVolumeClaim => ("data", CLAIM),
+        K::HorizontalPodAutoscaler => ("web", HPA),
+        _ => ("db", OTHER),
+    };
+    let sample = rng.mostly(Some(()), &[None]).map(|()| Sample {
+        pod_uid: uid(rng.mostly(POD, &[OTHER])),
+        controller: rng
+            .mostly(
+                Some((ControllerKind::ReplicaSet, RS_NEW, Some(2))),
+                &[
+                    None,
+                    Some((ControllerKind::ReplicaSet, RS_NEW, None)),
+                    Some((ControllerKind::ReplicaSet, RS_NEW, Some(3))),
+                    Some((ControllerKind::ReplicaSet, RS_OLD, Some(1))),
+                    Some((ControllerKind::Job, JOB, None)),
+                ],
+            )
+            .map(|(kind, n, revision)| SampleController {
+                kind,
+                uid: uid(n),
+                revision: revision.and_then(Revision::new),
+            }),
+    });
+    let (regarding, regarding_name) = if rng.chance(50) {
+        (None, None)
+    } else {
+        let (kind, rname, n) = rng.pick(&[
+            (RegardingKind::Job, "nightly", JOB),
+            (RegardingKind::ReplicaSet, "web-new", RS_NEW),
+            (RegardingKind::ReplicaSet, "web-old", RS_OLD),
+            (RegardingKind::ReplicaSet, "api-1", RS_FOREIGN),
+            (RegardingKind::CronJob, "nightly", CRON),
+            (RegardingKind::StatefulSet, "db", OTHER),
+        ]);
+        let regarding_uid = rng.mostly(Some(uid(n)), &[None, Some(uid(OTHER))]);
+        (
+            Some(Regarding {
+                kind,
+                uid: regarding_uid,
+            }),
+            rng.mostly(Some(rname), &[None, Some("gone")]).map(name),
+        )
+    };
+    let incident = Incident {
+        detection,
+        namespace: Namespace::new(NS).unwrap(),
+        object: IncidentObject {
+            kind,
+            uid: rng.mostly(Some(uid(real)), &[None, Some(uid(OTHER))]),
+        },
+        sample,
+        deployment: rng
+            .mostly(
+                Some((3, 2)),
+                &[None, Some((2, 2)), Some((3, 1)), Some((3, 3))],
+            )
+            .map(|(generation, revision)| DeploymentAtDetection {
+                generation,
+                revision: Revision::new(revision).unwrap(),
+            }),
+        regarding,
+        missing: Missing {
+            owner_lookup_failed: rng.fault(),
+            revision_lookup_failed: rng.fault(),
+        },
+    };
+    let names = Names {
+        object: name(object_name),
+        sample_pod: rng.mostly(Some("web-abc"), &[None]).map(name),
+        regarding: regarding_name,
+    };
+    let guards = Guards {
+        budget: BudgetUse {
+            fingerprint_last_6h: rng.mostly(0, &[PER_FINGERPRINT_PER_6H]),
+            namespace_last_hour: rng.mostly(0, &[PER_NAMESPACE_PER_HOUR]),
+            cluster_last_hour: rng.mostly(0, &[PER_CLUSTER_PER_HOUR]),
+        },
+        managed_by: None,
+    };
+    (world, incident, names, guards)
+}
+
+/// Every read the core could use, each made: the objects by the names the incident carries, every
+/// ReplicaSet and every Pod of the namespace, and the comparison of every pair of templates.
+fn read_all(world: &World, incident: &Incident, names: &Names) -> Observations {
+    fn by<T>(
+        world: &World,
+        plural: &str,
+        name: Option<&ObjectName>,
+        map: fn(&Value) -> Option<T>,
+    ) -> Read<T> {
+        let Some(name) = name else {
+            return Read::Failed;
+        };
+        match world.get(plural, name.as_str()) {
+            Some(value) => map(value).map_or(Read::Failed, Read::Found),
+            None => Read::Gone,
+        }
+    }
+    fn all<T>(world: &World, plural: &str, map: fn(&Value) -> Option<T>) -> Listed<T> {
+        let items: Option<Vec<T>> = world.list(plural).into_iter().map(map).collect();
+        items.map_or(Listed::Failed, Listed::Items)
+    }
+    let mut template_diffs = Vec::new();
+    for a in world.list("replicasets") {
+        for b in world.list("replicasets") {
+            let (Some(x), Some(y)) = (map::replica_set(a), map::replica_set(b)) else {
+                continue;
+            };
+            if y.revision.is_some() && x.revision > y.revision {
+                let template = |v: &Value| v["spec"]["template"].clone();
+                template_diffs.extend(template::diff(x.uid, template(a), y.uid, template(b)));
+            }
+        }
+    }
+    let job_name = match incident.regarding {
+        Some(_) => names.regarding.as_ref(),
+        None => Some(&names.object),
+    };
+    Observations {
+        pod: by(world, "pods", names.sample_pod.as_ref(), map::pod),
+        deployment: by(world, "deployments", Some(&names.object), map::deployment),
+        replica_sets: all(world, "replicasets", map::replica_set),
+        replica_set: by(
+            world,
+            "replicasets",
+            names.regarding.as_ref(),
+            map::replica_set,
+        ),
+        pods: all(world, "pods", map::pod),
+        template_diffs,
+        job: by(world, "jobs", job_name, map::job),
+        claim: by(
+            world,
+            "persistentvolumeclaims",
+            Some(&names.object),
+            map::claim,
+        ),
+        autoscaler: by(
+            world,
+            "horizontalpodautoscalers",
+            Some(&names.object),
+            map::autoscaler,
+        ),
+    }
+}
+
+fn outcome_id(outcome: &Outcome) -> &'static str {
+    match outcome {
+        Outcome::None(_) => "none",
+        Outcome::NeedsHuman(_) => "needs-human",
+        Outcome::Inspect(_) => "inspect",
+        Outcome::RolloutUndo(_) => "rollout-undo",
+        Outcome::DeleteEvictedPods(_) => "delete-evicted-pods",
+        Outcome::RaiseMemoryLimit(_) => "raise-memory-limit",
+        Outcome::SetImagePullPolicy(_) => "set-image-pull-policy",
+    }
+}
+
+#[tokio::test]
+async fn the_planned_reads_decide_as_all_the_reads() {
+    let mut rng = Rng {
+        state: 0x6b75_7269_7461_0001,
+        faults: 0,
+    };
+    let mut seen: BTreeMap<(Detection, &str), usize> = BTreeMap::new();
+    let mut requests = 0;
+    for i in 0..6000 {
+        let (world, incident, names, guards) = scenario(&mut rng);
+        let fake = serve(world.clone());
+        let reading = read(&fake.client, &incident, &names, &[]).await;
+        let plan = fake.plan();
+        requests += plan.len();
+        let planned = decide(&incident, &reading.observations, &guards);
+        let full = decide(&incident, &read_all(&world, &incident, &names), &guards);
+        assert_eq!(
+            planned, full,
+            "scenario {i}: {incident:?} {names:?} {plan:?}"
+        );
+        *seen
+            .entry((incident.detection, outcome_id(&full.outcome)))
+            .or_default() += 1;
+    }
+    // The generator reaches every detection, and the acting outcomes.
+    let detections: BTreeSet<Detection> = seen.keys().map(|(d, _)| *d).collect();
+    assert_eq!(detections.len(), 14);
+    for (detection, id) in [
+        (Detection::D001, "rollout-undo"),
+        (Detection::D002, "rollout-undo"),
+        (Detection::D004, "rollout-undo"),
+        (Detection::D014, "rollout-undo"),
+        (Detection::D003, "raise-memory-limit"),
+        (Detection::D001, "none"),
+        (Detection::D001, "needs-human"),
+        (Detection::D011, "inspect"),
+        (Detection::D012, "inspect"),
+    ] {
+        assert!(
+            seen.contains_key(&(detection, id)),
+            "{detection:?} {id}: {seen:?}"
+        );
+    }
+    assert!(requests > 0);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pagination, caps, timeouts and failures, at the request level.
+
+fn namespace() -> Namespace {
+    Namespace::new(NS).unwrap()
+}
+
+#[tokio::test]
+async fn a_list_is_read_page_by_page() {
+    let mut many = World::default();
+    for i in 0..25u8 {
+        many.put(replica_set_object(
+            &format!("rs-{i:02}"),
+            100 + i,
+            Some(DEPLOY),
+            Some(1),
+            (0, 0),
+            false,
+            "registry.example.com/app:1",
+        ));
+    }
+    let fake = serve(many);
+    let ns = namespace();
+    let api = Api::new(&fake.client, &ns, Instant::now() + INCIDENT_DEADLINE);
+    let mut count = 0;
+    let result = api
+        .list(Resource::ReplicaSets, |_| {
+            count += 1;
+            true
+        })
+        .await;
+    assert_eq!(result, Ok(()));
+    assert_eq!(count, 25);
+    assert_eq!(
+        fake.plan(),
+        [
+            LIST,
+            "list replicasets?limit=10&continue=t10",
+            "list replicasets?limit=10&continue=t20"
+        ]
+    );
+}
+
+fn list_page(items: Value, next: Option<&str>) -> Value {
+    json!({"apiVersion": "apps/v1", "kind": "ReplicaSetList", "metadata": {"continue": next}, "items": items})
+}
+
+async fn list_with(
+    reply: impl Fn() -> Reply + Send + Sync + 'static,
+) -> (Result<(), ListFailed>, usize, Fake) {
+    let fake = fake(move |_, _| reply());
+    let ns = namespace();
+    let api = Api::new(&fake.client, &ns, Instant::now() + INCIDENT_DEADLINE);
+    let mut count = 0;
+    let result = api
+        .list(Resource::ReplicaSets, |_| {
+            count += 1;
+            true
+        })
+        .await;
+    (result, count, fake)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_list_that_never_ends_stops_at_max_pages() {
+    let (result, count, fake) =
+        list_with(|| json_reply(&list_page(json!([{}]), Some("again")))).await;
+    assert_eq!(result, Err(ListFailed));
+    assert_eq!(count, MAX_PAGES);
+    assert_eq!(fake.seen().len(), MAX_PAGES);
+}
+
+#[tokio::test]
+async fn malformed_pages_fail_the_list() {
+    let eleven: Vec<Value> = (0..=PAGE_SIZE).map(|_| json!({})).collect();
+    let long_token = "t".repeat(MAX_CONTINUE_BYTES + 1);
+    let pages = [
+        list_page(json!(eleven), None),
+        list_page(json!([]), Some(&long_token)),
+        json!({"apiVersion": "apps/v1", "kind": "PodList", "items": []}),
+        json!({"apiVersion": "v1", "kind": "ReplicaSetList", "items": []}),
+        json!({"kind": "ReplicaSetList", "items": []}),
+        json!({"apiVersion": "apps/v1", "kind": "ReplicaSetList", "items": {}}),
+        json!({"apiVersion": "apps/v1", "kind": "ReplicaSetList", "items": [], "metadata": null}),
+        json!([]),
+    ];
+    for page in pages {
+        let shown = page.to_string();
+        let (result, _, _) = list_with(move || json_reply(&page)).await;
+        assert_eq!(
+            result,
+            Err(ListFailed),
+            "{}",
+            &shown[..shown.len().min(120)]
+        );
+    }
+    for body in [
+        b"{\"kind\": \"ReplicaSetList\"".to_vec(),
+        b"not json".to_vec(),
+    ] {
+        let (result, _, _) = list_with(move || bytes_reply(200, body.clone())).await;
+        assert_eq!(result, Err(ListFailed));
+    }
+    let mut trailing = serde_json::to_vec(&list_page(json!([]), None)).unwrap();
+    trailing.extend_from_slice(b" {}");
+    let (result, _, _) = list_with(move || bytes_reply(200, trailing.clone())).await;
+    assert_eq!(result, Err(ListFailed));
+    for code in [403, 404, 410, 500] {
+        let (result, _, _) = list_with(move || status(code)).await;
+        assert_eq!(result, Err(ListFailed), "{code}");
+    }
+}
+
+#[tokio::test]
+async fn an_empty_list_and_an_empty_token_end_the_list() {
+    for page in [
+        list_page(json!(null), None),
+        list_page(json!([]), Some("")),
+        json!({"apiVersion": "apps/v1", "kind": "ReplicaSetList", "items": []}),
+    ] {
+        let (result, count, fake) = list_with(move || json_reply(&page)).await;
+        assert_eq!((result, count, fake.seen().len()), (Ok(()), 0, 1));
+    }
+}
+
+#[tokio::test]
+async fn an_item_the_caller_cannot_map_fails_the_list() {
+    let fake = fake(|_, _| json_reply(&list_page(json!([{"a": 1}, {"b": 2}]), None)));
+    let ns = namespace();
+    let api = Api::new(&fake.client, &ns, Instant::now() + INCIDENT_DEADLINE);
+    let mut count = 0;
+    let result = api
+        .list(Resource::ReplicaSets, |_| {
+            count += 1;
+            false
+        })
+        .await;
+    assert_eq!((result, count), (Err(ListFailed), 1));
+
+    // Through the reads: one malformed ReplicaSet makes the whole list unreadable.
+    let mut bad = world();
+    bad.put(json!({"apiVersion": "apps/v1", "kind": "ReplicaSet", "metadata": {"name": "web-bad", "uid": "nope"}}));
+    let fake = serve(bad);
+    let reading = read(
+        &fake.client,
+        &incident(Detection::D001, ObjectKind::Deployment, Some(DEPLOY)),
+        &names("web"),
+        &[],
+    )
+    .await;
+    assert_eq!(reading.observations.replica_sets, Listed::Failed);
+    assert!(reading.observations.template_diffs.is_empty());
+}
+
+#[tokio::test]
+async fn a_page_larger_than_the_cap_is_not_read_whole() {
+    // Streamed in 1 MiB chunks with no size announced: reading stops past the cap.
+    let chunk = Bytes::from(vec![b' '; 1 << 20]);
+    let chunks = MAX_PAGE_BYTES / (1 << 20) + 1;
+    let (result, _, _) = list_with(move || {
+        Reply::Body(
+            200,
+            FakeBody::Chunks(std::iter::repeat_n(chunk.clone(), chunks).collect()),
+        )
+    })
+    .await;
+    assert_eq!(result, Err(ListFailed));
+    // Announced: not read at all (reading this body panics).
+    let (result, _, _) =
+        list_with(|| Reply::Body(200, FakeBody::Claims(MAX_PAGE_BYTES as u64 + 1))).await;
+    assert_eq!(result, Err(ListFailed));
+}
+
+async fn get_with(reply: impl Fn() -> Reply + Send + Sync + 'static) -> Got {
+    let fake = fake(move |_, _| reply());
+    let ns = namespace();
+    let api = Api::new(&fake.client, &ns, Instant::now() + INCIDENT_DEADLINE);
+    let got = api.get(Resource::Deployments, &name("web")).await;
+    assert_eq!(fake.plan(), ["get deployments/web"]);
+    got
+}
+
+#[tokio::test]
+async fn get_failures() {
+    let good = deployment_object(Some(1), 1, Some(1), None);
+    assert!(matches!(
+        get_with({
+            let g = good.clone();
+            move || json_reply(&g)
+        })
+        .await,
+        Got::Found(_)
+    ));
+    // 404 is gone; every other status is a failure, and no body but a 200's is read.
+    assert!(matches!(get_with(|| status(404)).await, Got::Gone));
+    for code in [401, 403, 409, 429, 500, 503, 201, 301] {
+        assert!(
+            matches!(get_with(move || status(code)).await, Got::Failed),
+            "{code}"
+        );
+    }
+    // Another object, or not an object.
+    let wrong: [fn(&mut Value); 6] = [
+        |v| v["metadata"]["name"] = json!("api"),
+        |v| v["metadata"]["namespace"] = json!("other"),
+        |v| v["kind"] = json!("ReplicaSet"),
+        |v| v["apiVersion"] = json!("apps/v1beta2"),
+        |v| drop(v["metadata"].as_object_mut().unwrap().remove("namespace")),
+        |v| *v = json!([]),
+    ];
+    for (i, change) in wrong.iter().enumerate() {
+        let mut value = good.clone();
+        change(&mut value);
+        assert!(
+            matches!(get_with(move || json_reply(&value)).await, Got::Failed),
+            "case {i}"
+        );
+    }
+    for body in [
+        b"{".to_vec(),
+        b"".to_vec(),
+        b"{\"kind\": 1} trailing".to_vec(),
+    ] {
+        assert!(matches!(
+            get_with(move || bytes_reply(200, body.clone())).await,
+            Got::Failed
+        ));
+    }
+    // Larger than the cap: streamed, or announced.
+    let chunk = Bytes::from(vec![b' '; 1 << 20]);
+    let chunks = MAX_OBJECT_BYTES / (1 << 20) + 1;
+    let streamed = move || {
+        Reply::Body(
+            200,
+            FakeBody::Chunks(std::iter::repeat_n(chunk.clone(), chunks).collect()),
+        )
+    };
+    assert!(matches!(get_with(streamed).await, Got::Failed));
+    let announced = || Reply::Body(200, FakeBody::Claims(MAX_OBJECT_BYTES as u64 + 1));
+    assert!(matches!(get_with(announced).await, Got::Failed));
+}
+
+#[tokio::test]
+async fn a_malformed_object_is_a_failed_read() {
+    let mut broken = world();
+    let mut pod = pod_object(POD, POD_UNDER_NEW, PodState::Healthy, None, "Always");
+    pod["spec"]["containers"][0]["imagePullPolicy"] = json!("Sometimes");
+    broken.put(pod);
+    let fake = serve(broken);
+    let reading = read(
+        &fake.client,
+        &incident(Detection::D001, ObjectKind::Deployment, Some(DEPLOY)),
+        &names("web"),
+        &[],
+    )
+    .await;
+    assert_eq!(fake.plan(), ["get pods/web-abc"]);
+    assert_eq!(reading.observations.pod, Read::Failed);
+    assert_eq!(reading.managed_by, Some(ManagedBy::Unknown));
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_request_times_out() {
+    for reply in [(|| Reply::Never) as fn() -> Reply, || {
+        Reply::Body(200, FakeBody::Stall)
+    }] {
+        let start = Instant::now();
+        assert!(matches!(get_with(reply).await, Got::Failed));
+        assert_eq!(start.elapsed(), REQUEST_TIMEOUT);
+    }
+    // Under the timeout: read.
+    let good = deployment_object(Some(1), 1, Some(1), None);
+    let slow = move || {
+        Reply::After(
+            REQUEST_TIMEOUT - Duration::from_millis(1),
+            Box::new(json_reply(&good)),
+        )
+    };
+    assert!(matches!(get_with(slow).await, Got::Found(_)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_deadline_bounds_all_the_requests_of_an_incident() {
+    let never = fake(|_, _| Reply::Never);
+    let ns = namespace();
+    let start = Instant::now();
+    let api = Api::new(&never.client, &ns, start + INCIDENT_DEADLINE);
+    for _ in 0..5 {
+        assert!(matches!(
+            api.get(Resource::Pods, &name("web-abc")).await,
+            Got::Failed
+        ));
+    }
+    assert_eq!(start.elapsed(), INCIDENT_DEADLINE);
+    // Three requests of 10 s; the fourth and fifth are never sent.
+    assert_eq!(never.seen().len(), 3);
+
+    // Through the reads: every answer 9 s late, and 25 ReplicaSets to list. The Deployment (9 s),
+    // two pages (18 s), and the third page is cut at 30 s: the list is unreadable.
+    let mut many = world();
+    for i in 0..25u8 {
+        many.put(replica_set_object(
+            &format!("rs-{i:02}"),
+            100 + i,
+            Some(DEPLOY),
+            Some(1),
+            (0, 0),
+            false,
+            "registry.example.com/app:1",
+        ));
+    }
+    let slow = fake(move |path, query| {
+        Reply::After(Duration::from_secs(9), Box::new(many.serve(path, query)))
+    });
+    let start = Instant::now();
+    let reading = read(
+        &slow.client,
+        &incident(Detection::D011, ObjectKind::Deployment, Some(DEPLOY)),
+        &names("web"),
+        &[],
+    )
+    .await;
+    assert_eq!(start.elapsed(), INCIDENT_DEADLINE);
+    assert!(matches!(reading.observations.deployment, Read::Found(_)));
+    assert_eq!(reading.observations.replica_sets, Listed::Failed);
+    assert_eq!(
+        slow.plan(),
+        [
+            "get deployments/web",
+            LIST,
+            "list replicasets?limit=10&continue=t10",
+            "list replicasets?limit=10&continue=t20"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn requests_stay_in_the_incident_namespace() {
+    // The same names in another namespace are never asked for.
+    let fake = serve(world());
+    let mut elsewhere = incident(Detection::D001, ObjectKind::Deployment, Some(DEPLOY));
+    elsewhere.namespace = Namespace::new("other").unwrap();
+    read(&fake.client, &elsewhere, &names("web"), &[]).await;
+    let seen = fake.seen();
+    assert_eq!(seen, ["GET /api/v1/namespaces/other/pods/web-abc"]);
+}

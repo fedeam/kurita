@@ -31,7 +31,7 @@ multi-ecosystem-groups:
       include: "scope"
 
 updates:
-  # No dependencies as of 2026-11-24; this entry covers the first ones.
+  # The crates of Cargo.toml, the first ones added with the live reads (2026-11-24).
   - package-ecosystem: "cargo"
     directory: "/"
     schedule:
