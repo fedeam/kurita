@@ -730,12 +730,13 @@ a create cannot carry: the server's `AlreadyExists` makes the claim exclusive, a
 gets it writes nothing more for that incident. kurita's other writes still carry the UID and
 `resourceVersion`. The budget of point 9 is counted from the Remediations, listed at the start of
 each term, each at its server-set `creationTimestamp`, and kept `remediations.days` days (7 by
-default). The per-fingerprint limit is per namespace and fingerprint. At most 500 records exist,
-shared across namespaces: while 500 exist, kurita creates none and decides nothing new, and its
-sweep never deletes a record younger than 6 hours, so retention never widens the budget. kurita
-decides an incident only while it is younger than 6 hours; an older one with no record is skipped.
-G3 in the planned design would count from them; the execution ADR revisits their retention, since
-removing the resource deletes them.
+default). The per-fingerprint limit is per namespace and fingerprint. The cap of 500 records is
+shared across namespaces: while 500 or more exist, kurita creates none and decides nothing new
+(others' creates can exceed it); at the cap its sweep deletes the oldest record older than 6 hours
+to make room and never one younger, so retention never widens the budget. kurita decides an incident
+only while it is younger than 6 hours; an older one with no record is skipped. G3 in the planned
+design would count from them; the execution ADR revisits their retention, since removing the
+resource deletes them.
 
 Update 2026-11-24, proposed in 0008 (its point 7): the last row of point 11's table becomes two:
 `kausa.fedeam.com` `incidents` with `list` and `watch`, to read incidents, and

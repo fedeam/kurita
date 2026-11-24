@@ -250,8 +250,10 @@ remembers the Incidents it decided; at the start of a term, the list of Remediat
 gives the Incidents already claimed, and kurita skips them without a create. What remains is
 deletion: for each Remediation that a principal deletes (the trust statement lists who can) while
 its Incident still exists and is younger than 6 hours, the next term decides that Incident once
-more; and a later Incident of the same namespace and fingerprint inside the window is counted
-without the deleted record. kurita's own sweep never causes this (point 8).
+more; a later Incident of the same namespace and fingerprint inside the window is counted
+without the deleted record; and, for a record deleted within the last hour, the namespace and
+cluster windows of that hour count one record fewer, for any fingerprint in any namespace. kurita's
+own sweep never causes this (point 8).
 
 ### 4. Changed since detection
 
@@ -362,14 +364,14 @@ the term it counts from that list and its own creates and deletes. Records that 
 delete during a term count from the next term's list.
 
 The records are kept by age, `remediations.days` days (default 7, at least 1, since the budget's
-windows are 6 hours and less and G3's is a day), and at most 500. The cap is on what kurita creates:
-while its count of Remediations is 500, kurita creates none, so it claims and decides nothing new;
-the Incident is skipped and counted in point 1's counter with its own reason, and is decided later
-only if a slot frees while it is still younger than 6 hours. kurita's sweep never deletes a record
-younger than 6 hours by `creationTimestamp`, the longest budget window: past the cap, it deletes
-oldest first among the older records only, and the age limit, at least a day, never reaches inside
-the window. The cap is shared across namespaces, as kausa's ADR 0014 says of its own: it protects
-the datastore, not fairness.
+windows are 6 hours and less and G3's is a day), and capped at 500. The cap is on what kurita
+creates: while its count of Remediations is 500 or more, kurita creates none, so it claims and
+decides nothing new; the Incident is skipped and counted in point 1's counter with its own reason,
+and is decided later only if a slot frees while it is still younger than 6 hours. kurita's sweep
+never deletes a record younger than 6 hours by `creationTimestamp`, the longest budget window: at
+the cap (500 or more records), it deletes the oldest record older than 6 hours to make room, and the
+age limit, at least a day, never reaches inside the window. The cap is shared across namespaces, as
+kausa's ADR 0014 says of its own: it protects the datastore, not fairness.
 
 So eviction and retention never remove a record that a budget window still counts, and neither can
 widen the budget, whatever the count is and whoever filled the cap. The cost: 500 records younger
@@ -467,9 +469,12 @@ a new create, or a create with any valid `spec`.
   - delete Remediations: for each deleted record whose Incident still exists and is younger than 6
     hours, kurita's next term decides that Incident once more, and a later Incident of the same
     namespace and fingerprint inside the window is counted without the deleted record (point 3).
-    It is the one case here that can lead to a second proposal for a fingerprint inside its
-    window. Whoever can delete a namespace does the same for that namespace's records, and its
-    Incidents go with them.
+    Whatever its Incident, a record deleted within the last hour also leaves the namespace and
+    cluster windows of that hour counting one record fewer, for any fingerprint in any namespace: so
+    deleting up to 60 records made within the last hour lets the next term propose up to 60 more in
+    that hour, above the cluster limit. It is the one case here that can make kurita propose more
+    than 0006 point 9 allows, in any of its windows. Whoever can delete a namespace does the same
+    for that namespace's records, and its Incidents go with them.
 
 **Already true before this contract, and out of its scope:** editors of kausa's namespace can read
 the webhook's Secret and post anything to the receiver directly; and anyone who can create Events
@@ -492,12 +497,13 @@ bar 2, 3 or 6 measures it.
   from the design review (dominated by a `regarding` name of up to 253 bytes; the UIDs kept as 16
   binary bytes), not derived field by field here; bar 2 measures it. Then (1,336 + 320) × 1024 =
   1,695,744 bytes = 1.62 MiB computed, and about 1.82 to 1.88 MiB resident, at the ratio of
-  measured to computed in kausa's prototype of its ADR 0027, both measured in kind: the resident
-  memory grew by 1.74 MiB for the queue alone, and the control group's anonymous memory by 1.80
-  MiB for the queue and the table of notified fingerprints together, over 1,583 × 1024 =
+  measured to computed in kausa's prototype of its ADR 0027: in kind, the resident memory grew by
+  1.74 MiB for the queue alone; the 1.80 MiB is for the queue and the table of notified
+  fingerprints together, both in kind (the control group's anonymous memory) and on the Raspberry
+  Pis (`VmRSS`, 1,844 to 1,848 KiB); over 1,583 × 1024 =
   1,620,992 bytes = 1.55 MiB computed for the queue, a ratio of 1.13 to 1.16. The upper ratio
   counts the table (40 KiB computed) as if it were the queue's, so it errs high, and 1.88 MiB
-  overstates. The prototype did not measure the queue on the Raspberry Pis.
+  overstates. On the Raspberry Pis the prototype did not measure the queue alone.
 - **kausa's table of created Incidents:** about 48 bytes an entry without reporting and at most
   about 750 bytes with it, estimates carried from the design review, not derived here; bar 3
   measures them. Then 500 × 48 = 24,000 bytes, about 23 KiB, and 500 × 750 = 375,000 bytes,

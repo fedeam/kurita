@@ -227,10 +227,19 @@ in kausa.
   - **The CEL rules bound `needs-human`'s reasons too,** which the first text left open to
     `not-reproduced` and `target-replaced`.
   - **Smaller corrections:** kausa's ADR 0028 is described as being written, not as an existing
-    proposal; the 1.80 MiB of kausa's prototype was measured in kind, for the queue and the table
-    of notified fingerprints together, not on the Raspberry Pis, so the upper ratio errs high; the
+    proposal; the 1.80 MiB of kausa's prototype is for the queue and the table of notified
+    fingerprints together, in kind and on the Raspberry Pis, which did not measure the queue
+    alone, so the upper ratio errs high; the
     rejected 3 MiB bar is in Alternatives; bar 8 is pass or fail and bar 6 is observational; how
     kausa looks its Incident up is left to its ADR.
+- **Changed in the third round of review:**
+  - **The deletion bound is complete:** a record deleted within the last hour also frees a slot in
+    its namespace's and the cluster's hourly windows, so deleting up to 60 lets the next term
+    propose up to 60 more in that hour.
+  - **The sweep makes room at the cap,** 500 or more records, by deleting the oldest record older
+    than 6 hours; "past the cap" read as more than 500.
+  - **Where the 1.80 MiB was measured:** in kind and on the Raspberry Pis, for the queue and the
+    table together; the Pis did not measure the queue alone.
 - **Follow-ups:** the nine bars of 0008, the items it lists as not verified (the metadata read of
   a ReplicaSet's annotations, the watcher's page size, the `/status` behaviour, the CEL cost, and
   which live field gives E3 its time), and then the reference pages, the chart and the code.
