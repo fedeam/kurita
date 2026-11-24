@@ -311,7 +311,8 @@ fn a_record_that_counts_nowhere_changes_no_count_and_counts_only_grow() {
 }
 
 /// Under serial commits, kurita's own records never pass a limit: per namespace 10 in any hour,
-/// per namespace and fingerprint 1 in any 6 hours, 60 in the cluster in any hour.
+/// per namespace and fingerprint 1 in any 6 hours, 60 in the cluster in any hour. Some answers are
+/// dated up to 8 hours before `now` or 2 minutes after it: the limits still hold at `now`.
 #[test]
 fn serial_commits_never_pass_a_limit() {
     let namespaces = ["a", "b", "c"];
@@ -357,14 +358,14 @@ fn serial_commits_never_pass_a_limit() {
             let Ok(slot) = ledger.reserve(&context, at(created), at(now)) else {
                 continue;
             };
-            world.guards.budget = slot.budget();
-            let decision = world.decide();
-            let spends = decision.outcome().spends_budget();
+            let create = slot
+                .decide(&world.incident, &world.live, world.guards.managed_by)
+                .expect("a body");
+            let spends = create.decision().outcome().spends_budget();
             over_budget += u32::from(matches!(
-                decision.outcome(),
+                create.decision().outcome(),
                 Outcome::NeedsHuman(NeedsHumanReason::Budget)
             ));
-            let create = slot.record(&decision).expect("a body");
             let counted = match rng.below(20) {
                 0 => {
                     create.commit(CreateResult::Unknown);
@@ -380,7 +381,12 @@ fn serial_commits_never_pass_a_limit() {
                     let mut uid = [0u8; 16];
                     uid[..8].copy_from_slice(&now.to_be_bytes());
                     uid[8..].copy_from_slice(&rng.next().to_be_bytes());
-                    object["metadata"]["creationTimestamp"] = json!(at(now).to_string());
+                    let answered = match rng.below(10) {
+                        0 => now - rng.below(8 * HOUR),
+                        1 => now + rng.below(120),
+                        _ => now,
+                    };
+                    object["metadata"]["creationTimestamp"] = json!(at(answered).to_string());
                     object["metadata"]["uid"] = json!(Uid::from_bytes(uid).to_string());
                     object["metadata"]["resourceVersion"] = json!(now.to_string());
                     create.commit(CreateResult::Created(&object));

@@ -475,10 +475,10 @@ pub fn check(spec: &Value) -> Result<(), Rule> {
 /// Why no body is made: nothing is written and nothing is claimed.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Refused {
-    /// An object the outcome names is in another namespace than the record's.
+    /// The Incident, or an object the outcome names, is in another namespace than the record's.
     NamespaceDiffers,
-    /// The outcome names the target with another UID or name, or an acting id is about an
-    /// object that is not the target Deployment.
+    /// The Incident's object has another UID than the target, the outcome names the target with
+    /// another UID or name, or an acting id is about an object that is not the target Deployment.
     TargetDiffers,
     /// An acting id for a target with no UID (0008 point 2).
     TargetWithoutUid,

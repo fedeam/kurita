@@ -8,6 +8,7 @@
 
 use serde_json::{Value, json};
 
+use super::record::record;
 use super::*;
 use crate::decision::{
     AbleToScaleReason, BudgetUse, ClaimPhase, ConditionStatus, ContainerName, ContainerState,

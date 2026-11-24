@@ -1,9 +1,8 @@
 //! The ledger: 0008 point 8's cases, the cap, the claimed names, the create results, the list's
 //! bounds and the sweep.
 
-use super::mapping::decision;
 use super::*;
-use crate::decision::{NeedsHumanReason, NoneReason, Outcome, PER_NAMESPACE_PER_HOUR};
+use crate::decision::{NeedsHumanReason, Outcome, PER_NAMESPACE_PER_HOUR};
 
 const SHOP: &str = "shop";
 
@@ -39,6 +38,11 @@ fn created(body: &Value, created: Time, uid: Uid) -> Value {
     object["metadata"]["uid"] = json!(uid.to_string());
     object["metadata"]["resourceVersion"] = json!("777");
     object
+}
+
+/// Decides `world`'s Incident through `slot`.
+fn decide<'a>(slot: Slot<'a>, world: &World) -> Result<Create<'a>, Refused> {
+    slot.decide(&world.incident, &world.live, world.guards.managed_by)
 }
 
 /// `count` records of the inspect action in `shop`, with distinct fingerprints from `first`,
@@ -85,24 +89,33 @@ fn none_and_needs_human_count_nowhere_and_inspect_everywhere() {
 
 #[test]
 fn ten_needs_human_budget_leave_the_namespace_at_zero() {
-    let world = World::new(Detection::D001);
-    let mut ledger = ledger_of(&[], at(T0));
+    // The cluster spent its hour in another namespace: each Incident in `shop` is held for the
+    // budget.
+    let start = at(T0 + 3 * HOUR);
+    let world = World::new(Detection::D008);
+    let other: Vec<Value> = (100..160)
+        .map(|fp| item("other", fp, "inspect", at(start.unix() - 60)))
+        .collect();
+    let mut ledger = ledger_of(&other, start);
     for fp in 0..10 {
-        let now = at(T0 + fp * 60);
+        let now = at(start.unix() + fp * 60);
         let context = consistent(&world.incident, fp, now);
+        assert_eq!(budget(&ledger, SHOP, fp, now), use_of(0, 0, 60));
         let slot = ledger.reserve(&context, now, now).expect("a slot");
-        assert_eq!(slot.budget(), NONE);
-        let create = slot
-            .record(&decision(
-                Detection::D001,
-                Outcome::NeedsHuman(NeedsHumanReason::Budget),
-            ))
-            .expect("a body");
+        let create = decide(slot, &world).expect("a body");
+        assert_eq!(
+            create.decision().outcome(),
+            &Outcome::NeedsHuman(NeedsHumanReason::Budget)
+        );
         let object = created(create.body(), now, Uid::from_bytes([fp as u8; 16]));
         create.commit(CreateResult::Created(&object));
     }
-    assert_eq!(ledger.count(), 10);
-    assert_eq!(budget(&ledger, SHOP, 3, at(T0 + 600)), NONE);
+    assert_eq!(ledger.count(), 70);
+    assert_eq!(
+        budget(&ledger, SHOP, 30, at(start.unix() + 600)),
+        use_of(0, 0, 60)
+    );
+    assert_eq!(budget(&ledger, SHOP, 30, at(start.unix() + HOUR)), NONE);
 }
 
 #[test]
@@ -193,13 +206,12 @@ fn a_hundred_incidents_in_an_hour_give_ten_proposals() {
         let now = at(T0 + fp * 30);
         let context = consistent(&world.incident, fp, now);
         let slot = ledger.reserve(&context, now, now).expect("a slot");
-        let decision = world.with_budget(slot.budget()).decide();
-        match decision.outcome() {
+        let create = decide(slot, &world).expect("a body");
+        match create.decision().outcome() {
             Outcome::Inspect(_) => inspect += 1,
             Outcome::NeedsHuman(NeedsHumanReason::Budget) => budget_held += 1,
             other => panic!("{other:?}"),
         }
-        let create = slot.record(&decision).expect("a body");
         let object = created(create.body(), now, Uid::from_bytes([fp as u8; 16]));
         create.commit(CreateResult::Created(&object));
     }
@@ -263,8 +275,7 @@ fn the_cap_at_499_500_and_501() {
     // At 499, one create reaches the cap; the next Incident is skipped.
     let mut ledger = ledger_of(&inspects(0, 499, 7 * HOUR, now), now);
     let slot = ledger.reserve(&context, now, now).expect("a slot");
-    let decision = world.with_budget(slot.budget()).decide();
-    slot.record(&decision)
+    decide(slot, &world)
         .expect("a body")
         .commit(CreateResult::Unknown);
     assert_eq!(ledger.count(), CAP);
@@ -307,25 +318,29 @@ fn the_three_create_results() {
     let now = at(T0 + 60);
     let mut ledger = ledger_of(&[], start);
 
-    // Created: the entry takes the response's time, UID and resourceVersion.
+    // Created: the entry takes the response's UID and resourceVersion, and its time when it is
+    // not before the slot's `now`.
     let first = consistent(&world.incident, 1, now);
     let slot = ledger.reserve(&first, now, now).expect("a slot");
-    let decision = world.with_budget(slot.budget()).decide();
-    let create = slot.record(&decision).expect("a body");
-    let object = created(create.body(), at(T0 + 50), Uid::from_bytes([7; 16]));
+    let create = decide(slot, &world).expect("a body");
+    let object = created(create.body(), at(T0 + 70), Uid::from_bytes([7; 16]));
     create.commit(CreateResult::Created(&object));
     assert_eq!(ledger.count(), 1);
     assert_eq!(budget(&ledger, SHOP, 1, now), use_of(1, 1, 1));
     assert_eq!(
-        budget(&ledger, SHOP, 1, at(T0 + 50 + HOUR)),
+        budget(&ledger, SHOP, 1, at(T0 + 70 + HOUR - 1)),
+        use_of(1, 1, 1)
+    );
+    assert_eq!(
+        budget(&ledger, SHOP, 1, at(T0 + 70 + HOUR)),
         use_of(1, 0, 0)
     );
     assert_eq!(
         ledger.reserve(&first, now, now).map(|_| ()),
         Err(Skip::Claimed)
     );
-    let later = at(T0 + 50 + 6 * HOUR + 1);
-    let deletions = ledger.sweep(RetentionDays::new(1).expect("days"), at(T0 + 50 + DAY));
+    let later = at(T0 + 70 + 6 * HOUR + 1);
+    let deletions = ledger.sweep(RetentionDays::new(1).expect("days"), at(T0 + 70 + DAY));
     assert_eq!(deletions.len(), 1);
     assert_eq!(deletions[0].uid, Uid::from_bytes([7; 16]));
     assert_eq!(deletions[0].resource_version.as_str(), "777");
@@ -338,8 +353,7 @@ fn the_three_create_results() {
     // Unknown: counted at now, with no UID, so the sweep never selects it.
     let second = consistent(&world.incident, 2, now);
     let slot = ledger.reserve(&second, now, now).expect("a slot");
-    let decision = world.with_budget(slot.budget()).decide();
-    slot.record(&decision)
+    decide(slot, &world)
         .expect("a body")
         .commit(CreateResult::Unknown);
     assert_eq!(ledger.count(), 2);
@@ -348,14 +362,13 @@ fn the_three_create_results() {
         ledger.reserve(&second, now, now).map(|_| ()),
         Err(Skip::Claimed)
     );
-    let deletions = ledger.sweep(RetentionDays::new(1).expect("days"), at(T0 + 60 + DAY));
+    let deletions = ledger.sweep(RetentionDays::new(1).expect("days"), at(T0 + 70 + DAY));
     assert_eq!(deletions.len(), 1, "only the created record has its UID");
 
     // AlreadyExists: claimed, not counted.
     let third = consistent(&world.incident, 3, now);
     let slot = ledger.reserve(&third, now, now).expect("a slot");
-    let decision = world.with_budget(slot.budget()).decide();
-    slot.record(&decision)
+    decide(slot, &world)
         .expect("a body")
         .commit(CreateResult::AlreadyExists);
     assert_eq!(ledger.count(), 2);
@@ -370,8 +383,7 @@ fn the_three_create_results() {
     // A create dropped without a result counts as Unknown.
     let fourth = consistent(&world.incident, 4, now);
     let slot = ledger.reserve(&fourth, now, now).expect("a slot");
-    let decision = world.with_budget(slot.budget()).decide();
-    drop(slot.record(&decision).expect("a body"));
+    drop(decide(slot, &world).expect("a body"));
     assert_eq!(ledger.count(), 3);
     assert_eq!(budget(&ledger, SHOP, 4, now), use_of(1, 3, 3));
 }
@@ -381,43 +393,64 @@ fn the_three_create_results() {
 #[test]
 fn an_unknown_create_of_a_needs_human_does_not_spend() {
     let world = World::new(Detection::D001);
-    let now = at(T0);
-    let mut ledger = ledger_of(&[], now);
+    let now = at(T0 + 3 * HOUR);
+    // Fingerprint 1 spent its 6 hours two hours ago: the rollback is held for the cooldown.
+    let mut ledger = ledger_of(&inspects(1, 1, 2 * HOUR, now), now);
     let context = consistent(&world.incident, 1, now);
     let slot = ledger.reserve(&context, now, now).expect("a slot");
-    let held = decision(
-        Detection::D001,
-        Outcome::NeedsHuman(NeedsHumanReason::Cooldown),
+    let create = decide(slot, &world).expect("a body");
+    assert_eq!(
+        create.decision().outcome(),
+        &Outcome::NeedsHuman(NeedsHumanReason::Cooldown)
     );
-    slot.record(&held)
-        .expect("a body")
-        .commit(CreateResult::Unknown);
-    assert_eq!(ledger.count(), 1);
-    assert_eq!(budget(&ledger, SHOP, 1, now), NONE);
+    create.commit(CreateResult::Unknown);
+    assert_eq!(ledger.count(), 2);
+    assert_eq!(budget(&ledger, SHOP, 1, now), use_of(1, 0, 0));
 }
 
 #[test]
 fn a_refused_mapping_writes_and_claims_nothing() {
     let world = World::new(Detection::D001);
-    let now = at(T0);
-    let mut ledger = ledger_of(&[], now);
-    let context = consistent(&world.incident, 1, now);
+    let now = at(T0 + 3 * HOUR);
+    // Fingerprint 2 spent its 6 hours in both namespaces: its rollback is held, and the
+    // needs-human names no object the mapping could compare.
+    let spent = [
+        item(SHOP, 2, "inspect", at(now.unix() - 2 * HOUR)),
+        item("other", 2, "inspect", at(now.unix() - 2 * HOUR)),
+    ];
+    let mut ledger = ledger_of(&spent, now);
+    let target = consistent_target(&world.incident);
+    let renamed = Target {
+        name: name("api"),
+        ..target.clone()
+    };
+    let other_uid = Target {
+        uid: Some(ELSEWHERE),
+        ..target.clone()
+    };
+    for (namespace, target, fingerprint, refused) in [
+        // The rollback names the Deployment `web`, not the context's target.
+        (ns(SHOP), renamed, 1, Refused::TargetDiffers),
+        // The Incident's object has another UID than the context's target.
+        (ns(SHOP), other_uid, 2, Refused::TargetDiffers),
+        // The Incident is in another namespace than the context.
+        (ns("other"), target, 2, Refused::NamespaceDiffers),
+    ] {
+        let context = context_with(namespace.clone(), target, fingerprint, now);
+        let slot = ledger.reserve(&context, now, now).expect("a slot");
+        assert_eq!(decide(slot, &world).map(|_| ()), Err(refused));
+        assert_eq!(ledger.count(), 2);
+        assert!(!ledger.is_claimed(&namespace, context.record_name()));
+    }
+    let context = consistent(&world.incident, 2, now);
     let slot = ledger.reserve(&context, now, now).expect("a slot");
-    let none = decision(Detection::D009, Outcome::None(NoneReason::NotReproduced));
-    // A decision for another detection than the world's still maps; one past a rule does not.
-    let mut acting = world.decide();
-    acting.detection = Detection::D006;
+    let create = decide(slot, &world).expect("a body");
     assert_eq!(
-        slot.record(&acting).map(|_| ()),
-        Err(Refused::Rule(Rule::RolloutUndoDetections))
+        create.decision().outcome(),
+        &Outcome::NeedsHuman(NeedsHumanReason::Cooldown)
     );
-    assert_eq!(ledger.count(), 0);
-    assert!(!ledger.is_claimed(&ns(SHOP), context.record_name()));
-    let slot = ledger.reserve(&context, now, now).expect("a slot");
-    slot.record(&none)
-        .expect("a body")
-        .commit(CreateResult::Unknown);
-    assert_eq!(ledger.count(), 1);
+    create.commit(CreateResult::Unknown);
+    assert_eq!(ledger.count(), 3);
 }
 
 #[test]
@@ -445,8 +478,7 @@ fn the_names_claimed_by_others_are_bounded() {
     for fp in 0..MAX_CLAIMED as u64 {
         let context = consistent(&world.incident, fp, now);
         let slot = ledger.reserve(&context, now, now).expect("a slot");
-        let decision = world.with_budget(slot.budget()).decide();
-        slot.record(&decision)
+        decide(slot, &world)
             .expect("a body")
             .commit(CreateResult::AlreadyExists);
     }
@@ -606,4 +638,230 @@ fn the_entry_fits_its_byte_bound() {
         inline + heap
     );
     assert_eq!((MAX_LISTED + MAX_CLAIMED) * ENTRY_BYTES, 2_560_000);
+    // A candidate of `sweep_too_long` holds the same strings in a map of the same kind.
+    let (key, value) = Ledger::candidate_size();
+    assert!(
+        3 * (key + value) + heap <= ENTRY_BYTES,
+        "{key} + {value}: {}",
+        3 * (key + value) + heap
+    );
+    assert_eq!(
+        (MAX_LISTED + MAX_CLAIMED + SWEEP_BATCH) * ENTRY_BYTES,
+        3_072_000
+    );
+}
+
+// The sequences of review round 1 that the types now forbid, and the type that forbids each:
+//
+// - Read the counts through a slot (or `Ledger::budget_for`), drop it, decide two Incidents with
+//   them outside any slot, then record each through its own slot: `Slot` has no method that takes
+//   a `Decision`. `Slot::decide` takes the Incident and the live reads and runs the core's
+//   `decide` with the slot's own counts, and the mapping is not exported from the module, so a
+//   `Decision` made outside a slot gives no body.
+// - Record, through a later slot, a decision made from an earlier slot's counts: the same.
+// - Clone the ledger and hold a slot on each copy: `Ledger` is not `Clone`, which
+//   `the_ledger_is_not_clone` checks at compile time.
+//
+// `counts_read_before_a_slot_do_not_spend_its_room` runs what is left of those sequences.
+
+#[test]
+fn counts_read_before_a_slot_do_not_spend_its_room() {
+    let world = World::new(Detection::D008);
+    let now = at(T0 + 3 * HOUR);
+    let mut ledger = ledger_of(&inspects(0, 9, 60, now), now);
+    let a = consistent(&world.incident, 100, now);
+    let b = consistent(&world.incident, 101, now);
+    // A slot taken and let go writes nothing.
+    assert!(ledger.reserve(&a, now, now).is_ok());
+    let read = budget(&ledger, SHOP, 100, now);
+    assert_eq!(read, use_of(0, 9, 9));
+    // A decision made from those counts outside a slot would spend the tenth: nothing records it.
+    let outside = world.with_budget(read).decide();
+    assert!(matches!(outside.outcome(), Outcome::Inspect(_)));
+    // B spends the tenth through its slot.
+    let create = decide(ledger.reserve(&b, now, now).expect("a slot"), &world).expect("a body");
+    assert!(matches!(create.decision().outcome(), Outcome::Inspect(_)));
+    let object = created(create.body(), now, Uid::from_bytes([1; 16]));
+    create.commit(CreateResult::Created(&object));
+    // A, through a later slot, reads ten and is held for the budget.
+    let create = decide(ledger.reserve(&a, now, now).expect("a slot"), &world).expect("a body");
+    assert_eq!(
+        create.decision().outcome(),
+        &Outcome::NeedsHuman(NeedsHumanReason::Budget)
+    );
+    let object = created(create.body(), now, Uid::from_bytes([2; 16]));
+    create.commit(CreateResult::Created(&object));
+    assert_eq!(budget(&ledger, SHOP, 999, now), use_of(0, 10, 10));
+}
+
+/// Implemented twice for a type that is `Clone`, which makes the call in
+/// `the_ledger_is_not_clone` ambiguous and the tests fail to compile.
+trait NotClone<Marker> {
+    fn holds() {}
+}
+
+impl<T> NotClone<()> for T {}
+
+impl<T: Clone> NotClone<u8> for T {}
+
+#[test]
+fn the_ledger_is_not_clone() {
+    <Ledger as NotClone<_>>::holds();
+}
+
+/// Probe `p2` of review round 1: answers dated 7 hours before `now` count at `now`, so the budget
+/// stops the run and the sweep selects none of them.
+#[test]
+fn a_create_answered_before_now_counts_at_now() {
+    let world = World::new(Detection::D008);
+    let now = at(T0 + 10 * HOUR);
+    let past = at(now.unix() - 7 * HOUR);
+    let mut ledger = ledger_of(&[], now);
+    let (mut inspect, mut held) = (0, 0);
+    for fp in 0..30u64 {
+        let context = consistent(&world.incident, fp, now);
+        let create =
+            decide(ledger.reserve(&context, now, now).expect("a slot"), &world).expect("a body");
+        match create.decision().outcome() {
+            Outcome::Inspect(_) => inspect += 1,
+            Outcome::NeedsHuman(NeedsHumanReason::Budget) => held += 1,
+            other => panic!("{other:?}"),
+        }
+        let object = created(create.body(), past, Uid::from_bytes([fp as u8 + 1; 16]));
+        create.commit(CreateResult::Created(&object));
+    }
+    assert_eq!((inspect, held), (10, 20));
+    assert_eq!(budget(&ledger, SHOP, 999, now), use_of(0, 10, 10));
+    let days = RetentionDays::new(7).expect("days");
+    assert!(ledger.sweep(days, now).is_empty());
+    // At the cap, the sweep still selects none of them.
+    let filler: Vec<Value> = (1000..1499)
+        .map(|fp| item("other", fp, "none", now))
+        .collect();
+    let mut ledger = ledger_of(&filler, now);
+    let context = consistent(&world.incident, 5000, now);
+    let create =
+        decide(ledger.reserve(&context, now, now).expect("a slot"), &world).expect("a body");
+    let object = created(create.body(), past, Uid::from_bytes([7; 16]));
+    create.commit(CreateResult::Created(&object));
+    assert_eq!(ledger.count(), CAP);
+    assert!(ledger.sweep(days, now).is_empty());
+    assert!(ledger.sweep(days, at(now.unix() + SIX_HOURS)).is_empty());
+    assert_eq!(ledger.sweep(days, at(now.unix() + SIX_HOURS + 1)).len(), 1);
+}
+
+#[test]
+fn a_listed_record_counts_by_its_creation_timestamp_not_its_proposed_at() {
+    let now = at(T0 + 7 * HOUR);
+    // Each record sits on one side of a window's edge by `creationTimestamp` and on the other by
+    // `spec.proposedAt`.
+    for (created_age, proposed_age, expected) in [
+        (HOUR - 1, HOUR, use_of(1, 1, 1)),
+        (HOUR, HOUR - 1, use_of(1, 0, 0)),
+        (SIX_HOURS - 1, SIX_HOURS, use_of(1, 0, 0)),
+        (SIX_HOURS, SIX_HOURS - 1, NONE),
+    ] {
+        let mut record = item(SHOP, 1, "inspect", at(now.unix() - created_age));
+        record["spec"]["proposedAt"] = json!(at(now.unix() - proposed_age).to_string());
+        let ledger = ledger_of(&[record], now);
+        assert_eq!(budget(&ledger, SHOP, 1, now), expected, "{created_age}");
+    }
+}
+
+#[test]
+fn a_delete_reported_for_another_uid_changes_nothing() {
+    let now = at(T0 + 8 * HOUR);
+    let items = inspects(1, 2, 60, now);
+    let mut ledger = ledger_of(&items, now);
+    let before = budget(&ledger, SHOP, 1, now);
+    let record = &items[0];
+    let record_name = name(record["metadata"]["name"].as_str().expect("a name"));
+    let mut deletion = Deletion {
+        namespace: ns(SHOP),
+        name: record_name.clone(),
+        uid: ELSEWHERE,
+        resource_version: ResourceVersion::new("12345").expect("a version"),
+    };
+    ledger.deleted(&deletion);
+    assert_eq!(ledger.count(), 2);
+    assert_eq!(budget(&ledger, SHOP, 1, now), before);
+    assert!(ledger.is_claimed(&ns(SHOP), &record_name));
+    deletion.uid = Uid::parse(record["metadata"]["uid"].as_str().expect("a uid")).expect("a uid");
+    ledger.deleted(&deletion);
+    assert_eq!(ledger.count(), 1);
+    assert!(!ledger.is_claimed(&ns(SHOP), &record_name));
+}
+
+/// A list of `total` records in `shop`, each `age(fp)` seconds old at `now`.
+fn aged(total: u64, now: Time, age: impl Fn(u64) -> u64) -> Vec<Value> {
+    (0..total)
+        .map(|fp| item(SHOP, fp, "none", at(now.unix() - age(fp))))
+        .collect()
+}
+
+#[test]
+fn a_list_too_long_for_a_ledger_still_sweeps_its_oldest() {
+    let now = at(T0 + 3 * DAY);
+    for total in [MAX_LISTED as u64 + 1, 5_000] {
+        // All younger than 6 hours, one exactly 6 hours old and one dated after now: nothing is
+        // selected.
+        let mut young = aged(total - 2, now, |fp| fp % SIX_HOURS);
+        young.push(item(SHOP, 1 << 40, "inspect", at(now.unix() - SIX_HOURS)));
+        young.push(item(SHOP, 1 << 41, "inspect", at(now.unix() + HOUR)));
+        assert_eq!(
+            Ledger::from_list(Listing::Complete(&young), now).map(|_| ()),
+            Err(NoLedger::TooLong)
+        );
+        assert!(sweep_too_long(Listing::Complete(&young), now).is_empty());
+
+        // One in seven older than 6 hours: the oldest of them go, at most a batch.
+        let age = |fp: u64| {
+            if fp.is_multiple_of(7) {
+                SIX_HOURS + 1 + fp
+            } else {
+                fp % SIX_HOURS
+            }
+        };
+        let items = aged(total, now, age);
+        assert_eq!(
+            Ledger::from_list(Listing::Complete(&items), now).map(|_| ()),
+            Err(NoLedger::TooLong)
+        );
+        let selected = sweep_too_long(Listing::Complete(&items), now);
+        let mut old: Vec<u64> = (0..total).filter(|fp| fp.is_multiple_of(7)).collect();
+        old.sort_by_key(|fp| std::cmp::Reverse(age(*fp)));
+        old.truncate(SWEEP_BATCH);
+        let expected: Vec<String> = old
+            .iter()
+            .map(|fp| format!("kurita.{fp:016x}.{}", now.unix() - age(*fp)))
+            .collect();
+        let names: Vec<String> = selected
+            .iter()
+            .map(|d| d.name.as_str().to_owned())
+            .collect();
+        assert_eq!(names, expected, "{total}");
+        assert_eq!(selected.len(), SWEEP_BATCH.min(total.div_ceil(7) as usize));
+        // The same selection from the list in another order.
+        let reversed: Vec<&Value> = items.iter().rev().collect();
+        assert_eq!(sweep_too_long(Listing::Complete(reversed), now), selected);
+    }
+    // Nothing from an incomplete list, nor from one that gives a ledger.
+    assert!(sweep_too_long(Listing::<&[Value]>::Incomplete, now).is_empty());
+    let fits = aged(MAX_LISTED as u64, now, |_| 7 * HOUR);
+    assert!(sweep_too_long(Listing::Complete(&fits), now).is_empty());
+    assert!(
+        !ledger_of(&fits, now)
+            .sweep(RetentionDays::new(7).expect("days"), now)
+            .is_empty()
+    );
+    // A record without its UID or resourceVersion is never selected.
+    let mut bare = aged(MAX_LISTED as u64 + 1, now, |fp| fp % HOUR);
+    for (index, key) in [(0, "uid"), (1, "resourceVersion")] {
+        bare[index]["metadata"]["creationTimestamp"] = json!(at(now.unix() - DAY).to_string());
+        bare[index]["metadata"]
+            .as_object_mut()
+            .expect("an object")
+            .remove(key);
+    }
+    assert!(sweep_too_long(Listing::Complete(&bare), now).is_empty());
 }

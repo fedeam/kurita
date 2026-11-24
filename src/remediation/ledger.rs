@@ -5,25 +5,34 @@
 //!
 //! The holder decides one Incident at a time (0008 point 8). The types enforce it: a decision
 //! starts with [`Ledger::reserve`], which borrows the ledger mutably until the create's result is
-//! committed ([`Create::commit`]), so no second decision can read the counts in between. A
-//! [`Create`] dropped without a result counts as [`CreateResult::Unknown`].
+//! committed ([`Create::commit`]), and the decision recorded is the one [`Slot::decide`] makes
+//! with the slot's own counts while the slot is held: no other value gives a [`Create`], so a
+//! decision made from counts read earlier, or from another slot, cannot be recorded. [`Ledger`]
+//! is not `Clone`, so one list's ledger gives one slot at a time. A [`Create`] dropped without a
+//! result counts as [`CreateResult::Unknown`].
 //!
 //! # Bounds
 //!
 //! A list of more than [`MAX_LISTED`] items gives no ledger. While the count is 500 or more,
 //! nothing is created, so the entries never number more than [`MAX_LISTED`]; the names claimed
-//! by others during the term ([`CreateResult::AlreadyExists`]) number at most [`MAX_CLAIMED`].
-//! [`ENTRY_BYTES`] bounds one entry, its heap included, so the ledger holds at most
-//! `(MAX_LISTED + MAX_CLAIMED) × ENTRY_BYTES` = 2,500 × 1,024 = 2,560,000 bytes, about 2.4 MiB,
-//! 0.12% of 2 GiB. The bound is computed, not measured. The list the wiring reads to build it is
-//! not counted here.
+//! by others during the term ([`CreateResult::AlreadyExists`]) number at most [`MAX_CLAIMED`],
+//! each counted at an entry's size though smaller. [`ENTRY_BYTES`] bounds one entry, its heap
+//! included, so the ledger holds at most `(MAX_LISTED + MAX_CLAIMED) × ENTRY_BYTES` = 2,500 ×
+//! 1,024 = 2,560,000 bytes. [`sweep_too_long`] keeps at most [`SWEEP_BATCH`] candidates of the
+//! same bound while it walks a list too long for a ledger, 512,000 bytes. Counted together, though
+//! no ledger exists while it runs: 3,072,000 bytes, about 2.9 MiB, 0.14% of 2 GiB. The bound is
+//! computed, not measured. The list the wiring reads is not counted here.
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::fmt;
 
 use serde_json::Value;
 
-use crate::decision::{BudgetUse, Decision, Namespace, ObjectName, Uid};
+use crate::decision::{
+    self, BudgetUse, Decision, Guards, Incident, ManagedBy, Namespace, ObjectName, Observations,
+    Uid,
+};
 
 use super::context::{Fingerprint, RecordContext};
 use super::record::{self, Action, Refused};
@@ -39,6 +48,9 @@ pub const MAX_LISTED: usize = 2_000;
 /// The most names claimed by others that one term remembers, each until its Incident is 6 hours
 /// old: kausa creates at most 500 Incidents in any 6 hours per process (0008 point 1).
 pub const MAX_CLAIMED: usize = 500;
+
+/// The most deletes [`sweep_too_long`] selects in one pass, from a list too long for a ledger.
+pub const SWEEP_BATCH: usize = 500;
 
 /// The longest `resourceVersion` kept: it is opaque, and the API server writes a decimal number.
 pub const MAX_RESOURCE_VERSION: usize = 64;
@@ -105,7 +117,8 @@ pub enum NoLedger {
 /// One record, compact.
 #[derive(Clone, PartialEq, Eq, Debug)]
 struct Entry {
-    /// `metadata.creationTimestamp`, or `now` for a create whose response gave none.
+    /// `metadata.creationTimestamp`; for kurita's own create this term, the later of it and the
+    /// slot's `now`, or `now` when the response gave none.
     created: Time,
     /// Whether it counts in the budget's windows.
     spends: bool,
@@ -243,8 +256,8 @@ pub enum CreateResult<'v> {
     Unknown,
 }
 
-/// The ledger of one term.
-#[derive(Clone, Debug)]
+/// The ledger of one term. Not `Clone`: a copy would give a second slot over the same counts.
+#[derive(Debug)]
 pub struct Ledger {
     entries: BTreeMap<Key, Entry>,
     /// Names found to exist this term, with their Incident's `creationTimestamp`.
@@ -291,7 +304,8 @@ impl Ledger {
             .count()
     }
 
-    /// The three counts of the budget for an Incident of `namespace` and `fingerprint` at `now`.
+    /// The three counts of the budget for an Incident of `namespace` and `fingerprint` at `now`,
+    /// for reading: only [`Slot::decide`] records a decision, and it reads the counts itself.
     pub fn budget_for(
         &self,
         namespace: &Namespace,
@@ -419,6 +433,65 @@ where
         .collect()
 }
 
+/// The sweep's selection from a complete list of more than [`MAX_LISTED`] items, which gives no
+/// ledger (0008 point 8: at the cap, the oldest records more than 6 hours old go). The oldest
+/// such records, at most [`SWEEP_BATCH`], by the guards of [`Ledger::sweep`]: never one 6 hours
+/// old or younger, never one dated after `now`, and only those whose UID and `resourceVersion`
+/// are known. Nothing from an incomplete list, which is not the whole view, or from a list of
+/// [`MAX_LISTED`] items or fewer, whose ledger sweeps. An item it cannot read is skipped and
+/// still counted in the list's length. It keeps at most [`SWEEP_BATCH`] candidates while it walks
+/// the items, so its memory does not grow with the list.
+pub fn sweep_too_long<'v, I>(listing: Listing<I>, now: Time) -> Vec<Deletion>
+where
+    I: IntoIterator<Item = &'v Value>,
+{
+    let Listing::Complete(items) = listing else {
+        return Vec::new();
+    };
+    let mut listed = 0usize;
+    // The oldest first; ties by namespace and name, as in [`Ledger::sweep`].
+    let mut oldest: BTreeMap<(Reverse<u64>, Key), (Uid, ResourceVersion)> = BTreeMap::new();
+    for item in items {
+        listed = listed.saturating_add(1);
+        let Ok((key, e)) = entry(item) else {
+            continue;
+        };
+        let (Some(age), Some(uid), Some(resource_version)) =
+            (now.since(e.created), e.uid, e.resource_version)
+        else {
+            continue;
+        };
+        if age <= SIX_HOURS {
+            continue;
+        }
+        let candidate = (Reverse(age), key);
+        if oldest.len() >= SWEEP_BATCH {
+            if oldest
+                .last_key_value()
+                .is_some_and(|(youngest, _)| candidate >= *youngest)
+            {
+                continue;
+            }
+            oldest.pop_last();
+        }
+        oldest.insert(candidate, (uid, resource_version));
+    }
+    if listed <= MAX_LISTED {
+        return Vec::new();
+    }
+    oldest
+        .into_iter()
+        .map(
+            |((_, Key(namespace, name)), (uid, resource_version))| Deletion {
+                namespace,
+                name,
+                uid,
+                resource_version,
+            },
+        )
+        .collect()
+}
+
 /// One Incident being decided: the counts it reads stay as they are until its create's result
 /// is committed.
 #[derive(Debug)]
@@ -430,25 +503,42 @@ pub struct Slot<'a> {
 }
 
 impl<'a> Slot<'a> {
-    /// The budget for this Incident, to pass to the decision.
-    pub fn budget(&self) -> BudgetUse {
-        self.ledger.budget_for(
-            self.context.namespace(),
-            self.context.fingerprint(),
-            self.now,
-        )
-    }
-
-    /// The create for `decision`, or why there is none: on [`Refused`], nothing is written and
-    /// nothing is claimed.
-    pub fn record(self, decision: &Decision) -> Result<Create<'a>, Refused> {
-        let body = record::record(decision, self.context)?;
+    /// Decides `incident` with the core's [`decide`](crate::decision::decide), the counts read
+    /// from this slot's ledger at its `now` and `managed_by`, and maps the decision to its create.
+    /// This is the only way to a [`Create`]: a recorded decision always read the counts of the
+    /// slot it is recorded through. On [`Refused`], nothing is written and nothing is claimed:
+    /// [`Refused::NamespaceDiffers`] when the Incident is in another namespace than the context,
+    /// [`Refused::TargetDiffers`] when its object has another UID than the context's target, and
+    /// the mapping's refusals.
+    pub fn decide(
+        self,
+        incident: &Incident,
+        live: &Observations,
+        managed_by: Option<ManagedBy>,
+    ) -> Result<Create<'a>, Refused> {
+        if incident.namespace != *self.context.namespace() {
+            return Err(Refused::NamespaceDiffers);
+        }
+        if incident.object.uid != self.context.target().uid {
+            return Err(Refused::TargetDiffers);
+        }
+        let guards = Guards {
+            budget: self.ledger.budget_for(
+                self.context.namespace(),
+                self.context.fingerprint(),
+                self.now,
+            ),
+            managed_by,
+        };
+        let decision = decision::decide(incident, live, &guards);
+        let body = record::record(&decision, self.context)?;
         Ok(Create {
             ledger: self.ledger,
             context: self.context,
             pending: Pending {
                 body,
                 spends: decision.outcome().spends_budget(),
+                decision,
                 incident_created: self.incident_created,
                 now: self.now,
             },
@@ -461,6 +551,7 @@ impl<'a> Slot<'a> {
 struct Pending {
     body: Value,
     spends: bool,
+    decision: Decision,
     incident_created: Time,
     now: Time,
 }
@@ -478,6 +569,11 @@ impl Create<'_> {
     /// The body to send.
     pub fn body(&self) -> &Value {
         &self.pending.body
+    }
+
+    /// The decision the slot made, which the body records.
+    pub fn decision(&self) -> &Decision {
+        &self.pending.decision
     }
 
     /// Commits the create's result.
@@ -504,9 +600,11 @@ impl Create<'_> {
         };
         match result {
             CreateResult::Created(object) => {
+                // Never before the slot's `now`: an answer dated earlier, by a lying server or a
+                // clock behind kurita's, would count for less and be swept young.
                 let created = text(object, &["metadata", "creationTimestamp"])
                     .and_then(Time::parse)
-                    .unwrap_or(pending.now);
+                    .map_or(pending.now, |created| created.max(pending.now));
                 let uid = text(object, &["metadata", "uid"]).and_then(Uid::parse);
                 let resource_version =
                     text(object, &["metadata", "resourceVersion"]).and_then(ResourceVersion::new);
@@ -543,5 +641,13 @@ impl Ledger {
 
     pub(super) fn entry_size() -> (usize, usize) {
         (size_of::<Key>(), size_of::<Entry>())
+    }
+
+    /// The inline size of one of [`sweep_too_long`]'s candidates, its key and its value.
+    pub(super) fn candidate_size() -> (usize, usize) {
+        (
+            size_of::<(Reverse<u64>, Key)>(),
+            size_of::<(Uid, ResourceVersion)>(),
+        )
     }
 }

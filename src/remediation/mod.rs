@@ -10,21 +10,24 @@
 //!   does not carry: the Incident's name, UID and fingerprint, the namespace, the target and
 //!   `proposedAt`, each validated by its constructor. The record's name is derived from the
 //!   Incident's.
-//! - [`record`] maps a decision and its context to the create body, or to a closed [`Refused`];
-//!   [`check`] is the Rust mirror of the schema's CEL rules, kept in
-//!   `charts/kurita/files/remediation-schema.json`.
+//! - The mapping turns a decision and its context into the create body, or into a closed
+//!   [`Refused`]; [`check`] is the Rust mirror of the schema's CEL rules, kept in
+//!   `charts/kurita/files/remediation-schema.json`. The mapping is reached only through a
+//!   [`Slot`], so every body comes with the ledger's count of it.
 //! - [`Ledger`] counts the budget's three windows from the list made at the start of a term and
 //!   kurita's own creates and deletes, feeds the cap, remembers the claimed names, and selects
 //!   what the sweep deletes. A decision borrows it from [`Ledger::reserve`] until its create's
-//!   result is committed, so the holder decides one Incident at a time.
+//!   result is committed, and [`Slot::decide`] runs the core's `decide` with the slot's own
+//!   counts, so the holder decides one Incident at a time and no decision spends room another
+//!   already spent.
 //!
 //! The writer's rules (the reference page lists them): kurita creates only the name derived from
 //! the Incident's, only while its count is below [`CAP`]; decides only Incidents younger than 6
 //! hours ([`decidable`]); skips a claimed name without a create; writes nothing more after
-//! `AlreadyExists`; deletes only what [`Ledger::sweep`] or [`sweep_by_age`] selects, with the UID
-//! and `resourceVersion` preconditions; and never updates, patches, deletes a collection, writes
-//! `/status` or gets a Remediation. Nothing here names a Secret or a ConfigMap, and no mode but
-//! `proposed` exists.
+//! `AlreadyExists`; deletes only what [`Ledger::sweep`], [`sweep_too_long`] or [`sweep_by_age`]
+//! selects, with the UID and `resourceVersion` preconditions; and never updates, patches, deletes a
+//! collection, writes `/status` or gets a Remediation. Nothing here names a Secret or a ConfigMap,
+//! and no mode but `proposed` exists.
 
 mod context;
 mod ledger;
@@ -40,8 +43,8 @@ pub use context::{
 };
 pub use ledger::{
     CAP, Create, CreateResult, Deletion, ENTRY_BYTES, Ledger, Listing, MAX_CLAIMED, MAX_LISTED,
-    MAX_RESOURCE_VERSION, NoLedger, ResourceVersion, RetentionDays, Skip, Slot, decidable,
-    sweep_by_age,
+    MAX_RESOURCE_VERSION, NoLedger, ResourceVersion, RetentionDays, SWEEP_BATCH, Skip, Slot,
+    decidable, sweep_by_age, sweep_too_long,
 };
-pub use record::{API_VERSION, Action, KIND, Reason, Refused, Rule, check, record};
+pub use record::{API_VERSION, Action, KIND, Reason, Refused, Rule, check};
 pub use time::{DAY, HOUR, SIX_HOURS, Time};
