@@ -23,7 +23,10 @@ What was checked on 2026-11-24, without credentials
 - GitHub: 164 public repositories have `kurita` in their name, none about Kubernetes; the
   largest, `xkcd/kurita`, is a tool for choosing emoji. A search for `kurita` and `kubernetes`
   returns nothing. No `fedeam/kurita` existed before this one.
-- Not checked: container registries, ghcr.io included, where the image would be published.
+- Docker Hub, through its public API: no official image named `kurita` (`library/kurita` answers
+  404), but a user `kurita` exists, unrelated to the project. So the image is to be published on
+  `ghcr.io`, under the maintainer's namespace, not on Docker Hub. `ghcr.io` was not checked
+  beyond that.
 - Kurita Water Industries is a Japanese water-treatment company with the same name, in an
   unrelated field. This comes from general knowledge; no trademark register was searched.
 
@@ -34,7 +37,8 @@ What was checked on 2026-11-24, without credentials
   match kausa.
 - **Look for another name:** the package registries that were checked (crates.io, Artifact Hub,
   npm, PyPI) have nothing named `kurita`, and the existing uses of the word are in other fields,
-  so the name was kept. The container registries were not checked.
+  so the name was kept. On Docker Hub the name `kurita` belongs to an unrelated user, which only
+  rules Docker Hub out for the image.
 
 ## Decision
 

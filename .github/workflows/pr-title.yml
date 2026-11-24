@@ -4,7 +4,10 @@ name: PR title
 # squash-merged: Conventional Commits with a required scope, `type(scope): subject`, lowercase
 # start, no trailing period, at most 64 characters (CONTRIBUTING.md, "Issues and pull requests").
 # The check is "pr title". As of 2026-11-24 the repository is private and its plan offers no
-# ruleset, so no check is required on main yet.
+# ruleset, so GitHub requires no check: whoever merges waits for ci, image and pr title with
+# `gh pr checks <number> --watch --fail-fast` (with --required once a ruleset exists).
+# A Dependabot title longer than 64 characters is shortened by hand before merging; the edit runs
+# the check again (the `edited` type below). The bot is not exempted.
 # Plain shell and no checkout: nothing from the pull request runs here, and the job gets no token
 # permissions.
 on:

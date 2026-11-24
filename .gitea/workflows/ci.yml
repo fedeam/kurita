@@ -38,6 +38,8 @@ jobs:
   ci:
     runs-on: native
     steps:
+      # The image job below repeats this step's setup (the variable check, the token, the cleanup
+      # of the work directory and the fetch), as kausa does. A change to it goes in both jobs.
       - name: Fetch the commit and build the ci target
         env:
           GIT_URL: ${{ vars.REPO_CLONE_URL }}
@@ -96,6 +98,8 @@ jobs:
     needs: ci
     runs-on: native
     steps:
+      # The ci job above has the same setup (the variable check, the token, the cleanup of the
+      # work directory and the fetch), as kausa does. A change to it goes in both jobs.
       - name: Fetch the commit and build the runtime target
         env:
           GIT_URL: ${{ vars.REPO_CLONE_URL }}

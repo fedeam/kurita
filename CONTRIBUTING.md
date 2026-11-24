@@ -63,12 +63,14 @@ push a branch to your fork and open a pull request against `main`.
 - **Who merges.** The maintainer merges, after reviewing the pull request. **The maintainer may
   delegate the merge**, to a person or to an agent, for a stated scope and period (for example,
   the pull requests with a given label until a given date). A delegated merge follows every rule
-  on this page: required checks green, an accepted ADR for a feature, a squash merge with a title
-  that passes the `pr title` check. The delegation and its limits are written down by the
-  maintainer before it is used, and it ends on its date.
-- **Squash merges.** Pull requests are merged with GitHub's squash button. Your pull request
-  becomes one commit on `main`: its header is the pull request title, followed by GitHub's
-  ` (#<number>)`, and its body the pull request description. The commits in your branch are
+  on this page: the `ci`, `image` and `pr title` checks green (see **CI** below), an accepted ADR
+  for a feature, a squash merge with a title that passes the `pr title` check. The delegation
+  and its limits are written down by the maintainer before it is used, and it ends on its date.
+- **Squash merges.** Pull requests are merged with GitHub's squash button, the only merge method
+  the repository allows. Your pull request becomes one commit on `main`: its header is the pull
+  request title, followed by GitHub's ` (#<number>)`, and its body the pull request description,
+  because the repository is set to build the squash commit that way
+  ([Remotes, merges and CI](AGENTS.md#remotes-merges-and-ci)). The commits in your branch are
   squashed, so their messages do not reach `main`.
 - **The pull request title** follows
   [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) with a required
@@ -87,8 +89,11 @@ push a branch to your fork and open a pull request against `main`.
 - **CI.** For every pull request, GitHub Actions run the checks of `docker build --target ci .`
   on linux/amd64 and build the image (`ci` and `image` checks); once the repository is public,
   also on linux/arm64. As of 2026-11-24 the repository is private, its plan offers no branch
-  ruleset, and so no check is required by GitHub: the person who merges checks that `ci` and
-  `image` passed. Run the checks yourself first ([Build and test](#build-and-test)).
+  ruleset, and so no check is required by GitHub and nothing stops a merge with a red check. The
+  person who merges waits until `ci`, `image` (shown with its runner, `image (ubuntu-24.04)`) and
+  `pr title` are green, with `gh pr checks <number> --watch --fail-fast`, which exits non-zero
+  on the first failure. Once a ruleset requires those checks, the command takes `--required`.
+  Run the checks yourself first ([Build and test](#build-and-test)).
 - **After the merge** the maintainer copies `main` to a private Git server where the same build
   runs again on linux/arm64, as a backstop. If it fails there, the maintainer opens an issue on
   GitHub that links your pull request, and the fix is a new pull request.

@@ -57,6 +57,9 @@ checks have something to run on.
   forms, beside GitHub's default `bug`), and `security`, `catalog` and `ci` (the categories of
   `.github/release.yml`). As of
   2026-11-24 the private repository's plan offers no branch ruleset, so no check is required.
+- On GitHub the maintainer set the repository's merges as in kausa: squash only, the squash
+  commit built from the pull request title and description, and the branch deleted on merge. The
+  command that checks it is in [AGENTS.md](../../AGENTS.md#remotes-merges-and-ci).
 - Hypothesis to check on the first pull request: that GitHub runs the amd64 jobs of a private
   repository within the account's included minutes.
 - The survey, the labelled cases and the ADRs for scope, the security model and the decider.

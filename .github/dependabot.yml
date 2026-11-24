@@ -23,6 +23,9 @@ multi-ecosystem-groups:
       interval: "weekly"
     labels: ["dependencies"]
     # A multi-ecosystem group takes commit-message only here, not on its updates entries.
+    # The pull request title, which becomes the commit header on main, can pass the 64 characters
+    # of the pr title check: the maintainer shortens it before merging, and the check runs again
+    # on the edit (.github/workflows/pr-title.yml). Dependabot is not exempted from the check.
     commit-message:
       prefix: "build"
       include: "scope"

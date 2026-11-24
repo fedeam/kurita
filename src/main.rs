@@ -96,7 +96,14 @@ mod tests {
 
     #[test]
     fn prints_the_name_and_the_cargo_version() {
-        assert_eq!(VERSION_LINE, "kurita 0.1.0-dev\n");
+        assert_eq!(
+            VERSION_LINE,
+            concat!("kurita ", env!("CARGO_PKG_VERSION"), "\n")
+        );
+        let version = VERSION_LINE
+            .strip_prefix("kurita ")
+            .and_then(|rest| rest.strip_suffix('\n'));
+        assert!(version.is_some_and(|v| !v.is_empty() && !v.contains(char::is_whitespace)));
         assert_eq!(output(&args(&[])), Ok(VERSION_LINE));
         assert_eq!(output(&args(&["--version"])), Ok(VERSION_LINE));
         assert_eq!(output(&args(&["-V"])), Ok(VERSION_LINE));
