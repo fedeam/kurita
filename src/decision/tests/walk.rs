@@ -1,7 +1,13 @@
 //! The exhaustive walk: every detection, against the cartesian product of variations of the live
-//! target, the incident's facts, the rollout, the row's own fields and the guards. Every decision
-//! must be in [`allowed`]'s table for its detection, keep the invariants of 0006 and 0007, and
-//! the walk must reach every allowed outcome except the ones listed as unreachable.
+//! target, the incident's facts, the rollout, the row's own fields and the guards (2,163,840
+//! decisions). Every decision must be in [`allowed`]'s table for its detection, and the walk must
+//! reach every allowed outcome except the ones listed as unreachable.
+//!
+//! The invariants do not use the preconditions the implementation recorded: for each proposal they
+//! recompute from the inputs, as 0006 §4, §5 and §9 and ADR 0008 (proposed) write them, the owner's
+//! identity, R1 to R6 and the change since detection for an undo, E1 to E4 and the exact Pods for
+//! a deletion, the container and its live value for the other acting ids, and the object of an
+//! `inspect`.
 
 use std::collections::BTreeSet;
 
@@ -130,6 +136,13 @@ const FACTS: [Variation; 6] = [
         {
             controller.uid = RS_OLD;
         }
+        // kausa saw a Pod of the ReplicaSet that was the newest then.
+        w.edit_pod(|pod| {
+            pod.controller = Some(PodController {
+                kind: ControllerKind::ReplicaSet,
+                uid: RS_OLD,
+            });
+        });
     }),
     ("no values to compare", |w| {
         w.incident.deployment = None;
@@ -140,7 +153,7 @@ const FACTS: [Variation; 6] = [
 ];
 
 /// The Deployment and its ReplicaSets.
-const ROLLOUT: [Variation; 12] = [
+const ROLLOUT: [Variation; 23] = [
     ("rollout as built", |_| {}),
     ("controlled by an operator", |w| {
         w.edit_deployment(|d| d.controlled = true);
@@ -177,10 +190,51 @@ const ROLLOUT: [Variation; 12] = [
             w.live.deployment = Read::Failed;
         }
     }),
+    ("containers differ", |w| w.diff().same_containers = false),
+    ("a repository differs", |w| {
+        w.diff().same_repositories = false
+    }),
+    ("Deployment replaced", |w| {
+        w.edit_deployment(|d| d.uid = ELSEWHERE)
+    }),
+    ("Deployment replaced, ReplicaSets adopted", |w| {
+        w.edit_deployment(|d| d.uid = ELSEWHERE);
+        w.edit_replica_sets(|sets| {
+            sets.iter_mut()
+                .for_each(|rs| rs.controller_uid = Some(ELSEWHERE));
+        });
+    }),
+    ("newest ReplicaSet another Deployment's", |w| {
+        w.edit_replica_sets(|sets| {
+            sets.iter_mut()
+                .filter(|rs| rs.uid == RS_NEW)
+                .for_each(|rs| rs.controller_uid = Some(ELSEWHERE));
+        });
+    }),
+    ("Deployment gone", |w| w.live.deployment = Read::Gone),
+    ("Progressing absent", |w| {
+        w.edit_deployment(|d| d.progressing = Progressing::Absent);
+    }),
+    ("generation not observed yet", |w| {
+        w.edit_deployment(|d| d.observed_generation = Some(4));
+    }),
+    ("no observed generation", |w| {
+        w.edit_deployment(|d| d.observed_generation = None);
+    }),
+    ("Deployment without a revision", |w| {
+        w.edit_deployment(|d| d.revision = None);
+    }),
+    ("newest without a revision", |w| {
+        w.edit_replica_sets(|sets| {
+            sets.iter_mut()
+                .filter(|rs| rs.uid == RS_NEW)
+                .for_each(|rs| rs.revision = None);
+        });
+    }),
 ];
 
 /// The fields only one row reads.
-const ROW: [Variation; 10] = [
+const ROW: [Variation; 20] = [
     ("row as built", |_| {}),
     ("never pull", |w| {
         w.edit_pod(|pod| {
@@ -233,10 +287,82 @@ const ROW: [Variation; 10] = [
             autoscaler.able_to_scale = (ConditionStatus::False, AbleToScaleReason::FailedGetScale);
         }
     }),
+    (
+        "a healthy sidecar with an old OOM, a limit and Never",
+        |w| {
+            w.edit_pod(|pod| {
+                pod.containers[0].memory_limit = None;
+                pod.containers.push(old_oom_sidecar());
+            });
+        },
+    ),
+    ("the same sidecar first", |w| {
+        w.edit_pod(|pod| {
+            pod.containers[0].memory_limit = None;
+            pod.containers.insert(0, old_oom_sidecar());
+        });
+    }),
+    ("a second failing container", |w| {
+        w.edit_pod(|pod| {
+            let mut c = pod.containers[0].clone();
+            c.name = ContainerName::new("sidecar").expect("a valid container name");
+            c.memory_limit = Some(bytes(256 << 20));
+            pod.containers[0].memory_limit = None;
+            pod.containers.push(c);
+        });
+    }),
+    ("never pull on a sidecar", |w| {
+        w.edit_pod(|pod| {
+            let mut c = container(ContainerState::Waiting(WaitingReason::ErrImageNeverPull));
+            c.name = ContainerName::new("sidecar").expect("a valid container name");
+            c.image_pull_policy = PullPolicy::Never;
+            pod.containers.push(c);
+        });
+    }),
+    ("Pod orphaned", |w| w.edit_pod(|pod| pod.controller = None)),
+    ("observed 599 s after an eviction", |w| {
+        w.live.observed_at = NOW - 3_600 + 599;
+    }),
+    ("observed 600 s after an eviction", |w| {
+        w.live.observed_at = NOW - 3_600 + 600;
+    }),
+    ("the latest eviction tied", |w| {
+        w.edit_pod(|pod| {
+            if pod.failed_at.is_some() {
+                pod.failed_at = Some(NOW - 3_600);
+            }
+        });
+    }),
+    ("older evictions tied", |w| {
+        if let Listed::Items(pods) = &mut w.live.pods {
+            pods.iter_mut()
+                .filter(|p| p.uid == EVICTED_2H)
+                .for_each(|p| p.failed_at = Some(NOW - 3_600));
+        }
+    }),
+    ("regarding a Job", |w| {
+        w.incident.regarding = Some(Regarding {
+            kind: RegardingKind::Job,
+            uid: Some(JOB),
+        });
+    }),
 ];
 
+/// A sidecar that is running and ready now, after an `OOMKilled` termination, with a memory
+/// limit and the `Never` pull policy: it shows no detection.
+fn old_oom_sidecar() -> LiveContainer {
+    let mut c = container(ContainerState::Running);
+    c.name = ContainerName::new("sidecar").expect("a valid container name");
+    c.ready = true;
+    c.last_termination = Some(TerminationReason::OomKilled);
+    c.restart_count = 1;
+    c.memory_limit = Some(bytes(64 << 20));
+    c.image_pull_policy = PullPolicy::Never;
+    c
+}
+
 /// The guards.
-const GUARDS: [Variation; 4] = [
+const GUARDS: [Variation; 7] = [
     ("no budget used", |_| {}),
     ("managed by Argo CD", |w| {
         w.guards.managed_by = Some(ManagedBy::Argocd);
@@ -247,6 +373,15 @@ const GUARDS: [Variation; 4] = [
     }),
     ("namespace budget spent", |w| {
         w.guards.budget.namespace_last_hour = 10;
+    }),
+    ("namespace budget one short", |w| {
+        w.guards.budget.namespace_last_hour = 9;
+    }),
+    ("cluster budget spent", |w| {
+        w.guards.budget.cluster_last_hour = 60;
+    }),
+    ("cluster budget one short", |w| {
+        w.guards.budget.cluster_last_hour = 59;
     }),
 ];
 
@@ -279,70 +414,456 @@ const UNCONFIRMED: [&str; 4] = [
     "failure not seen",
 ];
 
-/// The invariants every decision keeps, beyond the table.
-fn check_invariants(world: &World, decision: &Decision, path: &str) {
+/// The limits of 0006 §9, transcribed: one proposal per fingerprint every 6 hours, 10 per
+/// namespace per hour, 60 per hour across the cluster.
+const ADR_BUDGET: (u32, u32, u32) = (1, 10, 60);
+
+/// E3's window and E4's bound, transcribed from 0006 §4: 10 minutes, 20 Pods.
+const ADR_EVICTION_WINDOW: u64 = 600;
+const ADR_MAX_PODS: usize = 20;
+
+fn found<T>(read: &Read<T>) -> Option<&T> {
+    match read {
+        Read::Found(object) => Some(object),
+        Read::Gone | Read::Failed => None,
+    }
+}
+
+fn items<T>(listed: &Listed<T>) -> &[T] {
+    match listed {
+        Listed::Items(items) => items,
+        Listed::Failed => &[],
+    }
+}
+
+/// Whether a container is failing now with an out-of-memory kill (0006 §4 row `D003`: "the last
+/// termination is `OOMKilled`", confirmed "now"): restarting after one, or terminated by one.
+fn failing_oom(c: &LiveContainer) -> bool {
+    c.state == ContainerState::Terminated(TerminationReason::OomKilled)
+        || (c.state == ContainerState::Waiting(WaitingReason::CrashLoopBackOff)
+            && c.last_termination == Some(TerminationReason::OomKilled))
+}
+
+/// Whether a live Pod shows a Pod detection, from 0006 §4's "Live check" column: a necessary
+/// condition, without kausa's precedence between the rows of one container.
+fn adr_shows(pod: &LivePod, detection: Detection) -> bool {
+    use ContainerState as S;
+    use TerminationReason as T;
+    use WaitingReason as W;
+    let any = |f: fn(&LiveContainer) -> bool| pod.containers.iter().any(f);
+    match detection {
+        Detection::D001 => {
+            pod.phase != PodPhase::Failed
+                && any(|c| {
+                    c.state == S::Waiting(W::CrashLoopBackOff)
+                        || (matches!(c.state, S::Terminated(r) if r != T::Completed)
+                            && c.restart_count >= 1)
+                })
+        }
+        Detection::D002 => any(|c| {
+            matches!(
+                c.state,
+                S::Waiting(
+                    W::ErrImagePull
+                        | W::ImagePullBackOff
+                        | W::InvalidImageName
+                        | W::ErrImageNeverPull
+                )
+            )
+        }),
+        Detection::D003 => any(failing_oom),
+        Detection::D004 => any(|c| {
+            matches!(
+                c.state,
+                S::Waiting(
+                    W::CreateContainerConfigError
+                        | W::CreateContainerError
+                        | W::RunContainerError
+                        | W::CrashLoopBackOff
+                ) | S::Terminated(T::StartError)
+            )
+        }),
+        Detection::D005 => {
+            pod.phase == PodPhase::Pending && pod.pod_scheduled == ConditionStatus::False
+        }
+        Detection::D006 => any(|c| c.has_readiness_probe && c.state == S::Running && !c.ready),
+        Detection::D007 | Detection::D010 => {
+            pod.phase == PodPhase::Pending
+                && pod.pod_scheduled == ConditionStatus::True
+                && pod.ready_to_start_containers != ConditionStatus::True
+        }
+        Detection::D009 => {
+            pod.phase == PodPhase::Failed && pod.evicted && !pod.rejected_at_admission
+        }
+        Detection::D008 | Detection::D011 | Detection::D012 | Detection::D013 | Detection::D014 => {
+            false
+        }
+    }
+}
+
+/// The sample Pod, read live by the incident's UID, whose controller is the one kausa saw.
+fn sample_pod(world: &World) -> Result<&LivePod, &'static str> {
+    let sample = world.incident.sample.ok_or("no sample")?;
+    let pod = found(&world.live.pod).ok_or("the Pod was not read")?;
+    if pod.uid != sample.pod_uid {
+        return Err("the Pod has another UID");
+    }
+    if let Some(seen) = sample.controller
+        && pod.controller.map(|c| (c.kind, c.uid)) != Some((seen.kind, seen.uid))
+    {
+        return Err("the Pod's controller is not the one kausa saw");
+    }
+    Ok(pod)
+}
+
+/// The incident's owner confirmed live as a Deployment (0006 §5, R1's first part, E2; ADR 0008
+/// (proposed): the outcome's target is the incident's object): read with the owner's UID, and the
+/// sample Pod controlled by a listed ReplicaSet that this UID controls. Returns the Deployment and
+/// that ReplicaSet.
+fn confirmed_deployment(world: &World) -> Result<(&LiveDeployment, &LiveReplicaSet), &'static str> {
+    let pod = sample_pod(world)?;
+    if world.incident.object.kind != ObjectKind::Deployment {
+        return Err("the owner is not a Deployment");
+    }
+    let uid = world.incident.object.uid.ok_or("the owner has no UID")?;
+    let deployment = found(&world.live.deployment).ok_or("the Deployment was not read")?;
+    if deployment.uid != uid {
+        return Err("the Deployment has another UID");
+    }
+    let controller = pod.controller.ok_or("the Pod is orphaned")?;
+    if controller.kind != ControllerKind::ReplicaSet {
+        return Err("the Pod's controller is not a ReplicaSet");
+    }
+    let replica_set = items(&world.live.replica_sets)
+        .iter()
+        .find(|rs| rs.uid == controller.uid && rs.controller_uid == Some(uid))
+        .ok_or("the Pod's ReplicaSet is not the Deployment's")?;
+    Ok((deployment, replica_set))
+}
+
+/// The sample Pod, identified as the incident's object's: its own UID, its controller the one
+/// kausa saw, and the owner, when it carries a UID of a kind that can be checked, matching.
+fn identified_pod(world: &World) -> Result<&LivePod, &'static str> {
+    let pod = sample_pod(world)?;
+    let Some(uid) = world.incident.object.uid else {
+        return Ok(pod);
+    };
+    let controller = |kind| pod.controller == Some(PodController { kind, uid });
+    let identified = match world.incident.object.kind {
+        ObjectKind::Deployment => confirmed_deployment(world).is_ok(),
+        ObjectKind::Pod => pod.uid == uid,
+        ObjectKind::ReplicaSet => controller(ControllerKind::ReplicaSet),
+        ObjectKind::StatefulSet => controller(ControllerKind::StatefulSet),
+        ObjectKind::DaemonSet => controller(ControllerKind::DaemonSet),
+        ObjectKind::Job => controller(ControllerKind::Job),
+        ObjectKind::CronJob
+        | ObjectKind::PersistentVolumeClaim
+        | ObjectKind::HorizontalPodAutoscaler
+        | ObjectKind::Other => true,
+    };
+    if identified {
+        Ok(pod)
+    } else {
+        Err("the owner was not identified")
+    }
+}
+
+/// The ReplicaSets the Deployment controls with the unique highest revision, below `below` when
+/// given (R3 and R4).
+fn highest_below(
+    world: &World,
+    owner: Uid,
+    below: Option<Revision>,
+) -> Result<&LiveReplicaSet, &'static str> {
+    let owned: Vec<&LiveReplicaSet> = items(&world.live.replica_sets)
+        .iter()
+        .filter(|rs| rs.controller_uid == Some(owner))
+        .filter(|rs| rs.revision.is_some() && below.is_none_or(|b| rs.revision < Some(b)))
+        .collect();
+    let top = owned
+        .iter()
+        .filter_map(|rs| rs.revision)
+        .max()
+        .ok_or("no ReplicaSet with a revision")?;
+    match owned
+        .iter()
+        .filter(|rs| rs.revision == Some(top))
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        [one] => Ok(one),
+        _ => Err("two ReplicaSets share the highest revision"),
+    }
+}
+
+/// Recomputes, from the inputs and 0006 §4's text, everything a `rollout-undo` needs: the change
+/// since detection unchanged (ADR 0008 (proposed), point 4), R1 to R4, a non-empty `differs`, and
+/// R5 and R6 on the rows 0007 point 5 makes strict.
+fn check_undo(world: &World, undo: &RolloutUndo) -> Result<(), &'static str> {
+    let incident = &world.incident;
+    let detection = incident.detection;
+    if incident.missing.owner_lookup_failed || incident.missing.revision_lookup_failed {
+        return Err("kausa reported a failed lookup");
+    }
+    // R1.
+    if incident.object.kind != ObjectKind::Deployment {
+        return Err("R1: the owner is not a Deployment");
+    }
+    let uid = incident.object.uid.ok_or("R1: no owner UID")?;
+    let deployment = found(&world.live.deployment).ok_or("R1: no live Deployment")?;
+    if deployment.uid != uid {
+        return Err("R1: another UID");
+    }
+    if deployment.controlled || deployment.paused {
+        return Err("R1: controlled or paused");
+    }
+    if deployment
+        .observed_generation
+        .is_none_or(|o| o < deployment.generation)
+    {
+        return Err("R1: generation not observed");
+    }
+    // R3: the newest ReplicaSet, its revision the Deployment's.
+    let newest = highest_below(world, uid, None)?;
+    if newest.revision.is_none() || newest.revision != deployment.revision {
+        return Err("R3: the newest revision is not the Deployment's");
+    }
+    // R2.
+    let progressing = match detection {
+        Detection::D014 => deployment.progressing == Progressing::FalseDeadlineExceeded,
+        _ => matches!(
+            deployment.progressing,
+            Progressing::TrueRollingOut | Progressing::FalseDeadlineExceeded
+        ),
+    };
+    if !progressing || newest.available_replicas != 0 {
+        return Err("R2: the rollout is complete");
+    }
+    if is_pod_detection(detection) {
+        let pod = sample_pod(world)?;
+        let (_, replica_set) = confirmed_deployment(world)?;
+        if replica_set.uid != newest.uid || !adr_shows(pod, detection) {
+            return Err("R2: the failing Pod is not the newest ReplicaSet's");
+        }
+    }
+    // R4.
+    let previous = highest_below(world, uid, newest.revision)?;
+    // The change since detection.
+    let live_revision = deployment.revision.ok_or("no live revision")?;
+    if detection == Detection::D014 {
+        let at = incident.deployment.ok_or("no values at detection")?;
+        if at.generation != deployment.generation || at.revision != live_revision {
+            return Err("changed since detection");
+        }
+    } else {
+        let seen = incident
+            .sample
+            .and_then(|s| s.controller)
+            .ok_or("no sample controller")?;
+        if seen.kind != ControllerKind::ReplicaSet
+            || seen.uid != newest.uid
+            || seen.revision != Some(live_revision)
+        {
+            return Err("changed since detection");
+        }
+    }
+    // The proposal's parameters.
+    if undo.deployment.uid != uid
+        || undo.deployment.name != deployment.name
+        || undo.deployment.namespace != incident.namespace
+        || undo.deployment.kind != TargetKind::Deployment
+    {
+        return Err("the undo names another Deployment");
+    }
+    if Some(undo.from_revision) != newest.revision || Some(undo.to_revision) != previous.revision {
+        return Err("the revisions are not the newest and the previous");
+    }
+    let diff = world
+        .live
+        .template_diffs
+        .iter()
+        .find(|d| d.newer == newest.uid && d.older == previous.uid)
+        .ok_or("the templates were not compared")?;
+    if undo.differs != diff.differs || diff.differs == Differs::default() {
+        return Err("differs is not the comparison's, or empty");
+    }
+    // R5 and R6.
+    if UNDO_NEEDS_R5_R6.contains(&detection) {
+        if previous.ready_replicas < 1 {
+            return Err("R5: the previous ReplicaSet serves nothing");
+        }
+        if diff.differs != image_only() || !diff.same_containers || !diff.same_repositories {
+            return Err("R6: more than the images differ");
+        }
+    }
+    Ok(())
+}
+
+/// Recomputes E1 to E4 from the inputs and 0006 §4's text, and the exact Pods: those of the sample
+/// Pod's ReplicaSet that pass E1, without the latest failure time, none failed less than 10
+/// minutes before the observations, the earliest first (ties by UID).
+fn check_delete(world: &World, delete: &DeleteEvictedPods) -> Result<(), &'static str> {
+    let pod = sample_pod(world)?;
+    if !adr_shows(pod, Detection::D009) {
+        return Err("E1: the sample Pod is not evicted");
+    }
+    let (_, owner) = confirmed_deployment(world).map_err(|_| "E2")?;
+    if delete.owner.uid != owner.uid
+        || delete.owner.name != owner.name
+        || delete.owner.kind != TargetKind::ReplicaSet
+        || delete.owner.namespace != world.incident.namespace
+    {
+        return Err("E2: another owner");
+    }
+    let evicted: Vec<(&LivePod, u64)> = items(&world.live.pods)
+        .iter()
+        .filter(|p| {
+            p.controller
+                == Some(PodController {
+                    kind: ControllerKind::ReplicaSet,
+                    uid: owner.uid,
+                })
+                && adr_shows(p, Detection::D009)
+        })
+        .filter_map(|p| p.failed_at.map(|t| (p, t)))
+        .collect();
+    let latest = evicted.iter().map(|&(_, t)| t).max();
+    let mut eligible: Vec<(u64, Uid, &LivePod)> = evicted
+        .into_iter()
+        .filter(|&(_, t)| Some(t) != latest)
+        .filter(|&(_, t)| {
+            t <= world.live.observed_at && world.live.observed_at - t >= ADR_EVICTION_WINDOW
+        })
+        .map(|(p, t)| (t, p.uid, p))
+        .collect();
+    eligible.sort_by_key(|&(t, uid, _)| (t, uid));
+    let expected: Vec<(Uid, &ObjectName)> =
+        eligible.iter().map(|(_, _, p)| (p.uid, &p.name)).collect();
+    let named: Vec<(Uid, &ObjectName)> = delete.pods.iter().map(|p| (p.uid, &p.name)).collect();
+    if named != expected {
+        return Err("E3: not the eligible Pods");
+    }
+    if named.is_empty() || named.len() > ADR_MAX_PODS {
+        return Err("E3, E4: no Pods, or more than 20");
+    }
+    Ok(())
+}
+
+/// `raise-memory-limit` names a container of the sample Pod that is failing now with an
+/// out-of-memory kill, with its own live limit; the owner confirmed as a Deployment.
+fn check_raise(world: &World, raise: &RaiseMemoryLimit) -> Result<(), &'static str> {
+    confirmed_deployment(world)?;
+    let pod = sample_pod(world)?;
+    let c = pod
+        .containers
+        .iter()
+        .find(|c| c.name == raise.container)
+        .ok_or("no such container")?;
+    if !failing_oom(c) {
+        return Err("the container is not failing with an OOM kill");
+    }
+    if c.memory_limit != Some(raise.from) {
+        return Err("from is not the container's live limit");
+    }
+    Ok(())
+}
+
+/// `set-image-pull-policy` names a container of the sample Pod waiting with `ErrImageNeverPull`
+/// whose policy is `Never`; the owner confirmed as a Deployment.
+fn check_pull_policy(world: &World, set: &SetImagePullPolicy) -> Result<(), &'static str> {
+    confirmed_deployment(world)?;
+    let pod = sample_pod(world)?;
+    let c = pod
+        .containers
+        .iter()
+        .find(|c| c.name == set.container)
+        .ok_or("no such container")?;
+    if c.state != ContainerState::Waiting(WaitingReason::ErrImageNeverPull)
+        || c.image_pull_policy != PullPolicy::Never
+        || set.from != PullPolicyFrom::Never
+    {
+        return Err("the container does not wait with ErrImageNeverPull and Never");
+    }
+    Ok(())
+}
+
+/// An `inspect` is about the object the live check confirmed: the sample Pod identified as the
+/// incident's object's and showing the failure, or the incident's own object read by its UID.
+fn check_inspect(world: &World, inspect: &Inspect) -> Result<(), &'static str> {
+    let incident = &world.incident;
+    let detection = incident.detection;
+    if inspect.target.kind != inspect_target(detection) {
+        return Err("the target is of another kind");
+    }
+    if inspect.target.namespace != incident.namespace {
+        return Err("the target is in another namespace");
+    }
+    let uid = inspect.target.uid;
+    let same = |read_uid: Option<Uid>| read_uid == Some(uid) && incident.object.uid == Some(uid);
+    let held = match detection {
+        Detection::D008 => found(&world.live.job).is_some_and(|j| same(Some(j.uid)) && j.failed),
+        Detection::D011 => {
+            let owner = incident.object.uid.ok_or("no owner UID")?;
+            let deployment_read = incident.object.kind != ObjectKind::Deployment
+                || found(&world.live.deployment).is_some_and(|d| d.uid == owner);
+            let regarding = incident
+                .regarding
+                .is_none_or(|r| r.kind == RegardingKind::ReplicaSet && r.uid == Some(uid));
+            deployment_read
+                && regarding
+                && items(&world.live.replica_sets).iter().any(|rs| {
+                    rs.uid == uid
+                        && rs.replica_failure
+                        && match incident.object.kind {
+                            ObjectKind::ReplicaSet => rs.uid == owner,
+                            ObjectKind::Deployment => rs.controller_uid == Some(owner),
+                            _ => false,
+                        }
+                })
+        }
+        Detection::D012 => found(&world.live.claim).is_some_and(|c| same(Some(c.uid))),
+        Detection::D013 => found(&world.live.autoscaler).is_some_and(|a| same(Some(a.uid))),
+        Detection::D014 => false,
+        _ => {
+            let pod = identified_pod(world)?;
+            pod.uid == uid && adr_shows(pod, detection)
+        }
+    };
+    if held {
+        Ok(())
+    } else {
+        Err("the target is not the confirmed object")
+    }
+}
+
+/// The invariants every decision keeps, beyond the table, recomputed from the inputs.
+fn check_invariants(world: &World, decision: &Decision) -> Result<(), &'static str> {
     let detection = world.incident.detection;
     let outcome = decision.outcome();
-    assert_eq!(decision.detection(), detection, "{path}");
-    assert_eq!(decision.mode(), Mode::Proposed, "{path}");
-    assert_eq!(decision.decider(), Decider::Table, "{path}");
-    assert_eq!(decision.managed_by(), world.guards.managed_by, "{path}");
-    let proposes = outcome.is_acting() || matches!(outcome, Outcome::Inspect(_));
-    if proposes {
-        assert_eq!(
-            world.guards.budget,
-            BudgetUse::default(),
-            "{path}: over budget"
-        );
+    if decision.detection() != detection
+        || decision.mode() != Mode::Proposed
+        || decision.decider() != Decider::Table
+        || decision.managed_by() != world.guards.managed_by
+    {
+        return Err("the decision's fields");
     }
-    let held = |id| decision.preconditions().held(id) == Some(true);
+    let proposes = outcome.is_acting() || matches!(outcome, Outcome::Inspect(_));
+    let budget = world.guards.budget;
+    let (fingerprint, namespace, cluster) = ADR_BUDGET;
+    if proposes
+        && (budget.fingerprint_last_6h >= fingerprint
+            || budget.namespace_last_hour >= namespace
+            || budget.cluster_last_hour >= cluster)
+    {
+        return Err("proposed over the budget");
+    }
     match outcome {
-        Outcome::RolloutUndo(undo) => {
-            assert!(undo.to_revision < undo.from_revision, "{path}");
-            assert!(undo.from_revision.get() >= 2, "{path}");
-            assert!(!undo.differs.is_empty(), "{path}");
-            assert_eq!(undo.deployment.kind, TargetKind::Deployment, "{path}");
-            assert_eq!(
-                Some(undo.deployment.uid),
-                world.incident.object.uid,
-                "{path}"
-            );
-            let r = [
-                PreconditionId::R1,
-                PreconditionId::R2,
-                PreconditionId::R3,
-                PreconditionId::R4,
-            ];
-            assert!(r.into_iter().all(held), "{path}: R");
-            if UNDO_NEEDS_R5_R6.contains(&detection) {
-                assert!(
-                    held(PreconditionId::R5) && held(PreconditionId::R6),
-                    "{path}"
-                );
-                assert_eq!(undo.differs, image_only(), "{path}");
-            }
-        }
-        Outcome::DeleteEvictedPods(delete) => {
-            assert!(!delete.pods.is_empty(), "{path}");
-            assert!(delete.pods.len() <= MAX_EVICTED_PODS, "{path}");
-            assert!(
-                delete.pods.iter().all(|p| p.uid != POD),
-                "{path}: the newest"
-            );
-            assert_eq!(delete.owner.kind, TargetKind::ReplicaSet, "{path}");
-            let e = [
-                PreconditionId::E1,
-                PreconditionId::E2,
-                PreconditionId::E3,
-                PreconditionId::E4,
-            ];
-            assert!(e.into_iter().all(held), "{path}: E");
-        }
-        Outcome::Inspect(inspect) => {
-            assert_eq!(inspect.target.kind, inspect_target(detection), "{path}");
-        }
-        Outcome::RaiseMemoryLimit(_) | Outcome::SetImagePullPolicy(_) => {}
-        Outcome::None(_) | Outcome::NeedsHuman(_) => {}
+        Outcome::RolloutUndo(undo) => check_undo(world, undo),
+        Outcome::DeleteEvictedPods(delete) => check_delete(world, delete),
+        Outcome::RaiseMemoryLimit(raise) => check_raise(world, raise),
+        Outcome::SetImagePullPolicy(set) => check_pull_policy(world, set),
+        Outcome::Inspect(inspect) => check_inspect(world, inspect),
+        Outcome::None(_) | Outcome::NeedsHuman(_) => Ok(()),
     }
 }
 
@@ -364,18 +885,23 @@ fn every_decision_of_the_walk_is_allowed_for_its_detection() {
                                 edit(&mut world);
                             }
                             let decision = world.decide();
-                            let path = format!(
-                                "{detection:?} / {} / {} / {} / {} / {}",
-                                target.0, facts.0, rollout.0, row.0, guards.0
-                            );
+                            let path = || {
+                                format!(
+                                    "{detection:?} / {} / {} / {} / {} / {}",
+                                    target.0, facts.0, rollout.0, row.0, guards.0
+                                )
+                            };
                             let id = key(decision.outcome());
-                            assert!(allowed.contains(&id), "{path}: {id} is not allowed");
-                            check_invariants(&world, &decision, &path);
+                            assert!(allowed.contains(&id), "{}: {id} is not allowed", path());
+                            if let Err(broken) = check_invariants(&world, &decision) {
+                                panic!("{}: {id}: {broken}", path());
+                            }
                             if UNCONFIRMED.contains(&target.0) {
                                 let outcome = decision.outcome();
                                 assert!(
                                     !outcome.is_acting() && inspected(outcome).is_none(),
-                                    "{path}: proposed without the failure seen live"
+                                    "{}: proposed without the failure seen live",
+                                    path()
                                 );
                             }
                             reached.insert(id);
