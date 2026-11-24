@@ -107,7 +107,8 @@ decision stays within.
    `deployment.previous_replicaset_ready` and `deployment.template_diff`); that is how they were
    measured, not a permission. The table did not add the draft's standing `none` candidate, so a
    model was asked only where the row itself gave two or more candidates, 21 of the 104 cases, and
-   could never decline. What the measurement showed:
+   was never offered `none`; each of those rows ends in a candidate that does not act. What the
+   measurement showed:
    - **B3, not met by either model.** At the normalized level, `d1-omni:600m-q8_0` matched 63/104
      (60.6%) and `laya:421m-typed-decisions-bf16` 64/104 (61.5%), against 72/104 (69.2%) for the
      table alone; on the label alone, 58/104 (55.8%) each against 63/104 (60.6%). B2 improved:

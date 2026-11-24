@@ -625,17 +625,19 @@ they fail, the row's next candidate applies, as for R. So `D001` and `D014` lose
 "`rollout-undo`, proposed only, if R holds and R5 or R6 does not", and `D004`'s first candidate
 becomes "`rollout-undo` (proposed) if R, R5 and R6". The three rows now read:
 
-- `D001`: `rollout-undo` if R, R5 and R6; else `inspect{previous-logs}`.
+- `D001`: `rollout-undo` if R, R5 and R6 (the planned execution's candidate); else
+  `inspect{previous-logs}`.
 - `D004`: `rollout-undo` (proposed) if R, R5 and R6; else `inspect{pod-events}`.
-- `D014`: with R2 in its `False` form, `rollout-undo` if R, R5 and R6;
-  `needs-human{controller-owned}` if the Deployment has a controller `ownerReference`; else
-  `needs-human{no-safe-action}`.
+- `D014`: With R2 in its `False` form: `rollout-undo` if R, R5 and R6 (the planned execution's
+  candidate); `needs-human{controller-owned}` if the Deployment has a controller
+  `ownerReference`; else `needs-human{no-safe-action}`.
 
 `D002`, `D003` and `D005` still propose an undo if R. Every other row, the live checks, and the
 rule that no `rollout-undo` is proposed until `0008` lands stay as point 4 has them. In the
 vocabulary of point 2, `rollout-undo`'s row leaves R5 and R6 to "the planned execution"; for these
 three rows they are now also a condition for proposing. The planned design for execution already
-asks for them for these undos (R5, and R6 as `differs` = {`image`} with the same repository).
+asks for them for the undos of `D001` and `D014`, the only ones it would execute (R5, and R6 as
+`differs` = {`image`} with the same repository).
 
 Update 2026-11-24: since the table did not meet the bars fixed before its measurement, v0.1 marks
 no action for execution and the execution ADR is not written in this round of work (0007 point 3).
