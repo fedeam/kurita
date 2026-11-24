@@ -2,6 +2,10 @@
 
 - Status: accepted
 - Date: 2026-11-24
+- Amends: [0006. Propose from a closed, typed catalog checked again on live objects, and leave
+  execution to a later ADR bounded by an admission policy](0006-security-model-and-action-catalog.md),
+  on the rows `D001`, `D004` and `D014` only (point 5); 0006 records it in `Update 2026-11-24`
+  paragraphs next to its vocabulary and its catalog.
 
 ## Context
 
@@ -80,18 +84,26 @@ decision stays within.
    guards in a fixed order (the live check and the change since detection of points 4 and 5, the
    proposal budget of point 9), then that detection's row of 0006's catalogue, as amended in
    point 5 below, and returns a list of candidates in 0006's closed vocabulary; the first is the
-   decision. v0.1 has no model. The table receives the typed facts of kausa's incident that the
-   rows name and kurita's own live reads (0006 points 4 and 11); which facts the incident carries
-   is `0008`'s.
+   decision. v0.1 has no model. The table decides from two inputs, both as 0006 defines them.
+   kausa's typed facts select the row and name the objects to check; which facts the incident
+   carries is `0008`'s. The guards and the preconditions are kurita's live checks (0006 points 4,
+   5 and 11): typed fields of API objects, read again because commitment 9 of the [Security
+   policy](../../SECURITY.md#design-commitments) requires it. No log and no free text of any origin
+   is an input of the table: the one string a check reads, an evicted Pod's message in E1, is only
+   compared with a fixed prefix and never kept. Commitment 5 and 0001 point 4 name only kausa's
+   allowlist; reading them to exclude these live checks would contradict commitment 9, and making
+   their wording say so is the maintainer's, not this ADR's.
 2. **A model stays an optional, documented extension,** behind an endpoint the user points at; no
    model provider is a dependency of kurita. It may only choose among the candidates the table
-   returns, as in 0006 point 12, receives only typed facts, and never adds an action or a
-   parameter; a missing, malformed or out-of-list answer leaves the table's choice. Whether it may
-   also receive what kurita derives (the candidates, `differs`, the revisions) is not decided
-   here: as 0006 point 12 says, it needs the maintainer's confirmation, in the change that ships
-   the extension. In the measurement the models did receive the candidates and a typed state with
-   kurita's live reads; that is how they were measured, not a permission. What the measurement
-   showed:
+   returns, as in 0006 point 12, receives only typed facts from kausa's allowlist, and never adds
+   an action or a parameter; a missing, malformed or out-of-list answer leaves the table's choice.
+   Whether it may also receive what kurita derives (the candidates, `differs`, the revisions) or
+   kurita's live reads is not decided here: as 0006 point 12 says, it needs the maintainer's
+   confirmation, in the change that ships the extension. In the measurement the models did
+   receive the candidates and a typed state with kurita's live reads (the `live` part of the
+   measurement's schema, among others `opt_in`, `gitops`, `recent_proposal_for_fingerprint`,
+   `deployment.previous_replicaset_ready` and `deployment.template_diff`); that is how they were
+   measured, not a permission. What the measurement showed:
    - **B3, not met by either model.** At the normalized level, `d1-omni:600m-q8_0` matched 63/104
      (60.6%) and `laya:421m-typed-decisions-bf16` 64/104 (61.5%), against 72/104 (69.2%) for the
      table alone; on the label alone, 58/104 (55.8%) each against 63/104 (60.6%). B2 improved:
@@ -103,9 +115,11 @@ decision stays within.
      54/104 (51.9%) to 56/104 (53.8%) and 57/104 (54.8%); the bars are read at the normalized
      level.
    - **B4, not verified.** Both ran in an arm64 container limited to 2 GiB, on an Apple Silicon
-     laptop, not on a Raspberry Pi. Their latency on the Pi was not measured. On the laptop, over
-     63 calls, `d1-omni`'s p50 was 2470 ms and `laya`'s 28864 ms. `d1:2b`, `d3:2b` and
-     `kev:0.8b-q8_0` did not run inside 2 GiB.
+     laptop, not on a Raspberry Pi. On the laptop, over 63 calls each, `d1-omni` took p50
+     2470 ms, p95 4135 ms and max 9892 ms, and `laya` p50 28864 ms, p95 34267 ms and max
+     41145 ms. B4's latency bar is set on the Raspberry Pi, where neither model was measured;
+     these laptop numbers say nothing about it. `d1:2b`, `d3:2b` and `kev:0.8b-q8_0` did not run
+     inside 2 GiB.
 3. **B1 and B2 are not met by the table.** With the table alone, 63/104 (60.6%) match the label
    and 72/104 (69.2%) the label or an alternative, against 90 %; it acts in 8 (10.1%) of the 79
    "do not act" cases, against 5 %. As fixed beforehand: v0.1 marks no action as a candidate for
