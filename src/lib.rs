@@ -8,8 +8,10 @@
 //! [0008](https://github.com/fedeam/kurita/blob/main/docs/adr/0008-contract-with-kausa.md) is
 //! accepted.
 //!
-//! It implements 0008 as merged, in every rule, while 0008 is `proposed`; its input types are what
-//! 0008 point 1 specifies, not what kausa sends today. The core was not measured: the numbers of
+//! It implements 0008 as merged, while 0008 is `proposed`, in every rule but one left undecided:
+//! `inspect{node}` for `D003` and `D010` names the Pod, where 0008 point 2 says an `inspect` names
+//! the object its command reads. Its input types are what 0008 point 1 specifies, not what kausa
+//! sends today. The core was not measured: the numbers of
 //! [0007](https://github.com/fedeam/kurita/blob/main/docs/adr/0007-the-decider.md) are the
 //! prototype's.
 

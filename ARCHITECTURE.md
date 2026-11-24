@@ -7,8 +7,9 @@ how to work in this repository is in [AGENTS.md](AGENTS.md).
 
 Status as of 2026-11-24: a repository skeleton. The binary prints its version or a short help and
 exits, and nothing reads a cluster, so there is no flow to draw. The decision core implements
-[ADR 0008](docs/adr/0008-contract-with-kausa.md) as merged, while 0008 is `proposed`; nothing runs
-it: the binary does not call it, and no release wires it before 0008 is accepted.
+[ADR 0008](docs/adr/0008-contract-with-kausa.md) as merged, while 0008 is `proposed`, in every rule
+but one left undecided (`inspect{node}` names the Pod, not the object its command reads); nothing
+runs it: the binary does not call it, and no release wires it before 0008 is accepted.
 
 ## Codemap
 
@@ -16,7 +17,7 @@ it: the binary does not call it, and no release wires it before 0008 is accepted
 |---|---|---|
 | `src/main.rs` | The command line (no argument, `-V`/`--version`, `-h`/`--help`; anything else is a usage error, status `2`), the write to stdout that treats a closed pipe as success, and the unit tests, among them the one that keeps `LICENSES/` equal to the root license files | A command or option is added or changed ([Command line](docs/reference/command-line.md)) |
 | `src/lib.rs` | The library target that holds the decision core. Nothing runs the core: the binary does not call it, and no release wires it before ADR 0008 is accepted | A module is added to the library |
-| `src/decision/mod.rs` | `decide`: one incident, its live observations and the guards to one `Decision`, in the order of ADR 0007 point 1 (live check, change since detection, budget, the row's candidates, `no-safe-action`), every rule as ADR 0008 (proposed) states it; the public re-exports. Its documentation says which rules of 0008 need a clock or a count and belong to the part that reads Incidents | The order of the guards or the dispatch of a detection changes (an ADR first) |
+| `src/decision/mod.rs` | `decide`: one incident, its live observations and the guards to one `Decision`, in the order of ADR 0007 point 1 (live check, change since detection, budget, the row's candidates, `no-safe-action`), every rule as ADR 0008 (proposed) states it but one left undecided: `inspect{node}` for `D003` and `D010` names the Pod, where 0008 point 2 says an `inspect` names the object its command reads; the public re-exports. Its documentation says which rules of 0008 need a clock or a count and belong to the part that reads Incidents | The order of the guards or the dispatch of a detection changes (an ADR first) |
 | `src/decision/ids.rs` | The validated identifiers and numbers the core carries: UID, namespace, object and container names, revision, byte size | A new kind of identifier or bound is needed |
 | `src/decision/incident.rs` | The typed facts of one kausa incident: detection, owner, sample Pod, Deployment at detection, `regarding`, the missing-data flags. These types are what ADR 0008 point 1 (proposed) specifies, not what kausa sends today; the core was not measured (the numbers of [0007](docs/adr/0007-the-decider.md) are the prototype's) | 0008 changes the `Incident` spec |
 | `src/decision/live.rs` | The typed live observations (Pod, Deployment, ReplicaSets, the ReplicaSet a `regarding` names, Pods, template comparisons, Job, claim, autoscaler) and the guard inputs (budget used, `managed_by`) | A row reads a new live field |

@@ -2,7 +2,9 @@
 //!
 //! It implements
 //! [ADR 0008](https://github.com/fedeam/kurita/blob/main/docs/adr/0008-contract-with-kausa.md)
-//! as merged, in every rule, while 0008 is `proposed`; the docs cite it as "0008 point N".
+//! as merged, while 0008 is `proposed`, in every rule but one left undecided: `inspect{node}` for
+//! `D003` and `D010` names the Pod, where 0008 point 2 says an `inspect` names the object its
+//! command reads. The docs cite 0008 as "0008 point N".
 //! Nothing runs the core: the binary does not call it, and no release wires it before 0008 is
 //! accepted.
 //!

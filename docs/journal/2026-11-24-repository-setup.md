@@ -256,7 +256,7 @@ incident, kurita's typed live observations and the proposal budget, and returns 
   check with the owner's identity, the change since detection, the budget, the row's candidates,
   `no-safe-action`. No input is free text, and there is no I/O and no clock.
 - **The core implements [ADR 0008](../adr/0008-contract-with-kausa.md) as merged, while 0008 is
-  `proposed`.** It is the code 0008's bars will be measured with, and the accepted texts alone
+  `proposed`, in every rule but the one listed as undecided below.** It is the code 0008's bars will be measured with, and the accepted texts alone
   cannot be implemented for `D001` to `D005`: the incident carries no generation for a Pod
   detection, so 0006's change check could never run. What keeps 0006 and 0007 true as accepted
   is that **nothing runs the core**: the binary does not call it, and no release wires it before
@@ -291,8 +291,8 @@ incident, kurita's typed live observations and the proposal budget, and returns 
      UID, never the generation (0008 point 4). A change that moves only the generation passes:
      `replicas` other than to 0, `strategy`, `minReadySeconds`, `progressDeadlineSeconds`,
      `revisionHistoryLimit`.
-  3. `D008` of a Job with a controller is confirmed through `regarding`, read by name, its UID
-     compared when there is one (0008 points 6 and 11).
+  3. `D008` of a Job with a controller, and only then, is confirmed through `regarding`, read by
+     name, its UID compared when there is one (0008 points 6 and 11).
   4. `D011` of a ReplicaSet is confirmed by reading the ReplicaSet `regarding` names, its UID
      compared when there is one (0008 points 6 and 11).
   5. On `D001` to `D005`, a sample Pod no longer controlled by one of the Deployment's
@@ -311,9 +311,12 @@ incident, kurita's typed live observations and the proposal budget, and returns 
      comparison: any other that differs is a change, and when none differs the check cannot run.
   5. The change check runs on the Deployment read with the owner's UID even when 0008 point 5
      leaves the row no acting id: point 4 runs it "before any candidate".
-  6. `D012`, `D013` and `D014` read by name need the object's UID, and `D008` and `D011`
-     without `regarding` keep 0006's rules, which need one: otherwise
-     `needs-human{unconfirmable}`. A `regarding` of a kind kurita does not read is
+  6. `D012`, `D013` and `D014` read by name need the object's UID, and `D011` without
+     `regarding` keeps 0006's rule, which needs one: otherwise `needs-human{unconfirmable}`. A
+     `D008` Job that is its own owner is read by the owner's name and UID, as 0006 §4 has it,
+     whatever `regarding` holds: without the UID it is `needs-human{unconfirmable}`, and a Job of
+     that name with another UID is never named; `regarding` can only stop it (0008 point 6
+     changes only a Job with a controller). A `regarding` of a kind kurita does not read is
      `needs-human{unconfirmable}` too.
   7. A sample Pod that is gone is `none{target-replaced}` before any candidate: the `inspect`
      0008 point 5 would leave cannot name it.
@@ -338,7 +341,8 @@ incident, kurita's typed live observations and the proposal budget, and returns 
       and `D002` only a container waiting with `ErrImageNeverPull` whose policy is `Never`.
   18. Revisions are bounded at 2^53, the bound 0008 point 2 sets for `fromBytes`.
 - **Undecided:** `inspect{node}` for `D003` and `D010` names the Pod, since the live Pod carries
-  no `nodeName`; 0008 point 2 allows "a Pod's Node". Whether it should name the Node is for when
-  the reader of the cluster exists.
+  no `nodeName`, while 0008 point 2 says an `inspect` names the object its command reads, "a
+  Pod's Node" for this one. The one rule of 0008 the core does not follow yet; to be settled
+  before 0008 is accepted.
 - **Follow-ups:** when 0008 changes, the core changes with it, before anything runs it. The core
   was not measured: the numbers of 0007 are the prototype's.
