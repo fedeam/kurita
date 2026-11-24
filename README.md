@@ -9,7 +9,8 @@
 > actions, after checking the failure again on the live objects.
 >
 > **Status as of 2026-11-24: not released.** This is a repository skeleton. The binary prints its
-> version and exits; nothing reads a cluster, and nothing is proposed or applied yet.
+> version and exits; a decision library exists that the binary does not call, nothing reads a
+> cluster, and nothing is proposed or applied yet.
 >
 > The `internet: no` badge means kurita is meant to run inside its users' clusters and serve
 > nothing on the internet.

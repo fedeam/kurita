@@ -5,8 +5,9 @@ controller that detects failing workloads: it is meant to take the incidents kau
 them again on the live objects, and propose one remediation from a closed list (v0.1), and later
 apply two of them, off by default and only for workloads that opt in (v0.2).
 
-Status as of 2026-11-24: **in development, nothing implemented.** The repository holds a skeleton: a
-binary that prints its version, the CI checks, the community files and the first ADRs (scope,
+Status as of 2026-11-24: **in development, not released.** The repository holds a skeleton: a
+binary that prints its version, a decision library the binary does not call (nothing reads a
+cluster), the CI checks, the community files and the first ADRs (scope,
 language and license, English, the name, the publication checklist, the security model, the
 decider). The scope and positioning are decided ([0001](adr/0001-scope-and-positioning.md)), after a
 survey of existing remediation tools and decision models, and so are the threat model and the action

@@ -1,7 +1,8 @@
 # Architecture
 
 What kurita is meant to be, what it will not be, and how it is meant to work with kausa. Status as
-of 2026-11-24: **none of this is built.** The binary prints its version and exits. The scope and
+of 2026-11-24: **none of this runs.** The binary prints its version and exits; a decision library
+exists that the binary does not call, and nothing reads a cluster. The scope and
 positioning are decided in [0001. Remediate kausa's incidents in a separate controller that
 proposes first, from a fixed table](../adr/0001-scope-and-positioning.md); where this page and
 an ADR differ, the ADR holds. The rest of this page is the starting design, which later ADRs will
