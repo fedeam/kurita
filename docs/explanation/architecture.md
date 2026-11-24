@@ -43,9 +43,12 @@ they come from invariants the maintainer approved with the plan that created the
 mechanisms for v0.1, which only proposes, are decided in [0006. Propose from a closed, typed
 catalog checked again on live objects, and leave execution to a later ADR bounded by an admission
 policy](../adr/0006-security-model-and-action-catalog.md): the threat model, the actions, their
-live checks and the permissions. Execution, the decider and the contract between kausa and kurita
-are the subject of ADRs not written as of 2026-11-24. Everything below that describes one of
-those is the starting design, to be confirmed or changed by those ADRs.
+live checks and the permissions. The decider is decided in [0007. Decide with the rules table
+alone in v0.1, keep a model as an optional extension, and mark no action for
+execution](../adr/0007-the-decider.md): the table did not meet the bars, so no action is marked for
+execution and the execution ADR is not written in this round of work. Execution and the contract
+between kausa and kurita are the subject of ADRs not written as of 2026-11-24. Everything below
+that describes one of those is the starting design, to be confirmed or changed by those ADRs.
 
 ## How it is meant to work with kausa
 
@@ -92,6 +95,6 @@ memory limit for `D003`.
 - **In kausa:** a machine-readable incident that does not need a model (kausa's ADR 0027, proposed
   as of 2026-11-24), a record of the remediation that only the two controllers can write, and the
   close-of-incident report with its per-action check. Each is a kausa ADR of its own.
-- **In kurita:** the ADR for the decider (`0007`: table only, or table plus an optional model),
-  decided against labelled cases written before the table, and the contract with kausa (`0008`),
-  designed together with a kausa ADR.
+- **In kurita:** the contract with kausa (`0008`), designed together with a kausa ADR, with the
+  typed data [0007](../adr/0007-the-decider.md) found missing; and, for execution, a new
+  measurement on cases the table's author has not seen.

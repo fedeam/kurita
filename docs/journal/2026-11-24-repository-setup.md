@@ -123,3 +123,23 @@ bounded without deciding it.
   incident about a Job with a controller (a CronJob or a custom resource), a StatefulSet or a
   DaemonSet cannot be confirmed with v0.1's permissions and yields `needs-human{unconfirmable}`; the
   crash-loop check is as strict as kausa's rule. `AGENTS.md` follows.
+
+## Later the same day: the decider
+
+The request: measure the rules table against labelled cases written before it, with bars fixed
+beforehand, and decide the decider.
+
+- **Decided:** [0007. Decide with the rules table alone in v0.1, keep a model as an optional
+  extension, and mark no action for execution](../adr/0007-the-decider.md). The table did not meet
+  B1 or B2, and neither model met B3, so v0.1 has no model and no action marked for execution, and
+  the execution ADR is not written in this round. 0007 amends 0006's rows `D001`, `D004` and
+  `D014` only: an undo needs R5 and R6 too.
+- **Measured:** [Measurement of the decider against the labelled
+  cases](../research/2026-11-24-decider-measurement.md), with the cases in `tests/cases/`, a
+  prototype of the table in `proto/decider/` and the evaluator in `proto/measure/`.
+- **Found while measuring:** the prototype followed an earlier draft of 0006, and the labels an
+  earlier vocabulary than 0006's ids, so the normalized level was added after the first run;
+  neither the table nor the labels changed after it. The 104 cases are now spent. The typed data
+  they found missing goes to `0008`.
+- **Not decided:** whether a model may receive what kurita derives (0006 point 12), and whether
+  `D002`, `D003` and `D005` need R5 and R6 too.
