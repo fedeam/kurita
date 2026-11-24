@@ -168,6 +168,15 @@ FROM rust:1.99.1-slim-trixie@sha256:1a939748a7cbab172de91a014e3804a97af1394a8c84
 
 ARG TARGETARCH
 
+# musl-gcc compiles psm's assembly for the musl target (psm comes with the Kubernetes client:
+# kube-client, jsonpath-rust, pest). Without it and the CC_ variables below, the cc crate looks
+# for <arch>-linux-musl-gcc, which no Debian package installs, and the build fails. As kausa's
+# build stage. apt checks the signatures of the Debian packages.
+RUN set -eu; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends musl-tools; \
+    rm -rf /var/lib/apt/lists/*
+
 RUN set -eu; \
     arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "$arch" in \
@@ -178,7 +187,9 @@ RUN set -eu; \
     rustup target add "$triple"; \
     echo "$triple" > /etc/kurita-triple
 
-ENV RUSTUP_AUTO_INSTALL=0
+ENV RUSTUP_AUTO_INSTALL=0 \
+    CC_x86_64_unknown_linux_musl=musl-gcc \
+    CC_aarch64_unknown_linux_musl=musl-gcc
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY src ./src
