@@ -119,7 +119,7 @@ bounded without deciding it.
 - **After a second review:** `none` is an outcome of the live check, and the "do nothing and
   escalate" candidate is `needs-human{no-safe-action}`; the "changed since detection" check runs
   first, and needs the Deployment's generation and revision at detection time, which kausa's
-  incident does not carry yet, so `0008` has to; an Event incident about a CronJob's Job, a
-  StatefulSet or a DaemonSet cannot be confirmed with v0.1's permissions and yields
-  `needs-human{unconfirmable}`; the crash-loop check is as strict as kausa's rule. `AGENTS.md`
-  follows.
+  incident does not carry yet, so `0008` has to, and v0.1 proposes no undo until then; an Event
+  incident about a Job with a controller (a CronJob or a custom resource), a StatefulSet or a
+  DaemonSet cannot be confirmed with v0.1's permissions and yields `needs-human{unconfirmable}`; the
+  crash-loop check is as strict as kausa's rule. `AGENTS.md` follows.

@@ -148,9 +148,9 @@ derived by the table from live objects; names are validated against their Kubern
 | Id | Typed parameters | Changes | How its effect is bounded | Execution | Undo |
 |---|---|---|---|---|---|
 | `none` | `reason`: `not-reproduced`, `target-replaced` | Nothing | Nothing to bound | Never | — |
-| `needs-human` | `reason`: `no-safe-action`, `controller-owned`, `cooldown`, `budget`, `live-differs`, `unreadable`, `changed-since-detection`, `unconfirmable`; for the planned execution only, `policy-missing` | Nothing | Nothing to bound | Never | — |
+| `needs-human` | `reason`: `no-safe-action`, `controller-owned`, `cooldown`, `budget`, `live-differs`, `unreadable`, `changed-since-detection` (reachable once `0008` carries the values it compares, point 4), `unconfirmable`; for the planned execution only, `policy-missing` | Nothing | Nothing to bound | Never | — |
 | `inspect` | `what`: `previous-logs`, `pod-events`, `node`, `quota`, `storage-class`, `metrics-api`; the target | Nothing: proposes one fixed read-only command for a person. kurita does not read what it points to | The command is fixed per `what`, filled only with names the API server validated | Never | — |
-| `rollout-undo` | `deployment` (namespace, name, UID), `from_revision`, `to_revision`, `differs` ⊆ {`image`, `env`, `resources`, `probes`, `command`, `volumes`, `other`} | A Deployment's `spec.template`, set to the template of `to_revision` | In v0.1, proposed only: nothing is written, and `to_revision` is a revision read live (R4). The planned execution adds R5 and R6, and V3 and V4 on the server; not decided | A candidate (planned), only for `D001` and `D014` with `differs` = {`image`} | An undo to `from_revision`, by a person |
+| `rollout-undo` | `deployment` (namespace, name, UID), `from_revision`, `to_revision`, `differs` ⊆ {`image`, `env`, `resources`, `probes`, `command`, `volumes`, `other`} | A Deployment's `spec.template`, set to the template of `to_revision` | In v0.1, proposed only, and not before `0008` carries the values of the change check (point 4): nothing is written, and `to_revision` is a revision read live (R4). The planned execution adds R5 and R6, and V3 and V4 on the server; not decided | A candidate (planned), only for `D001` and `D014` with `differs` = {`image`} | An undo to `from_revision`, by a person |
 | `delete-evicted-pods` | `owner` (ReplicaSet: namespace, name, UID), `pods`: at most 20 | Deletes Pods in phase `Failed` with reason `Evicted` | In v0.1, proposed only. At most 20 Pods the kubelet already failed, of one owner, never the newest (E1 to E4). The planned execution adds V5 on the server; not decided | A candidate (planned), only for `D009` | None: the Pods run nothing; the newest is always kept (E3) |
 | `raise-memory-limit` | `container`, `from` (the current limit) | A container's memory limit, in the manifest | Proposed only, in every version: kurita writes nothing, and no admission policy could bound the change | Never | Revert the manifest |
 | `set-image-pull-policy` | `container`, `from`: `Never` | `imagePullPolicy`, in the manifest | Proposed only, in every version, as above | Never | Revert the manifest |
@@ -186,6 +186,11 @@ for every detection: doing nothing and leaving the incident to a person, the "do
 escalate" of [0001. Remediate kausa's incidents in a separate controller that proposes first, from
 a fixed table](0001-scope-and-positioning.md). "kausa" names a fact kausa keeps today; every
 precondition is also read live, with the verbs of point 11.
+
+**Until `0008` lands, v0.1 proposes no `rollout-undo`.** Every `rollout-undo` candidate waits for
+the "changed since detection" check below, which needs values kausa's incident does not carry
+yet; until then each row's undo candidates are skipped and its next candidate is the table's
+choice. The rows show the order that applies once that check can run.
 
 **Rollout preconditions** (`get` on the Deployment, `list` on ReplicaSets and Pods of its
 namespace):
@@ -236,7 +241,7 @@ are skipped and its next candidate applies.
 | `D005` Pod cannot be scheduled | `rollout-undo` (proposed) if R; else `inspect{pod-events}` | The Pod is still `Pending` with `PodScheduled` `False` | `src/record.rs:255-259` |
 | `D006` Probe failures | `inspect{pod-events}` if a container with a readiness probe is running and its `ready` is `false`; else `needs-human{unconfirmable}` | `ready`, now; no field confirms a liveness or startup probe failure (Context) | The probes: `src/record.rs:491-508`; not `ready` |
 | `D007` Volume cannot be attached or mounted | `inspect{pod-events}` | The Pod is still `Pending`, `PodScheduled` is `True`, and `PodReadyToStartContainers` is not `True` | `src/record.rs:254` |
-| `D008` Job failed | `inspect{previous-logs}` if the incident's owner is the Job itself; a Job of a CronJob: `needs-human{unconfirmable}` | The Job's `Failed` condition is `True`, read by the owner's name and UID | — (`get` on the Job) |
+| `D008` Job failed | `inspect{previous-logs}` if the incident's owner is the Job itself; a Job with a controller of any kind (a CronJob, a custom resource): `needs-human{unconfirmable}` | The Job's `Failed` condition is `True`, read by the owner's name and UID | — (`get` on the Job) |
 | `D009` Pod evicted | `delete-evicted-pods` if E1 to E4 (the planned execution's candidate); else `needs-human{no-safe-action}` | E1, E2 | `src/record.rs:253-267` |
 | `D010` Pod sandbox cannot be created | `inspect{node}` | As `D007` | `src/record.rs:254` |
 | `D011` Workload cannot create Pods or Jobs | `inspect{quota}` if a ReplicaSet the incident's Deployment controls (found with the `list` on ReplicaSets), or the owner itself when it is a ReplicaSet, has the `ReplicaFailure` condition ([`types.go:1067-1070`](https://github.com/kubernetes/api/blob/ebb493a655914321433e124b059010bce11cdfef/apps/v1/types.go#L1067-L1070); hypothesis K9 that a refused Pod sets it); any other owner: `needs-human{unconfirmable}` | The condition, now | — (`list` on ReplicaSets) |
@@ -244,17 +249,19 @@ are skipped and its next candidate applies.
 | `D013` Autoscaler cannot get metrics | `inspect{metrics-api}` | C2 | — (`get` on the autoscaler) |
 | `D014` Rollout does not progress | With R2 in its `False` form: `rollout-undo` if R, R5 and R6 (the planned execution's candidate); `rollout-undo`, proposed only, if R holds and R5 or R6 does not; `needs-human{controller-owned}` if the Deployment has a controller `ownerReference`; else `needs-human{no-safe-action}` | R1, R2, and the change since detection, first | `src/record.rs:775-792` |
 
-**Event incidents about a workload.** kausa keys an Event about an object that is not a Pod to
-that object's top-level owner, a Job's to its CronJob and a ReplicaSet's to its Deployment (kausa
-`src/run.rs:1440-1442`), and keeps of the object only its kind, not its name
-(`src/incident.rs:49-52`); such an incident lists no Pods. `D012` and `D013` are about a claim and
-an autoscaler, which are their own owners, so the incident names them. For `D008`, kurita reads
-the Job only when the Job is itself the owner: for a CronJob's Job it has no name to `get`, no
-`list` on Jobs and no read on CronJobs. For `D011` of a Deployment, the `list` on ReplicaSets that
-R2 already needs finds the ReplicaSets it controls; for a StatefulSet, a DaemonSet, a Job or a
-CronJob, nothing kurita may read confirms the refusal. Those cases give
-`needs-human{unconfirmable}`, and no permission is added: `0008` has to carry the name and UID of
-the object the Event is about.
+**Event incidents about a workload.** kausa keys an Event about an object that is not a Pod to that
+object's top-level owner, a Job's to its CronJob and a ReplicaSet's to its Deployment (kausa
+`src/run.rs:1440-1442`). kausa makes one hop, to the controller owner of whatever kind, so a Job
+controlled by a custom resource is keyed to that resource, and a Job whose owner read fails is keyed
+to itself (`src/owner.rs:19-25`, `src/owner.rs:48-69`). kausa keeps of the object only its kind, not
+its name (`src/incident.rs:49-52`); such an incident lists no Pods. `D012` and `D013` are about a
+claim and an autoscaler, which are their own owners, so the incident names them. For `D008`, kurita
+reads the Job only when the Job is itself the owner: for a Job with a controller (a CronJob, a
+custom resource) it has no name to `get`, no `list` on Jobs and no read on the controller's kind.
+For `D011` of a Deployment, the `list` on ReplicaSets that R2 already needs finds the ReplicaSets it
+controls; for a StatefulSet, a DaemonSet, a Job or a CronJob, nothing kurita may read confirms the
+refusal. Those cases give `needs-human{unconfirmable}`, and no permission is added: `0008` has to
+carry the name and UID of the object the Event is about.
 
 `D007` and `D010` share their live check. It confirms that the Pod is scheduled and stuck before
 its containers start, not whether a volume or the sandbox is the cause: no typed field of a Pod
@@ -311,11 +318,11 @@ The live objects decide, and only towards not acting:
 - **A read that is denied or fails,** of an object the live check reads to confirm the failure:
   `needs-human{unreadable}`. The walk up the owner chain that looks for GitOps markers is point
   6's, and an owner it cannot read counts as a marker instead.
-- **kurita cannot identify the object, or no typed field can confirm the failure** (`D006`
-  without a failing readiness check, `D008` for a CronJob's Job, `D011` for an owner other than a
+- **kurita cannot identify the object, or no typed field can confirm the failure** (`D006` without a
+  failing readiness check, `D008` for a Job with a controller, `D011` for an owner other than a
   Deployment or a ReplicaSet): `needs-human{unconfirmable}`.
 - **A Deployment changed since the detection:** `needs-human{changed-since-detection}`, before any
-  candidate of the row (point 4).
+  candidate of the row, once `0008` carries the values the check compares (point 4).
 
 kurita never proposes for a failure kausa did not report, and never reads Events.
 
@@ -376,12 +383,12 @@ names them. Until then, a v0.1 proposal says nothing about opt-in.
 ### 8. What a proposal shows
 
 A person sees: the detection id and name; the target's namespace, kind, name and UID; kausa's
-fingerprint; the action id and its typed parameters; that it is proposed; which preconditions
-passed or failed, by id (R1 to R6, E1 to E4, C1, C2); which v0.1 limit stopped a proposal, by name
-(the budget, a change since detection, a controller-owned Deployment); which decider chose it
-(the table, or the model with its probability); and `managed_by`. Each action's text is fixed and
-filled only with typed parameters and names the API server validated; an `inspect` shows its
-fixed command.
+fingerprint; the action id and its typed parameters; that it is proposed; which preconditions passed
+or failed, by id (R1 to R6, E1 to E4, C1, C2); which v0.1 limit stopped a proposal, by name (the
+budget, a controller-owned Deployment, and a change since detection once `0008` makes that check
+possible); which decider chose it (the table, or the model with its probability); and `managed_by`.
+Each action's text is fixed and filled only with typed parameters and names the API server
+validated; an `inspect` shows its fixed command.
 
 It never shows logs, Event notes, status messages, image strings, `env` or annotation values,
 Secret or ConfigMap data, or any text from a model. The image is left out as kausa leaves it out:
@@ -579,6 +586,9 @@ ran, and triggering an Argo CD sync or a Flux reconcile.
 ## Consequences
 
 - **v0.1 changes no workload.** Its only writes are Events, its Lease and its record.
+- **v0.1 proposes no undo until `0008` lands** (point 4). Until then the acting ids it proposes
+  are `delete-evicted-pods` for `D009` and the two manifest changes; everything else is `inspect`,
+  `none` or `needs-human`.
 - **Every detection gets a typed outcome checked on the live objects**, `D012` and `D013`
   included, which is why v0.1 can `get` a claim and an autoscaler.
 - **The undo targets Deployments only.** Argo Rollouts' `Rollout` objects and other owners fail
