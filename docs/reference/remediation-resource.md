@@ -208,8 +208,9 @@ is 500 or more, `reserve` returns `AtCap` and nothing is created.
 | Unknown: any answer but a create or `AlreadyExists`, a refusal (403, 404, 422) or no answer (a timeout, a reset) included, or no commit | The entry counted since `Slot::decide`, at `now`, which spends when the decision spends; the Incident is decided for the term, and the next term's list corrects the count |
 
 `Unknown` is everything that is not a create or an `AlreadyExists`, as `CreateResult::Unknown`
-says: a refusal too, such as a 403 from a missing permission, a 404 from a resource not installed
-or a 422 from a record the schema refuses. Such a create spends for the term although no record
+says: a refusal too, such as a 403 from a missing permission or from a ResourceQuota on
+Remediations that is full in the namespace (not verified), a 404 from a resource not installed or
+a 422 from a record the schema refuses. Such a create spends for the term although no record
 exists: in the windows when its decision spends, and in the cap's count whatever its decision.
 The next term's list corrects it: a refused create left no record to count, and one answered
 with a timeout counts by its `creationTimestamp` if it was created (0008 point 8).

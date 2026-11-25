@@ -525,8 +525,10 @@ timeout, a reset) or is anything but a create or `AlreadyExists`, a refusal incl
 `action` is a proposal, and in the cap's count whatever its `action`; its Incident is decided for
 the term and not retried in it. The next term's list corrects it: the record counts at its
 `creationTimestamp` if it was created, and not at all if it was not. The cost: refused creates,
-from a missing permission or a record the schema refuses, spend the term's budget and fill its
-count towards the cap with no record written, until the next term's list.
+from a missing permission, a record the schema refuses or a ResourceQuota on Remediations that a
+writer of them filled in the Incident's namespace (the trust statement; "Not verified"), spend the
+term's budget and fill its count towards the cap with no record written, until the next term's
+list.
 
 The part that lists the Remediations, written with the code, is tested on these rules: `none`
 and `needs-human` records, every reason, count in no window; an `inspect` record counts in all
