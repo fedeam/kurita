@@ -287,8 +287,7 @@ impl Spec {
         let sample = optional(spec, "sample", |v| sample(v, &mut skipped))?;
         let deployment = optional(spec, "deployment", |v| deployment(v, &mut skipped))?;
         let regarding = optional(spec, "regarding", |v| regarding(v, &mut skipped))?;
-        // Reading: an absent `missing` is the empty set.
-        let missing = optional(spec, "missing", missing)?.unwrap_or_default();
+        let missing = missing(required(spec, "missing")?)?;
         Ok(Spec {
             detection,
             fingerprint,

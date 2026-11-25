@@ -223,9 +223,7 @@ pub(super) fn generate(rng: &mut Rng, detection: Detection, created: u64) -> Gen
     if rng.coin() {
         missing.reverse();
     }
-    if !missing.is_empty() || rng.coin() {
-        spec["missing"] = json!(missing);
-    }
+    spec["missing"] = json!(missing);
     let value = json!({
         "apiVersion": "kausa.fedeam.com/v1alpha1",
         "kind": "Incident",

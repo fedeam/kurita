@@ -92,6 +92,7 @@ fn spec(detection: Detection) -> Value {
             "podsSeenIsMinimum": false,
             "podsNow": 3,
         },
+        "missing": [],
     });
     if has_pod(detection) {
         spec["facts"]["container"] = json!("app");

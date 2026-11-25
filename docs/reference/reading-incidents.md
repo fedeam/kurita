@@ -92,7 +92,7 @@ another JSON type or out of its bound is `schema`; a string outside a closed lis
 | `regarding.kind` | with `regarding` | `Job`, `ReplicaSet`, `StatefulSet`, `DaemonSet`, `CronJob`, `PersistentVolumeClaim`, `HorizontalPodAutoscaler` | :196-198 | :254-255 |
 | `regarding.name` | with `regarding` | `Name` | :198 | :256 |
 | `regarding.uid` | no | `UID` | :198 | :257 |
-| `missing` | no | an array of at most 2 codes, each once: `owner-lookup-failed`, `revision-lookup-failed` | :199 | :258 |
+| `missing` | yes | an array of at most 2 codes, each once: `owner-lookup-failed`, `revision-lookup-failed` | :199 | :258 |
 
 `facts` is checked in full, but only `podsSeen` and `podsSeenIsMinimum` are kept, for the rules
 below: the core does not use the others.
@@ -200,8 +200,8 @@ own list.
 Where 0008 and 0028 leave a choice, the parse takes one:
 
 - `null` is not an absent field: an optional field set to `null` is `schema`.
-- An absent `missing` is the empty set; more than 2 entries, or a code twice, is `schema` (the
-  schema's `maxItems` and `listType: set`); an unknown code is `vocabulary`.
+- In `missing`, more than 2 entries, or a code twice, is `schema` (the schema's `maxItems` and
+  `listType: set`), whatever the codes; an unknown code is `vocabulary`.
 - `facts.exitCode` must be a JSON integer: `1.0` is `schema`.
 - `deployment` is present exactly for `D014`, a rule (R4), not only "for `D014` only".
 - `deployment.revision` is 1 to 2^53, like the sample's revision, where 0028:252 writes `int64 >=

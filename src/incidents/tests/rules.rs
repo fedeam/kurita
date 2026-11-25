@@ -10,7 +10,7 @@ use super::{
     FIRST, FP, NS, T0, good, incident_with, name_of, parse, parsed, reason, spec, time_text,
     uid_text, with, without,
 };
-use crate::decision::{Detection, Namespace, ObjectName};
+use crate::decision::{Detection, Missing, Namespace, ObjectName};
 use crate::incidents::{FACT_REASONS, Ignored, MAX_NAME_SECONDS, Reason};
 
 const R: Option<Reason> = None;
@@ -210,6 +210,8 @@ fn a_required_field_missing_or_null_is_schema() {
         (Detection::D014, "/spec/deployment/revision"),
         (Detection::D011, "/spec/regarding/kind"),
         (Detection::D011, "/spec/regarding/name"),
+        (Detection::D001, "/spec/missing"),
+        (Detection::D013, "/spec/missing"),
     ];
     for (detection, pointer) in required {
         assert_eq!(
@@ -247,12 +249,10 @@ fn an_optional_field_may_be_absent_but_not_null() {
             "{pointer} null"
         );
     }
-    // `missing` absent is the empty set; empty is too.
-    let empty = with(good(Detection::D001), "/spec/missing", json!([]));
-    assert_eq!(parsed(&empty), parsed(&good(Detection::D001)));
+    // `missing` is required (above), and empty is the empty set.
     assert_eq!(
-        reason(&with(good(Detection::D001), "/spec/missing", Value::Null)),
-        schema()
+        parsed(&good(Detection::D001)).incident.missing,
+        Missing::default()
     );
     // The optional blocks, null where the detection has none.
     for pointer in ["/spec/sample", "/spec/deployment", "/spec/regarding"] {
