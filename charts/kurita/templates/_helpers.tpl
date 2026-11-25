@@ -25,8 +25,12 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
+{{/* Helm renders serviceaccount.yaml before rbac.yaml, which runs kurita.validate: a
+serviceAccount that is not a map is read as an empty one here, so that the refusal is
+kurita.validate's message and not a template error. */}}
 {{- define "kurita.serviceAccountName" -}}
 {{- $sa := .Values.serviceAccount | default dict }}
+{{- if not (kindIs "map" $sa) }}{{ $sa = dict }}{{ end }}
 {{- default (include "kurita.fullname" .) $sa.name | toString }}
 {{- end }}
 
