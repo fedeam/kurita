@@ -50,3 +50,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   500 names claimed by others are kept per term; kurita's own create counts at the later of its
   `creationTimestamp` and kurita's clock within the term; and a create whose answer is not known,
   or is a refusal, spends for the term.
+- What kurita exposes about itself, as libraries nothing runs before
+  [ADR 0008](docs/adr/0008-contract-with-kausa.md) is accepted, decided in its new point 12: the
+  arguments of `kurita run` and `POD_NAME`, parsed with their bounds (`src/cli/`); the metrics
+  registry with every series at 0 from the start, labels from closed lists only, and a golden file
+  of the exposition (`src/metrics/`); the `/metrics`, `/healthz` and `/readyz` endpoint, answered
+  by hand over a TCP stream within 1,024 bytes and 2 seconds; and the JSON log line, whose fields
+  are numbers, fixed words or validated names (`src/log.rs`)
+  ([Metrics and logs](docs/reference/metrics-and-logs.md)). The binary does not change. kurita
+  asks tokio for `net` and `io-util`, for the endpoint; no crate is added.
+- ADR 0008 point 8 bounds `remediations.days` at 65,535, the most the ledger's count of days holds.

@@ -91,12 +91,16 @@ cargo run --locked -- --help
 `rust-toolchain.toml` pins the compiler; rustup installs it the first time `cargo` runs in the
 checkout. The binary reads nothing and connects to nothing. The code is `src/main.rs` (the
 binary), the decision core under `src/decision/`, the live reads that feed it under
-`src/live_reads/` and the record of its outcome under `src/remediation/` (libraries the binary
-does not call yet), each with its unit tests: the core's are in `src/decision/tests.rs` and
-`src/decision/tests/`, the live reads' in `src/live_reads/tests.rs`, and their memory bound in
-`tests/memory.rs`, and the record's in `src/remediation/tests.rs` and `src/remediation/tests/`,
-which read the schema in `charts/kurita/files/`. `tests/cases/` holds the frozen measurement cases
-of [0007](docs/adr/0007-the-decider.md), which the build does not read.
+`src/live_reads/`, the record of its outcome under `src/remediation/`, the arguments of
+`kurita run` under `src/cli/`, the metrics and their endpoint under `src/metrics/` and the log
+line in `src/log.rs` (libraries the binary does not call yet), each with its unit tests: the
+core's are in `src/decision/tests.rs` and `src/decision/tests/`, the live reads' in
+`src/live_reads/tests.rs`, and their memory bound in `tests/memory.rs`, the record's in
+`src/remediation/tests.rs` and `src/remediation/tests/`, which read the schema in
+`charts/kurita/files/`, the arguments' in `src/cli/tests.rs`, the metrics' in
+`src/metrics/tests.rs`, with the golden file `tests/golden/metrics.prom`, and the log's in
+`src/log.rs`. `tests/cases/` holds the frozen measurement cases of
+[0007](docs/adr/0007-the-decider.md), which the build does not read.
 
 ## Verification (same as CI)
 
@@ -114,8 +118,9 @@ docker build --target ci .
 ```
 
 **Difference from kausa:** there is no `helm lint` and no `promtool` step, because kurita has no
-chart, no alerting rules and no metrics yet. They come back with the v0.1 chart, in the same change
-that adds it. The image is `docker build --target runtime .`; it only runs `kurita --version`.
+chart and no alerting rules yet, and nothing serves its metrics. They come back with the v0.1
+chart, in the same change that adds it. The image is `docker build --target runtime .`; it only
+runs `kurita --version`.
 
 The checks that run no code from the crate or its dependencies come first: clippy and the tests
 compile and run build scripts, procedural macros and tests, which could tamper with whatever runs
@@ -139,6 +144,11 @@ after each sync, is linux/arm64.
 - **Pin by digest or SHA:** container images by `@sha256:` digest, Actions by full commit SHA,
   crates through `Cargo.lock` and `--locked`. Take digests and SHAs from the registry or the forge
   API and verify them; never type them from memory.
+- **No value from the cluster in a metric's label, and none in the log but a validated name.**
+  Label values are constants of closed lists, named through the typed counters and gauges of
+  `src/metrics/`; a log field is a number, a fixed word, or a namespace or name of the core's
+  checked types (`src/log.rs`). A label or a kind of field that takes other text needs an ADR
+  ([0008](docs/adr/0008-contract-with-kausa.md) point 12).
 - **The design commitments** in the [Security policy](SECURITY.md) (no execution without opt-in,
   never on objects managed by GitOps, a closed list of actions, a fresh check on live objects
   before acting, write permission bounded on the server) hold for every change that adds code. A

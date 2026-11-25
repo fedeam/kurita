@@ -1,4 +1,5 @@
-//! kurita's library: the decision core, the live reads that feed it, and the record of its outcome.
+//! kurita's library: the decision core, the live reads that feed it, the record of its outcome,
+//! and what kurita exposes about itself.
 //!
 //! - [`decision`], the pure decision core of v0.1: from the typed facts of one kausa incident,
 //!   kurita's typed live observations and the proposal budget, it returns one outcome of the
@@ -11,6 +12,12 @@
 //! - [`remediation`], the record of the core's outcome: the Remediation's create body, the budget
 //!   ledger counted from the listed Remediations, and the sweep's selection. It is pure like the
 //!   core: no I/O, no clock.
+//! - [`cli`], the arguments of `kurita run` and `POD_NAME`, each validated with its bound, or one
+//!   usage error with a fixed text.
+//! - [`metrics`], the registry, whose label values come from closed lists only, its rendering in
+//!   the Prometheus text format, and the `/metrics`, `/healthz` and `/readyz` endpoint over one
+//!   TCP stream that the caller accepted.
+//! - [`log`], one JSON object per line, whose fields are numbers, fixed words or validated names.
 //!
 //! Nothing runs any of them: the binary does not call them, and no release wires them before
 //! [0008](https://github.com/fedeam/kurita/blob/main/docs/adr/0008-contract-with-kausa.md) is
