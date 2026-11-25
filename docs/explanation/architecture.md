@@ -1,7 +1,7 @@
 # Architecture
 
 What kurita is meant to be, what it will not be, and how it is meant to work with kausa. Status as
-of 2026-11-24: **none of this runs.** The binary prints its version and exits; a decision library,
+of 2026-11-25: **none of this runs.** The binary prints its version and exits; a decision library,
 the parse of kausa's Incidents and the live reads that feed it, and the library of its record
 exist, which the binary does not call, so nothing running reads a cluster. The scope and
 positioning are decided in [0001. Remediate kausa's incidents in a separate controller that

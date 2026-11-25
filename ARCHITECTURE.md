@@ -5,7 +5,7 @@ invariants no change may break. What kurita is meant to be, and the starting des
 [Architecture](docs/explanation/architecture.md); the decisions are in [`docs/adr/`](docs/adr/);
 how to work in this repository is in [AGENTS.md](AGENTS.md).
 
-Status as of 2026-11-24: a repository skeleton. The binary prints its version or a short help and
+Status as of 2026-11-25: a repository skeleton. The binary prints its version or a short help and
 exits, and nothing running reads a cluster, so there is no flow to draw. The library holds the
 decision core, the parse of kausa's Incidents and the live reads that feed it, and the record of
 the core's outcome (the Remediation's body, the budget ledger and the sweep's selection): the

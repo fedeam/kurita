@@ -514,6 +514,9 @@ fn reversed(value: &Value) -> String {
     }
 }
 
+/// With `serde_json`'s default map, which sorts its keys, the two values below are equal and this
+/// cannot fail. It checks something from the day a dependency turns on `preserve_order`, which
+/// makes the map keep the order of the text.
 #[test]
 fn the_result_does_not_depend_on_the_order_of_the_keys() {
     let mut rng = Rng(4);

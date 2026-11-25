@@ -5,7 +5,7 @@ controller that detects failing workloads: it is meant to take the incidents kau
 them again on the live objects, and propose one remediation from a closed list (v0.1), and later
 apply two of them, off by default and only for workloads that opt in (v0.2).
 
-Status as of 2026-11-24: **in development, not released.** The repository holds a skeleton: a binary
+Status as of 2026-11-25: **in development, not released.** The repository holds a skeleton: a binary
 that prints its version, a decision library, the parse of kausa's Incidents and the live reads
 that feed it, and the library of its record, which the binary does not call (nothing running
 reads a cluster), the CI checks, the community files and the first ADRs (scope, language and

@@ -20,7 +20,7 @@ again on the live objects and **propose** a remediation from a closed list (v0.1
 **apply** two of them, off by default and only for workloads that opt in (v0.2). Open source,
 `MIT OR Apache-2.0`. Maintainer: FedeAM (GitHub: `fedeam`).
 
-**Status as of 2026-11-24: a repository skeleton.** The binary prints its version or a short help
+**Status as of 2026-11-25: a repository skeleton.** The binary prints its version or a short help
 and exits; a decision library, the parse of kausa's Incidents and the live reads that feed it,
 and the library of its record exist, which the binary does not call. Nothing running reads a
 cluster, nothing is proposed or applied, there is no chart (only the Remediation's schema, which
