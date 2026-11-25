@@ -37,4 +37,5 @@ pub mod leader;
 pub mod live_reads;
 pub mod log;
 pub mod metrics;
+pub mod record_requests;
 pub mod remediation;
