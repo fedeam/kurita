@@ -241,6 +241,17 @@ fn namespaces_up_to_the_bound() {
         ])),
         "--namespace 'team-a' is given twice"
     );
+    // The longest valid namespace, given twice, is shown whole.
+    let longest = "n".repeat(63);
+    assert_eq!(
+        fails(&with_lease(&[
+            "--namespace",
+            &longest,
+            "--namespace",
+            &longest
+        ])),
+        format!("--namespace '{longest}' is given twice")
+    );
 }
 
 #[test]
@@ -318,6 +329,19 @@ fn gitops_markers_up_to_the_bound() {
             "owner"
         ])),
         "--gitops-marker 'owner' is given twice"
+    );
+    let key = longest_marker_key();
+    assert_eq!(
+        fails(&with_lease(&[
+            "--gitops-marker",
+            &key,
+            "--gitops-marker",
+            &key
+        ])),
+        format!(
+            "--gitops-marker '{}...' is given twice",
+            &key[..MAX_SHOWN_CHARS]
+        )
     );
     let text = |value: &str| {
         format!(
@@ -412,6 +436,20 @@ fn unknown_flags_positionals_and_equals() {
     );
 }
 
+/// The longest valid marker key: a prefix of 253 characters, `/` and a name of 63.
+fn longest_marker_key() -> String {
+    let label = |c: &str, n: usize| c.repeat(n);
+    let prefix = [
+        label("a", 63),
+        label("b", 63),
+        label("c", 63),
+        label("d", 61),
+    ]
+    .join(".");
+    assert_eq!(prefix.len(), 253);
+    format!("{prefix}/{}", "e".repeat(63))
+}
+
 /// What a hostile argument can make of an error: one line of bounded length.
 fn assert_one_bounded_line(message: &str) {
     assert!(
@@ -457,6 +495,25 @@ fn hostile_arguments_give_one_bounded_line() {
         }
         let error = parse_run(&args(&LEASE), Some(arg)).expect_err("a hostile POD_NAME");
         assert_one_bounded_line(error.message());
+    }
+    // A valid value given twice is shown through the same cut: the longest valid namespace
+    // (63 characters) fits, and the longest valid marker key (317) is cut. Neither has anything
+    // to escape, so the message is at most the longest fixed text and MAX_SHOWN_CHARS + 3.
+    let longest_namespace = "n".repeat(63);
+    let longest_key = longest_marker_key();
+    assert!(MarkerKey::new(&longest_key).is_some());
+    assert!(MarkerKey::new(&format!("{longest_key}e")).is_none());
+    for (flag, value) in [
+        ("--namespace", longest_namespace.as_str()),
+        ("--gitops-marker", longest_key.as_str()),
+    ] {
+        let message = fails(&with_lease(&[flag, value, flag, value]));
+        assert_one_bounded_line(&message);
+        assert!(
+            message.len() <= 200 + MAX_SHOWN_CHARS + 3,
+            "{}: {message}",
+            message.len()
+        );
     }
     let error = fails(&with_lease(&["a\nerror: forged\u{1b}[0m"]));
     assert_eq!(error, "unexpected argument 'a\\nerror: forged\\u{1b}[0m'");

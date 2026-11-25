@@ -221,7 +221,7 @@ pub fn parse_run(args: &[OsString], pod_name: Option<&OsStr>) -> Result<RunConfi
                 if namespaces.contains(&namespace) {
                     return Err(error(format!(
                         "--namespace '{}' is given twice",
-                        namespace.as_str()
+                        shown(value)
                     )));
                 }
                 if namespaces.len() == MAX_NAMESPACES {
@@ -261,7 +261,7 @@ pub fn parse_run(args: &[OsString], pod_name: Option<&OsStr>) -> Result<RunConfi
                 if gitops_markers.contains(&key) {
                     return Err(error(format!(
                         "--gitops-marker '{}' is given twice",
-                        key.as_str()
+                        shown(value)
                     )));
                 }
                 if gitops_markers.len() == MAX_GITOPS_MARKERS {
