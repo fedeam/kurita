@@ -1,14 +1,14 @@
 # Architecture
 
 What kurita is meant to be, what it will not be, and how it is meant to work with kausa. Status as
-of 2026-11-24: **none of this runs.** The binary prints its version and exits; a decision library,
-the live reads that feed it, the library of its record, and those of the arguments of
-`kurita run`, the metrics with their endpoint and the log line exist, which the binary does not
-call, so nothing running reads a cluster. The scope and positioning are decided in [0001.
-Remediate kausa's incidents in a separate controller that proposes first, from a fixed
-table](../adr/0001-scope-and-positioning.md); where this page and an ADR differ, the ADR holds.
-The rest of this page is the starting design, which later ADRs will confirm or change. The map of
-the code is in [ARCHITECTURE.md](../../ARCHITECTURE.md).
+of 2026-11-25: **none of this runs.** The binary prints its version and exits; a decision library,
+the parse of kausa's Incidents and the live reads that feed it, the library of its record, and
+those of the arguments of `kurita run`, the metrics with their endpoint and the log line exist,
+which the binary does not call, so nothing running reads a cluster. The scope and positioning are
+decided in [0001. Remediate kausa's incidents in a separate controller that proposes first, from a
+fixed table](../adr/0001-scope-and-positioning.md); where this page and an ADR differ, the ADR
+holds. The rest of this page is the starting design, which later ADRs will confirm or change. The
+map of the code is in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 
 ## What kurita is
 
@@ -74,8 +74,13 @@ through kausa's webhook, travels in a resource that only the two controllers can
 Kubernetes Events stay as signals for people, because anyone allowed to create Events can forge
 one.
 
-**Written, not wired:** step 2's check on the live objects reads, for one incident, only the
-objects its row of the table uses, with the `get` and `list` permissions of
+**Written, not wired:** step 2 starts from a strict parse of the Incident, kurita's own copy of
+kausa's schema: a field whose shape or bounds differ, a name that does not follow from the
+`spec`, or a rule across fields that fails means the Incident is ignored whole and counted by a
+reason from a closed list, with nothing of its `spec` logged
+([Reading incidents](../reference/reading-incidents.md)). Step 2's check on the live objects
+reads, for one incident, only the objects its row of the table uses, with the `get` and `list`
+permissions of
 [0006](../adr/0006-security-model-and-action-catalog.md) point 11, in the incident's namespace,
 each request bounded in time and size, and finds whether a GitOps tool manages the target by
 walking its owners ([Live reads](../reference/live-reads.md)). Every value read is typed before

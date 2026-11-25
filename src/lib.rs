@@ -1,12 +1,16 @@
-//! kurita's library: the decision core, the live reads that feed it, the record of its outcome
-//! and the requests about it, what kurita exposes about itself, and the election of the replica
-//! that proposes.
+//! kurita's library: the decision core, the reading of kausa's Incidents and the live reads that
+//! feed it, the record of its outcome and the requests about it, what kurita exposes about
+//! itself, and the election of the replica that proposes.
 //!
 //! - [`decision`], the pure decision core of v0.1: from the typed facts of one kausa incident,
 //!   kurita's typed live observations and the proposal budget, it returns one outcome of the
 //!   closed vocabulary of
 //!   [0006](https://github.com/fedeam/kurita/blob/main/docs/adr/0006-security-model-and-action-catalog.md).
 //!   It does no I/O.
+//! - [`incidents`], the strict parse of one of kausa's Incidents into the core's typed incident,
+//!   the names the live reads need and the record's identity, or a reason from a closed list to
+//!   ignore it; and the rate at which ignored Incidents are logged. It is pure like the core: no
+//!   I/O, no clock.
 //! - [`live_reads`], the reads of one incident through a Kubernetes client: only the `get` and
 //!   `list` requests the incident's row in the core uses, in the incident's namespace, each mapped
 //!   to the core's types at the boundary, and the GitOps markers of the target's owners.
@@ -38,6 +42,7 @@
 
 pub mod cli;
 pub mod decision;
+pub mod incidents;
 pub mod leader;
 pub mod live_reads;
 pub mod log;

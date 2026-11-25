@@ -21,14 +21,15 @@ again on the live objects and **propose** a remediation from a closed list (v0.1
 `MIT OR Apache-2.0`. Maintainer: FedeAM (GitHub: `fedeam`).
 
 **Status as of 2026-11-25: a repository skeleton.** The binary prints its version or a short help
-and exits; a decision library, the live reads that feed it, the library of its record, and those
-of the arguments of `kurita run`, the metrics with their endpoint, the log line and the leader
-election exist, which the binary does not call. Nothing running reads a cluster, nothing is proposed
-or applied, there is no chart (only the Remediation's schema, which the chart will include), no
-image is published and no release exists. The scope and positioning are decided
-([0001](docs/adr/0001-scope-and-positioning.md)), and so are the security model and action catalog
-of v0.1, which only proposes ([0006](docs/adr/0006-security-model-and-action-catalog.md)), and the
-decider, the rules table alone with no model and no action marked for execution
+and exits; a decision library, the parse of kausa's Incidents and the live reads that feed it, the
+library of its record, and those of the arguments of `kurita run`, the metrics with their endpoint,
+the log line and the leader election exist, which the binary does not call. Nothing running reads a
+cluster, nothing is proposed or applied, there is no chart (only the Remediation's schema, which
+the chart will include), no image is published and no release exists. The scope and positioning
+are decided ([0001](docs/adr/0001-scope-and-positioning.md)), and so are the security model and
+action catalog of v0.1, which only proposes
+([0006](docs/adr/0006-security-model-and-action-catalog.md)), and
+the decider, the rules table alone with no model and no action marked for execution
 ([0007](docs/adr/0007-the-decider.md)); execution is not decided, and the contract with kausa in
 [Architecture](docs/explanation/architecture.md) has no accepted ADR yet: it is proposed in
 [0008](docs/adr/0008-contract-with-kausa.md), not accepted. The other accepted ADRs are about the
@@ -90,17 +91,19 @@ cargo run --locked -- --help
 
 `rust-toolchain.toml` pins the compiler; rustup installs it the first time `cargo` runs in the
 checkout. The binary reads nothing and connects to nothing. The code is `src/main.rs` (the binary),
-the decision core under `src/decision/`, the live reads that feed it under `src/live_reads/`, the
-record of its outcome under `src/remediation/`, the arguments of `kurita run` under `src/cli/`, the
-metrics and their endpoint under `src/metrics/`, the log line in `src/log.rs`, the leader election
-under `src/leader/` and the requests about the record under `src/record_requests/` (libraries the
-binary does not call yet), each with its unit tests: the core's are in `src/decision/tests.rs` and
-`src/decision/tests/`, the live reads' in `src/live_reads/tests.rs`, and their memory bound in
-`tests/memory.rs`, the record's in `src/remediation/tests.rs` and `src/remediation/tests/`, which
-read the schema in `charts/kurita/files/`, the arguments' in `src/cli/tests.rs`, the metrics' in
-`src/metrics/tests.rs`, with the golden file `tests/golden/metrics.prom`, the log's in `src/log.rs`,
-the election's in `src/leader/tests.rs` and `src/leader/pure/tests.rs`, and the requests' in
-`src/record_requests/tests.rs`. `tests/cases/` holds the frozen measurement cases of
+the decision core under `src/decision/`, the parse of kausa's Incidents under `src/incidents/` and
+the live reads under `src/live_reads/`, which feed it, the record of its outcome under
+`src/remediation/`, the arguments of `kurita run` under `src/cli/`, the metrics and their endpoint
+under `src/metrics/`, the log line in `src/log.rs`, the leader election under `src/leader/` and the
+requests about the record under `src/record_requests/` (libraries the binary does not call yet),
+each with its unit tests: the core's are in `src/decision/tests.rs` and `src/decision/tests/`, the
+parse's in `src/incidents/tests.rs` and `src/incidents/tests/`, the live reads' in
+`src/live_reads/tests.rs`, and their memory bound in `tests/memory.rs`, the record's in
+`src/remediation/tests.rs` and `src/remediation/tests/`, which read the schema in
+`charts/kurita/files/`, the arguments' in `src/cli/tests.rs`, the metrics' in
+`src/metrics/tests.rs`, with the golden file `tests/golden/metrics.prom`, the log's in
+`src/log.rs`, the election's in `src/leader/tests.rs` and `src/leader/pure/tests.rs`, and the
+requests' in `src/record_requests/tests.rs`. `tests/cases/` holds the frozen measurement cases of
 [0007](docs/adr/0007-the-decider.md), which the build does not read.
 
 ## Verification (same as CI)

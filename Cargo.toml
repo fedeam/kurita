@@ -1,7 +1,7 @@
 [package]
 name = "kurita"
-# Pre-release of the planned v0.1: a decision library, its live reads and a Remediation record
-# library, which the binary does not call, and no release yet.
+# Pre-release of the planned v0.1: an Incident parse, a decision library, its live reads and a
+# Remediation record library, which the binary does not call, and no release yet.
 version = "0.1.0-dev"
 edition = "2024"
 # Minimum supported Rust version: the toolchain pinned in rust-toolchain.toml when this was
@@ -53,14 +53,15 @@ http-body = "1.1.0"
 # dropped before the next; a Lease is read the same way, for its two fields only. No derive.
 serde = { version = "1.0.229", default-features = false, features = ["std"] }
 # The objects are read as JSON values and mapped field by field to the core's types. The
-# Remediation's create body, the listed Remediations the budget ledger reads leniently, and the
-# tests that read the schema file are JSON values too.
+# Remediation's create body, the listed Remediations the budget ledger reads leniently, the
+# Incident the parse reads strictly (src/incidents/), and the tests that read the schema file are
+# JSON values too.
 serde_json = "1.0.154"
 
 [dev-dependencies]
 # The tests' runtime, with a paused clock for the timeouts, and a loopback listener (`net`,
-# `io-util`) for the tests that need a client built from a `Config`: the retry layer's and
-# `tests/memory.rs`.
+# `io-util`) for the tests that need a client built from a `Config`: the retry layer's, the
+# Incident parse's feeding the live reads (src/incidents/tests/library.rs) and `tests/memory.rs`.
 tokio = { version = "1.54.1", default-features = false, features = [
     "io-util",
     "macros",

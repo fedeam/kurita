@@ -81,6 +81,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `AlreadyExists` only when its Status's `reason` says so
   ([The Remediation resource](docs/reference/remediation-resource.md#the-requests)). The binary
   does not change; no crate is added.
+- The reading of kausa's Incidents, as a library nothing runs before
+  [ADR 0008](docs/adr/0008-contract-with-kausa.md) is accepted: a strict parse of one Incident
+  into the decision core's incident, the names the live reads need and the record's context, or a
+  reason from a closed list to ignore it, with every bound and vocabulary of kausa's ADR 0028
+  copied and pinned, the name rule, the rules across fields and the count of unknown fields; and
+  the rate of one log line a minute per reason ([Reading
+  incidents](docs/reference/reading-incidents.md)). It adds no dependency.
+- ADR 0008 point 1 states the exact form of the Incident's times, that `deployment` is present
+  exactly for `D014` with its bounds, and that a `firstSeen` at or after 2286-11-20T17:46:40Z
+  gives no name.
+- After a review of the Incident reader: `missing` is required, as in kausa's implementation of its
+  ADR 0028, not merged yet, and an Incident without it is ignored with `schema`. ADR 0008 point 1
+  says why `metadata.uid` and `metadata.creationTimestamp` are required, that kausa creates no
+  `D014` Incident without the generation and that kausa's refusals have three reasons; points 4 and
+  11 agree that `deployment` is present exactly for `D014`.
 
 ### Changed
 

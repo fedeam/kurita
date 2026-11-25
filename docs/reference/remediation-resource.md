@@ -20,7 +20,7 @@ chart yet: the schema is a file that the chart will include,
 |---|---|
 | Group, version, kind | `kurita.fedeam.com/v1alpha1`, `Remediation` (plural `remediations`) |
 | Scope | Namespaced, in the Incident's namespace |
-| Name | `kurita.<fingerprint>.<firstSeenUnix>`: the Incident's name with `kurita.` in place of `kausa.`, so one per Incident. No other source exists for it |
+| Name | `kurita.<fingerprint>.<firstSeenUnix>`: the Incident's name with `kurita.` in place of `kausa.`, so one per Incident, once the parse has checked it against its `spec` ([Reading incidents](reading-incidents.md#the-name-rule)). No other source exists for it |
 | `spec` | Required at the root; immutable |
 | `status` | Declared with no properties: the execution ADR's place |
 | Unknown fields | None kept: no `x-kubernetes-preserve-unknown-fields`, no `additionalProperties` |

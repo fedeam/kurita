@@ -5,12 +5,13 @@ controller that detects failing workloads: it is meant to take the incidents kau
 them again on the live objects, and propose one remediation from a closed list (v0.1), and later
 apply two of them, off by default and only for workloads that opt in (v0.2).
 
-Status as of 2026-11-24: **in development, not released.** The repository holds a skeleton: a binary
-that prints its version, a decision library, the live reads that feed it and the library of its
-record, the arguments of `kurita run`, the metrics, their endpoint, the log line, the leader
-election on one Lease and the requests about the record, which the binary does not call (nothing
-running reads a cluster or serves anything), the CI checks, the community files and the first ADRs
-(scope, language and license, English, the name, the publication checklist, the security model, the
+Status as of 2026-11-25: **in development, not released.** The repository holds a skeleton: a binary
+that prints its version, a decision library, the parse of kausa's Incidents and the live reads
+that feed it, the library of its record, the arguments of `kurita run`, the metrics, their
+endpoint, the log line, the leader election on one Lease and the requests about the record, which
+the binary does not call (nothing running reads a cluster or serves anything), the CI checks, the
+community files and the first ADRs (scope, language and license, English, the name, the
+publication checklist, the security model, the
 decider). The scope and positioning are decided ([0001](adr/0001-scope-and-positioning.md)), after a
 survey of existing remediation tools and decision models, and so are the threat model and the action
 catalog of v0.1, which only proposes ([0006](adr/0006-security-model-and-action-catalog.md));
@@ -62,6 +63,8 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
 - [Architecture](explanation/architecture.md): what kurita is meant to be and how it would work
   with kausa.
 - [ARCHITECTURE.md](../ARCHITECTURE.md): the map of the code and its invariants.
+- [Reading incidents](reference/reading-incidents.md): how kurita would parse one of kausa's
+  Incidents, each field's bound and source, the rules across fields, and why one is ignored.
 - [Live reads](reference/live-reads.md): what kurita would read from the cluster for one
   incident, with which permissions and bounds.
 - [The Remediation resource](reference/remediation-resource.md): the record kurita writes for
@@ -95,6 +98,7 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   cases](research/2026-11-24-decider-measurement.md).
 - [2026-11-24 — Repository setup](journal/2026-11-24-repository-setup.md): what was set up first
   and what is pending.
-- [2026-11-25 — Metrics, logs and arguments](journal/2026-11-25-metrics-logs-and-arguments.md):
-  the arguments of `kurita run`, the metrics, their endpoint, the log line, the leader election
-  and the requests about the record.
+- [2026-11-25 — Review of the Incident reader](journal/2026-11-25-reading-incidents-review.md):
+  what the review of the Incident parse found, and what was decided; the arguments of `kurita
+  run`, the metrics, their endpoint, the log line, the leader election and the requests about the
+  record.
