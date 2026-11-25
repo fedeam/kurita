@@ -9,10 +9,10 @@ use crate::decision::{
 };
 
 /// SplitMix64 (Steele, Lea and Flood, 2014).
-struct Rng(u64);
+pub(super) struct Rng(pub(super) u64);
 
 impl Rng {
-    fn next(&mut self) -> u64 {
+    pub(super) fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -21,15 +21,15 @@ impl Rng {
     }
 
     /// A number below `bound`.
-    fn below(&mut self, bound: u64) -> u64 {
+    pub(super) fn below(&mut self, bound: u64) -> u64 {
         self.next() % bound
     }
 
-    fn chance(&mut self, one_in: u64) -> bool {
+    pub(super) fn chance(&mut self, one_in: u64) -> bool {
         self.below(one_in) == 0
     }
 
-    fn pick<T: Clone>(&mut self, items: &[T]) -> T {
+    pub(super) fn pick<T: Clone>(&mut self, items: &[T]) -> T {
         items[self.below(items.len() as u64) as usize].clone()
     }
 
@@ -58,7 +58,7 @@ const STATUSES: [ConditionStatus; 4] = [
 
 /// A world of a random detection, changed at random from the one where its first candidate
 /// holds.
-fn random_world(rng: &mut Rng) -> World {
+pub(super) fn random_world(rng: &mut Rng) -> World {
     let mut world = World::new(rng.pick(&Detection::ALL));
     let live = &mut world.live;
     if rng.chance(4) {
@@ -195,7 +195,7 @@ fn every_decision_with_a_consistent_context_maps() {
 
 /// A valid object name of `length` characters: lowercase letters and digits, with `-` and `.`
 /// at random where the subdomain grammar allows them.
-fn object_name(rng: &mut Rng, length: usize) -> ObjectName {
+pub(super) fn object_name(rng: &mut Rng, length: usize) -> ObjectName {
     const ALNUM: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
     let mut text = String::with_capacity(length);
     let mut previous = 'a';
@@ -213,14 +213,14 @@ fn object_name(rng: &mut Rng, length: usize) -> ObjectName {
 }
 
 /// A name's length: at the bounds, 1, 63, 64, 252 and 253, or any between.
-fn name_length(rng: &mut Rng) -> usize {
+pub(super) fn name_length(rng: &mut Rng) -> usize {
     match rng.below(3) {
         0 => rng.pick(&[1, 63, 64, 252, 253]),
         _ => 1 + rng.below(253) as usize,
     }
 }
 
-fn random_uid(rng: &mut Rng) -> Uid {
+pub(super) fn random_uid(rng: &mut Rng) -> Uid {
     let mut bytes = [0u8; 16];
     bytes[..8].copy_from_slice(&rng.next().to_be_bytes());
     bytes[8..].copy_from_slice(&rng.next().to_be_bytes());
@@ -319,7 +319,7 @@ fn delete_evicted_pods_lists_agree() {
 }
 
 /// One past the largest time a record carries, 9999-12-31T23:59:59Z.
-const MAX_UNIX_FOR_TESTS: u64 = 253_402_300_800;
+pub(super) const MAX_UNIX_FOR_TESTS: u64 = 253_402_300_800;
 
 #[test]
 fn time_and_names_round_trip() {

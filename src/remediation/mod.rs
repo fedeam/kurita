@@ -23,6 +23,8 @@
 //!   result is committed, and [`Slot::decide`] runs the core's `decide` with the slot's own
 //!   counts, so the holder decides one Incident at a time and no decision spends room another
 //!   already spent.
+//! - [`proposed_event`] makes, from a record's body, the body of the one core Event that shows a
+//!   proposal to a person (0008 point 10), or none for `none` and `needs-human`.
 //!
 //! The writer's rules (the reference page lists them): kurita creates only the name derived from
 //! the Incident's, only while its count is below [`CAP`]; decides only Incidents younger than 6
@@ -33,6 +35,7 @@
 //! and no mode but `proposed` exists.
 
 mod context;
+mod event;
 mod ledger;
 mod record;
 mod time;
@@ -43,6 +46,10 @@ mod tests;
 pub use context::{
     ApiVersion, ContextError, Fingerprint, IncidentName, Kind, MAX_API_VERSION, MAX_KIND,
     RecordContext, Target,
+};
+pub use event::{
+    DETECTION_NAMES, EVENT_COMPONENT, EVENT_NAME_SUFFIX, EVENT_REASON, EVENT_TYPE,
+    INSPECT_COMMANDS, MAX_EVENT_NAME, NOTE_BYTES, NOTE_COMMON, NOTES, event_name, proposed_event,
 };
 pub use ledger::{
     CAP, Create, CreateResult, DELETION_BYTES, Deletion, ENTRY_BYTES, Ledger, ListReader, Listing,

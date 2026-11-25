@@ -110,6 +110,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([The Incident source](docs/reference/incident-source.md)). It counts nothing and logs nothing.
   The binary does not change; no crate is added.
 - `kurita_incidents_ignored_total` gets the parse's six reasons and the source's `too-large`.
+- The `Proposed` Event, as a library nothing runs before
+  [ADR 0008](docs/adr/0008-contract-with-kausa.md) is accepted: from a Remediation's create body,
+  the body of one core `v1` Event about the target, only for a proposal (`inspect` or an acting
+  id), with a name derived from the record's, a fixed note per action within 1024 bytes and, for
+  `inspect`, a fixed read-only command with every value single-quoted
+  ([The `Proposed` Event](docs/reference/proposed-event.md)). It adds no dependency.
+- ADR 0008 point 10 says the Event is a core `v1` Event whose `involvedObject` is the target, and
+  that `none` and `needs-human` get none, with the cost: a person who watches only Events does not
+  see a `needs-human`.
 
 ### Changed
 

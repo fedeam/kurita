@@ -74,6 +74,8 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
 - [The Remediation resource](reference/remediation-resource.md): the record kurita writes for
   every outcome, its schema and CEL rules, how the proposal budget is counted from it, and the
   requests kurita would send about it and its Event.
+- [The `Proposed` Event](reference/proposed-event.md): the Event that shows a proposal to a
+  person, its fields and their sources, its name, each note, and the fixed `inspect` commands.
 - [Metrics and logs](reference/metrics-and-logs.md): what kurita would expose about itself, its
   metrics, their endpoint, the log line and the arguments of `kurita run`.
 - [Leader election](reference/leader-election.md): how the one replica that proposes would be

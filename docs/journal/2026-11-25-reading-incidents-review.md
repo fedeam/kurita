@@ -1,4 +1,4 @@
-# 2026-11-25 — The Incident reader, the metrics, the election, the requests and the source
+# 2026-11-25 — The Incident reader, the metrics, the election, the requests, the source, the Event
 
 ## Request: the Incident reader's review
 
@@ -478,3 +478,88 @@ Not verified:
 
 - how much of a page hyper buffers while the source is not polled;
 - whether an API server stores and serves back an Incident nested deeper than 64 levels.
+
+## The `Proposed` Event
+
+Later the same day: the body of the Event that shows a proposal to a person, 0008 point 10, as
+pure code in `src/remediation/event.rs` that nothing calls
+([The `Proposed` Event](../reference/proposed-event.md)).
+
+- **What was done:** `proposed_event` makes, from the body `record` returns and a time the caller
+  passes, the body of one core `v1` Event about the target, or none; the note is one fixed text
+  per action in a constant table, and an `inspect`'s ends with its fixed command, which the
+  Remediation's reference page placed here. The tests write each action's body by hand, walk the
+  decision core's random worlds and hand-built records at the schema's bounds, pin the text
+  tables and compare them with the reference page, and fill the commands with the names that
+  look most like shell or flags.
+- **0008 point 10, edited in place** (it is `proposed`): "`regarding` the target" named the field
+  of `events.k8s.io/v1`; it now names the core `v1` Event and `involvedObject`. It says that only
+  a proposal gets an Event, and the cost.
+- **0006:** no line changed, and it needed an appended update (the correction round below). Its
+  point 8 lists what a person sees, which the record still carries for a `needs-human`; its
+  point 11 already grants `create` on core Events only.
+
+### Decisions
+
+- **Only a proposal gets an Event**, by `Action::spends_budget`, the rule that already decides
+  what counts in the budget. The cost: a person who watches only Events does not see a
+  `needs-human`, the budget's included; it is in the Remediation.
+- **A core `v1` Event with `eventTime` unset,** so the legacy validation applies and asks for no
+  reporting controller or instance, as kurita's permission (`create` on core Events) allows.
+- **The name is the record's with `.proposed`,** at most 43 characters, one per record. Anyone who
+  can create Events can take that name first; kurita's create then gets `409` and the record is
+  unaffected.
+- **The note is bounded at 1024 bytes,** `events.k8s.io`'s limit, though the core create does not
+  apply it, and is never cut: the longest, `inspect{node}` at the schema's maxima, is 873.
+- **No Event for an `inspect` pair the decision core does not make,** which the schema admits for
+  every `what` but `node`: no command was written for those pairs.
+
+### Follow-ups
+
+- The chart's kind test: create each action's Event with kurita's service account, check `201`,
+  the `409` of a second create, `kubectl describe` of the target and `kubectl get events`; run
+  each command as the reference page's "Not verified" says.
+
+### The correction round
+
+A review of the part found the following; each is fixed on the same branch.
+
+- **The `ci` image could not compile the tests:** two tests read
+  `docs/adr/0006-security-model-and-action-catalog.md` and `docs/reference/proposed-event.md`,
+  which `.dockerignore`, an allowlist, left out. It now lets exactly those two through, and
+  [Develop](../how-to/develop.md) says that any file a test reads must be listed there.
+- **An `inspect` that `record`'s own rules refuse got an Event:** an `inspect.object` of the
+  target's kind and name with another UID, which `agree` refuses as `TargetDiffers` and the
+  schema does not. The note would have named one UID and `involvedObject` carried the other. It
+  now gets none. The other rules of `agree` and `record` were checked: each is repeated by the
+  Event's parse, or the Event does not use the value it checks.
+- **Guards with no test:** the `deployment` guard, the order and duplicates of `differs`, the cap
+  on `pods` and each Pod's parse, `from` other than `Never`, the parses of `proposedAt`, of
+  `incident.uid` and of each name, and the refusal of a `reason` on a proposal each got a test
+  that fails without the guard. The reference page's example notes, its "Longest" figures and
+  its body are now compared with what the code gives, and the random worlds check that the
+  decision core reaches each of the seven `inspect` pairs and no other.
+- **What `proposed_event` takes is explicit:** the body kurita sent, not a Remediation read back
+  from the API server, which gets no Event; a test pins it.
+- **0008, edited in place:** point 10 states the exception of an `inspect` pair with no command;
+  the trust statement adds what a writer of Events can do with a forged command and what bounds
+  it, and no longer says a `needs-human` stays in the Event.
+- **0006 gets an appended update:** the sentence "0006: unchanged" above, as it stood before
+  this round, was wrong. Its update of 2026-11-24 reads as an Event per record, and its
+  `inspect` row says the command is fixed per `what`; an appended update says only a proposal
+  gets an Event and that the command is fixed per pair of `what` and object kind, filled with
+  values the schema validated. No existing line changed.
+- **The reference page:** it says per command whether it checks the UID, and what a reader does
+  when it does not; it drops `D010` from `pod-events`, which that row never proposes; it says who
+  can write Remediations as 0008 does.
+
+### Not verified
+
+- The `ci` image was not built here; `.dockerignore` was checked by applying its patterns to the
+  tracked files and comparing the result with every file the code and the tests read.
+- Nothing ran against an API server.
+- The Kubernetes sources cited were read, not run.
+- Whether `kubectl logs --previous --all-containers` shows the crashing container's log when
+  another container of the Pod has no previous instance (an init container, or a sidecar that
+  never restarted), or stops at that container's error. Nobody ran it. Test: in kind, a Pod with
+  an init container and a crash-looping main container.

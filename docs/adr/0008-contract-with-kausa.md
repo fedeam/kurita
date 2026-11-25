@@ -677,10 +677,21 @@ applies. kausa still notifies.
 
 ### 10. The `Proposed` Event
 
-After a successful create, kurita writes one Event, reason `Proposed`, `regarding` the target, with
-a fixed note per action filled only with values the schema of point 2 validated. It is a notice
-for people, never the source of truth: anyone who can create Events can write one that looks like
-it (0006 point 8).
+After a successful create whose action spends the budget (`inspect` or an acting id, the rule of
+point 8), kurita writes one core `v1` Event whose `involvedObject` is the target, reason
+`Proposed`, with a fixed note per action filled only with values the schema of point 2 validated;
+an `inspect`'s note ends with its fixed command. Only a proposal gets one: a `none` or
+`needs-human` record gets no Event. One proposal gets none either: an `inspect` whose pair of
+`what` and object kind is not one of the seven with a fixed command, which the schema admits with
+every `what` but `node`. No command was written for such a pair, since the decision core makes only
+the seven; a pair added to the core comes with its command, and a test over the core's random
+worlds fails when a pair the core makes has none. The cost: a person who watches only Events does
+not see a `needs-human`, the budget's included; it is only in the Remediation. The Event is
+created once under a name derived from the record's, never patched, with no series. It is a
+notice for people, never the source of truth: anyone who can create Events can write one that
+looks like it (0006 point 8), under its name before kurita included, with any command (the trust
+statement). Its fields, name, notes and commands are in
+[The `Proposed` Event](../reference/proposed-event.md).
 
 ### 11. Who supplies each item
 
@@ -863,6 +874,16 @@ owner kausa holds for a Pod of N it has seen.
   confirms; `needs-human{unreadable}` for a read that fails; and, once the read confirms the
   failure, `needs-human{cooldown}` or `needs-human{budget}` and the row's own outcomes, such as
   `inspect`.
+- **And a forged command:** it can create an Event under the name of the `Proposed` Event before
+  kurita does, since the name follows from the Incident's (point 10), or another Event with
+  `source.component: kurita`, and write any command after "To look, run:". The genuine commands
+  include shell pipelines, and `node`'s is meant for a person who can read Nodes, so a forged
+  command can look like a genuine one and be read by someone with more permissions than its writer.
+  This is what such a writer can write; no forged command was run here. The record does not hold
+  the command. What bounds it: the Remediation is the source of truth (point 10), and each command
+  is fixed per pair of `inspect.what` and object kind on
+  [The `Proposed` Event](../reference/proposed-event.md#the-commands), so a person builds the
+  command from the record's `spec.inspect` and that page, never from an Event.
 - **What it chooses, and what it reaches:** every object it chooses, and every "kurita proposed
   needs-human" it gets sent, is in N; an Event alone never yields an acting id, since kurita
   records one only after a live read confirms the target's UID (point 2). Outside N it reaches
@@ -875,8 +896,9 @@ owner kausa holds for a Pod of N it has seen.
      confirms the failure come before the budget, and kausa sends each, so 30 such Incidents an
      hour at the default, one every 3,600 / 30 = 120 seconds, keep kausa from sending a
      `remediation` message about kurita's proposals in any namespace at that rate or a little
-     above it (kausa's bound is a rolling 60 minutes: "Not verified"). The proposal stays in the
-     Remediation and in the `Proposed` Event (point 10).
+     above it (kausa's bound is a rolling 60 minutes: "Not verified"). The outcome stays in the
+     Remediation, and, when it is a proposal (`inspect` or an acting id), in the `Proposed` Event
+     too (point 10); a `needs-human` is in the Remediation only.
   3. kurita's cluster budget of 60 an hour, at most 10 of it from N. The outcomes kurita gives
      before a live read are `needs-human` and count in no window (point 8), so they do not fill
      it. An `inspect` kurita gives after its live read confirmed a failing object of N counts in

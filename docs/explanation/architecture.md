@@ -91,7 +91,11 @@ from the listed Remediations exist as code that nothing calls: [The Remediation
 resource](../reference/remediation-resource.md) has the schema, its CEL rules, the writer's rules
 and the ledger's. Its create is the claim: one Remediation per Incident, named after it, so two
 replicas cannot both decide the same Incident. The proposal budget is counted from the records,
-by the time the API server gave them, so a restart does not refill it.
+by the time the API server gave them, so a restart does not refill it. The body of the
+`Proposed` Event that shows a proposal to a person is made from the Remediation's, also as code
+that nothing calls: one core Event per proposal, none for `none` or `needs-human`, with a fixed
+note per action and, for `inspect`, a fixed read-only command; it is a notice, and the
+Remediation stays the source of truth ([The `Proposed` Event](../reference/proposed-event.md)).
 
 **Decided in [0001](../adr/0001-scope-and-positioning.md):** a fixed table comes before any
 model. Each kind of incident has its allowed actions and their preconditions, written

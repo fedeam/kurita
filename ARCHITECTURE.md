@@ -8,12 +8,12 @@ how to work in this repository is in [AGENTS.md](AGENTS.md).
 Status as of 2026-11-25: a repository skeleton. The binary prints its version or a short help and
 exits, and nothing running reads a cluster, so there is no flow to draw. The library holds the
 decision core, the parse of kausa's Incidents and the live reads that feed it, and the record of
-the core's outcome (the Remediation's body, the budget ledger and the sweep's selection): the
-core, the parse and the record implement [ADR 0008](docs/adr/0008-contract-with-kausa.md) as
-merged, while 0008 is `proposed` ([Reading incidents](docs/reference/reading-incidents.md)), and
-the live reads make, for one incident, the `get` and `list` requests its row uses
-([Live reads](docs/reference/live-reads.md)). Since 2026-11-25 it also holds what kurita will
-expose about itself: the arguments of `kurita run`, the metrics and their endpoint, and the log
+the core's outcome (the Remediation's body, the budget ledger, the sweep's selection and the
+`Proposed` Event's body): the core, the parse and the record implement
+[ADR 0008](docs/adr/0008-contract-with-kausa.md) as merged, while 0008 is `proposed`
+([Reading incidents](docs/reference/reading-incidents.md)), and the live reads make, for one
+incident, the `get` and `list` requests its row uses ([Live reads](docs/reference/live-reads.md)).
+Since 2026-11-25 it also holds what kurita will expose about itself: the arguments of `kurita run`, the metrics and their endpoint, and the log
 line ([Metrics and logs](docs/reference/metrics-and-logs.md)), and the election of the one
 replica that proposes, on one Lease ([Leader election](docs/reference/leader-election.md)),
 and the requests kurita sends about its record and its Event
@@ -47,12 +47,13 @@ is accepted.
 | `src/live_reads/gitops.rs` | `managed_by` (ADR 0006 §6): the markers of the target and its owners, through ReplicaSets, Deployments and Jobs only, with a bounded walk | A marker or the walk changes (an ADR first) |
 | `src/live_reads/tests.rs` | The request-level tests against a fake API service (no network but one loopback test of kube's retry layer): the read plan of every detection, checked request by request and against the core with every read made, the permissions of every request, the pagination, the timeouts, the deadline and the failures | Any of the above changes |
 | `tests/memory.rs` | The memory bound of the live reads ([Live reads](docs/reference/live-reads.md), Memory): a counting global allocator caps the heap at the stated bound while the reads map the shapes that expand most, at the caps | A cap, the value budget or what the reads keep changes |
-| `src/remediation/mod.rs` | The record of a decision (ADR 0008 points 2, 3 and 8, proposed): the public re-exports and the writer's rules ([The Remediation resource](docs/reference/remediation-resource.md)) | A rule of the record changes (0008 first) |
+| `src/remediation/mod.rs` | The record of a decision (ADR 0008 points 2, 3 and 8, proposed): the public re-exports, the body of the `Proposed` Event's create among them, and the writer's rules ([The Remediation resource](docs/reference/remediation-resource.md)) | A rule of the record changes (0008 first) |
 | `src/remediation/context.rs` | `RecordContext`: what the record needs and the `Decision` does not carry (the Incident's name, UID and fingerprint, the namespace, the target, `proposedAt`), each validated; the record's name derived from the Incident's; `Target::object_kind`, the library's one mapping from an `apiVersion` and `kind` to the core's `ObjectKind` | kausa's Incident or 0008 point 2 changes |
 | `src/remediation/record.rs` | The mapping, reached only through `Slot::decide`: a decision and its context to the create body, or a closed `Refused`; the CEL rules of the schema as `Rule`, with their texts and `check`, their Rust mirror | The schema or the vocabulary changes (an ADR first) |
 | `src/remediation/ledger.rs` | `ListReader`, which walks one list item by item so the wiring can read it page by page; `Ledger`: the budget's three counts from that list and kurita's own creates and deletes, the cap, the claimed names, the bounds and memory arithmetic, `reserve`/`Slot`/`Create` (one decision at a time, by borrowing; the slot runs the core's `decide` with its own counts), and the sweep's selection, from a ledger or from a list too long for one | A counting, cap or retention rule changes (0008 first) |
+| `src/remediation/event.rs` | `proposed_event`: a record's create body and a time to the body of the `Proposed` core Event's create (0008 point 10), or none for `none`, `needs-human`, an `inspect` whose pair has no fixed command, and a body that is not one `record` returns; the Event's name, the note's bound and the fixed texts as constant tables (`NOTES`, `NOTE_COMMON`, `INSPECT_COMMANDS`, `DETECTION_NAMES`) ([The `Proposed` Event](docs/reference/proposed-event.md)) | A note, a command or a field of the Event changes (the reference page in the same change) |
 | `src/remediation/time.rs` | `Time`: UTC `YYYY-MM-DDTHH:MM:SSZ` with `std` only, and the windows in seconds | Never, unless the format changes |
-| `src/remediation/tests.rs`, `src/remediation/tests/` | The ledger's cases of 0008 point 8, the schema read from its file and walked, the mapping against a hand-written allowed table in `src/remediation/tests/mapping.rs`, and randomized checks with an in-tree SplitMix64 | Any of the above changes; the allowed table only when an ADR changes the catalogue |
+| `src/remediation/tests.rs`, `src/remediation/tests/` | The ledger's cases of 0008 point 8, the schema read from its file and walked, the mapping against a hand-written allowed table in `src/remediation/tests/mapping.rs`, the `Proposed` Event's bodies written by hand, its text tables pinned and compared with the reference page, and randomized checks with an in-tree SplitMix64 | Any of the above changes; the allowed table only when an ADR changes the catalogue |
 | `src/cli/mod.rs` | `parse_run`: the arguments of `kurita run` and `POD_NAME` to a `RunConfig` (the Lease, this replica's identity, the namespaces, `remediations.days`, the extra GitOps marker keys, the metrics address), each validated with its bound, or one `UsageError` with a fixed text and the argument cut and escaped by `shown`; the flags and their defaults, each from an ADR point (0008 point 12). The binary does not route `run` yet | A flag, a bound or a default changes (an ADR first; [Metrics and logs](docs/reference/metrics-and-logs.md) in the same change) |
 | `src/cli/tests.rs` | Every usage error with its exact text, every flag at its bounds, the defaults, hostile arguments (invalid UTF-8, 10,000 bytes, every character that is not ASCII graphic or space escaped) | Any of the above changes |
 | `src/metrics/mod.rs` | The registry: the families in their order, each label's closed list, typed `Counter`, `Flag` and `Gauge` whose label values are constants (no value from the cluster can name a series), `Metrics` and its rendering in the Prometheus text format with every series at 0 from the start; `answer` and `respond`, the `/metrics`, `/healthz` and `/readyz` endpoint over one `TcpStream`, within 1,024 bytes and 2 seconds each way. Not `Sync`; the caller bounds concurrent connections | A metric, a label value or the endpoint changes (0008 point 12 first, and [Metrics and logs](docs/reference/metrics-and-logs.md)) |
@@ -118,6 +119,10 @@ join this list as the code that keeps each one lands.
 9. **The record is pure and not called by the binary:** `src/remediation/` does no I/O, reads no
    clock (`now` is a parameter) and puts no free text in any value or error; it never makes a
    body that fails a CEL rule of the schema, and nothing runs it before ADR 0008 is accepted.
+   The `Proposed` Event is made only from a record's body that parses back and passes the CEL
+   mirror, only for an action that spends the budget, with a note of fixed text filled with
+   validated values, one line of ASCII within `NOTE_BYTES`, and `inspect` commands that only
+   read, every value single-quoted.
 10. **The reading of Incidents is pure and not called by the binary:** `src/incidents/` does no
     I/O, reads no clock (`now` is a parameter) and puts no free text in any value or error: an
     ignored Incident gives only a reason of a closed list and, when both are names, its namespace

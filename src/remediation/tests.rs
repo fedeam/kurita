@@ -19,6 +19,7 @@ use crate::decision::{
     ScalingActiveReason, TemplateDiff, TerminationReason, Uid, WaitingReason, decide,
 };
 
+mod event;
 mod ledger;
 mod mapping;
 mod random;

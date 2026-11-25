@@ -93,15 +93,16 @@ cargo run --locked -- --help
 checkout. The binary reads nothing and connects to nothing. The code is `src/main.rs` (the binary),
 the decision core under `src/decision/`, the parse of kausa's Incidents under `src/incidents/` and
 the live reads under `src/live_reads/`, which feed it, the record of its outcome under
-`src/remediation/`, the arguments of `kurita run` under `src/cli/`, the metrics and their endpoint
-under `src/metrics/`, the log line in `src/log.rs`, the leader election under `src/leader/` and the
-requests about the record under `src/record_requests/` (libraries the binary does not call yet),
-each with its unit tests: the core's are in `src/decision/tests.rs` and `src/decision/tests/`, the
-parse's in `src/incidents/tests.rs` and `src/incidents/tests/`, the live reads' in
-`src/live_reads/tests.rs`, and their memory bound in `tests/memory.rs`, the record's in
-`src/remediation/tests.rs` and `src/remediation/tests/`, which read the schema in
-`charts/kurita/files/`, the arguments' in `src/cli/tests.rs`, the metrics' in
-`src/metrics/tests.rs`, with the golden file `tests/golden/metrics.prom`, the log's in
+`src/remediation/`, with the body of the `Proposed` Event that shows a proposal, the arguments of
+`kurita run` under `src/cli/`, the metrics and their endpoint under `src/metrics/`, the log line in
+`src/log.rs`, the leader election under `src/leader/` and the requests about the record under
+`src/record_requests/` (libraries the binary does not call yet), each with its unit tests: the
+core's are in `src/decision/tests.rs` and `src/decision/tests/`, the parse's in
+`src/incidents/tests.rs` and `src/incidents/tests/`, the live reads' in `src/live_reads/tests.rs`,
+and their memory bound in `tests/memory.rs`, the record's in `src/remediation/tests.rs` and
+`src/remediation/tests/`, which read the schema in `charts/kurita/files/` and compare the Event's
+texts with `docs/reference/proposed-event.md`, the arguments' in `src/cli/tests.rs`, the metrics'
+in `src/metrics/tests.rs`, with the golden file `tests/golden/metrics.prom`, the log's in
 `src/log.rs`, the election's in `src/leader/tests.rs` and `src/leader/pure/tests.rs`, and the
 requests' in `src/record_requests/tests.rs`. `tests/cases/` holds the frozen measurement cases of
 [0007](docs/adr/0007-the-decider.md), which the build does not read.
