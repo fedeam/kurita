@@ -29,8 +29,8 @@ counters and gauges whose values are constants of those lists.
 | `kurita_events_created_total` | `result`: `created`, `exists`, `failed` | Creates of the `Proposed` Event (point 10) |
 | `kurita_leadership_changes_total` | `to`: `leader`, `standby` | Times this process became leader or stepped down to standby |
 | `kurita_lease_errors_total` | `call`: `get`, `patch` | Failed calls on the Lease; conflicts are not errors |
-| `kurita_watch_relists_total` | none | Lists of the Incidents after the first of a term (0008 bar 4) |
-| `kurita_watch_restarts_total` | none | Watches of the Incidents started again after one failed: an error, a refusal or a stream that went quiet, not the renewal at a watch's timeout (bar 4) |
+| `kurita_watch_relists_total` | none | Lists of the Incidents after the first of a term (0008 bar 4), but the list after a wait for `404` or `403` |
+| `kurita_watch_restarts_total` | none | Watches of the Incidents started again after one failed: an error, a refusal or an early end, not the renewal at a watch's timeout or at its lifetime of 330 s (bar 4) |
 
 A counter saturates at 2^64 − 1.
 
