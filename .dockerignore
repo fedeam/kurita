@@ -16,3 +16,7 @@
 !LICENSES/
 # The Remediation's schema, which the tests in src/remediation/ read.
 !charts/
+# The two documents whose text the tests in src/remediation/tests/event.rs compare with the code
+# (the_text_tables_are_pinned, the_reference_page_shows_the_same_text); not the rest of docs/.
+!docs/adr/0006-security-model-and-action-catalog.md
+!docs/reference/proposed-event.md

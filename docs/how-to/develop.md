@@ -15,9 +15,12 @@ answers on a loopback port. That test caps the heap at the memory bound of
 [Live reads](../reference/live-reads.md#memory) and prints, after each scenario, the highest heap
 so far, cumulative over the scenarios before it: an upper bound of each one's
 (`cargo test --locked --test memory` runs it alone; `cargo test` runs it too). The record's tests
-read the Remediation's schema in `charts/kurita/files/`. There is no chart and no cluster to test
-against yet, so there is no `helm`, `promtool` or kind step; they arrive with v0.1. The first build
-downloads the dependencies from crates.io.
+read the Remediation's schema in `charts/kurita/files/`, and those of the `Proposed` Event read
+`docs/adr/0006-security-model-and-action-catalog.md` and `docs/reference/proposed-event.md`.
+`.dockerignore` is an allowlist and the `ci` image gets only what it lets through, so a file a test
+reads must be listed there, or `cargo test` in the image does not compile. There is no chart and no
+cluster to test against yet, so there is no `helm`, `promtool` or kind step; they arrive with v0.1.
+The first build downloads the dependencies from crates.io.
 
 ## Before you start
 
