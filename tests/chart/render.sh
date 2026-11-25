@@ -1,0 +1,863 @@
+#!/usr/bin/env bash
+# Chart check: lints and renders charts/kurita in both RBAC scopes, with one and two replicas, with
+# the NetworkPolicy on and off, and with and without extra GitOps markers, and checks the rendered
+# objects against docs/reference/helm-chart.md: the exact set of objects, the exact rules of each
+# scope and of the Lease (a rule more or a verb more fails), that both scopes grant the same rules,
+# the "Never" list of docs/adr/0006-security-model-and-action-catalog.md point 11 and
+# docs/adr/0008-contract-with-kausa.md point 7, the bindings, the container's exact arguments and
+# environment, the Pod's security settings, the PodDisruptionBudget, the spread and the
+# NetworkPolicy, the CustomResourceDefinition (its schema equal to
+# charts/kurita/files/remediation-schema.json, its status subresource declared, no rule on it),
+# the reader ClusterRole, that nothing renders a Secret, a ConfigMap or a webhook, that the output
+# is ASCII, NOTES.txt, the chart's metadata, every refusal of kurita.validate with its exact
+# message, and that hostile values are refused or rendered inert.
+# Needs helm, jq, awk, sed and coreutils (shellcheck when installed), and never contacts a cluster
+# (KUBECONFIG points nowhere) or the network.
+# Run it from anywhere: tests/chart/render.sh. It prints one line per check and exits 1 if any
+# failed. HELM names the binary.
+# No pipefail: grep -q ends a pipe early, and its writer's SIGPIPE is not a failure.
+set -eu
+
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+CHART="$ROOT/charts/kurita"
+SCHEMA="$CHART/files/remediation-schema.json"
+HELM=${HELM:-helm}
+KUBE_VERSION=1.36.0
+RELEASE=kurita
+NAMESPACE=kurita-system
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+export KUBECONFIG=/nonexistent/kurita-chart-tests/kubeconfig
+FAILURES=0
+
+fail() {
+  echo "FAIL: $*" >&2
+  FAILURES=$((FAILURES + 1))
+}
+ok() { echo "ok: $*"; }
+# passed SINCE NAME: prints ok when no check failed since FAILURES was SINCE.
+passed() { if [ "$FAILURES" = "$1" ]; then ok "$2"; fi; }
+
+# render OUT ARGS...: helm template of the chart into OUT, its stderr into OUT.err. RELEASE_NAME
+# and CHART_DIR override the release and the chart.
+render() {
+  local out=$1
+  shift
+  "$HELM" template "${RELEASE_NAME:-$RELEASE}" "${CHART_DIR:-$CHART}" \
+    --kube-version "$KUBE_VERSION" --namespace "$NAMESPACE" "$@" >"$out" 2>"$out.err"
+}
+
+# A chart that turns YAML documents into JSON with Helm alone: each document of input.yaml, read
+# with fromYaml, is written as one JSON line. A document that is not valid YAML gives an object
+# with an Error key, which to_json refuses.
+YAML_DOCS="$WORK/yaml-docs"
+mkdir -p "$YAML_DOCS/templates"
+printf '%s\n' 'apiVersion: v2' 'name: yaml-docs' 'version: 0.0.0' >"$YAML_DOCS/Chart.yaml"
+cat >"$YAML_DOCS/templates/docs.yaml" <<'TEMPLATE'
+{{- range $doc := regexSplit "(?m)^---[ \t]*$" (.Files.Get "input.yaml") -1 }}
+{{- $o := fromYaml $doc }}
+{{- if $o }}
+# doc {{ $o | toJson }}
+{{- end }}
+{{- end }}
+TEMPLATE
+
+# to_json IN OUT: the documents of IN as one JSON array in OUT.
+to_json() {
+  cp "$1" "$YAML_DOCS/input.yaml"
+  "$HELM" template yaml-docs "$YAML_DOCS" >"$2.raw" 2>"$2.err" || return 1
+  sed -n 's/^# doc //p' "$2.raw" | jq -s . >"$2" || return 1
+  [ "$(jq '[.[] | select(has("Error"))] | length' "$2")" = 0 ] || return 1
+}
+
+# same NAME ACTUAL EXPECTED: fails NAME unless the two JSON texts are equal, keys sorted.
+same() {
+  local a e
+  a=$(printf '%s' "$2" | jq -S -c .) || { fail "$1: not JSON: $2"; return 0; }
+  e=$(printf '%s' "$3" | jq -S -c .)
+  [ "$a" = "$e" ] || fail "$1: got $a, expected $e"
+}
+
+# q FILE FILTER: the compact JSON of FILTER over the documents of FILE.
+q() { jq -c "$2" "$1"; }
+
+# The rules of 0006 point 11 and 0008 point 7, in the order of kurita.rules.
+RULES='[
+  {"apiGroups": [""], "resources": ["pods"], "verbs": ["get", "list"]},
+  {"apiGroups": ["apps"], "resources": ["deployments"], "verbs": ["get"]},
+  {"apiGroups": ["apps"], "resources": ["replicasets"], "verbs": ["get", "list"]},
+  {"apiGroups": ["batch"], "resources": ["jobs"], "verbs": ["get"]},
+  {"apiGroups": [""], "resources": ["persistentvolumeclaims"], "verbs": ["get"]},
+  {"apiGroups": ["autoscaling"], "resources": ["horizontalpodautoscalers"], "verbs": ["get"]},
+  {"apiGroups": [""], "resources": ["events"], "verbs": ["create"]},
+  {"apiGroups": ["kausa.fedeam.com"], "resources": ["incidents"], "verbs": ["list", "watch"]},
+  {"apiGroups": ["kurita.fedeam.com"], "resources": ["remediations"],
+   "verbs": ["create", "list", "delete"]}
+]'
+# lease_rules FULLNAME: the one rule of the Lease's Role.
+lease_rules() {
+  printf '[{"apiGroups": ["coordination.k8s.io"], "resources": ["leases"],
+    "resourceNames": ["%s-leader"], "verbs": ["get", "patch"]}]' "$1"
+}
+READER_RULES='[{"apiGroups": ["kurita.fedeam.com"], "resources": ["remediations"],
+  "verbs": ["get", "list", "watch"]}]'
+
+# The "Never" list, over every rule bound to kurita's ServiceAccount (stdin: the documents). Each
+# output line is a broken rule.
+# shellcheck disable=SC2016 # a jq program, not shell
+NEVER='
+  def workloads: ["pods", "deployments", "replicasets", "jobs", "statefulsets", "daemonsets",
+    "cronjobs", "replicationcontrollers", "persistentvolumeclaims", "horizontalpodautoscalers"];
+  def writes: ["create", "update", "patch", "delete", "deletecollection"];
+  .[] | select(.kind == "ClusterRole" or .kind == "Role")
+  | select(.metadata.name | endswith("-remediation-reader") | not)
+  | .metadata.name as $role | .rules[] | . as $r
+  | (if ($r.apiGroups + $r.resources + $r.verbs) | any(. == "*") then "a wildcard" else empty end),
+    ($r.resources[] | select(test("/")) | "the subresource \(.)"),
+    ($r.resources[] | select(. == "secrets" or . == "configmaps" or . == "nodes")
+      | "the resource \(.)"),
+    (if ($r.resources | index("events")) and ($r.verbs | any(. == "get" or . == "list" or
+      . == "watch")) then "a read of Events" else empty end),
+    (if ($r.resources | any(. as $x | workloads | index($x))) and ($r.verbs | index("watch"))
+      then "watch on a workload" else empty end),
+    (if ($r.resources | any(. as $x | workloads | index($x))) and
+      ($r.verbs | any(. as $v | writes | index($v))) then "a write on a workload" else empty end),
+    (if ($r.resources | index("incidents")) and ($r.verbs | any(. != "list" and . != "watch"))
+      then "a verb on incidents other than list and watch" else empty end),
+    (if ($r.resources | index("remediations")) and ($r.verbs | any(. == "update" or
+      . == "patch" or . == "deletecollection" or . == "get" or . == "watch"))
+      then "a verb on remediations other than create, list and delete" else empty end),
+    (if ($r.resources | index("leases")) and (($r.resourceNames // []) | length) != 1
+      then "a Lease rule without exactly one resourceNames" else empty end),
+    (if ($r.resources | index("leases")) and ($r.verbs | any(. != "get" and . != "patch"))
+      then "a verb on the Lease other than get and patch" else empty end)
+  | "\($role): \(.)"'
+
+# expected_objects SCOPE REPLICAS NP FULLNAME NAMESPACE...: Kind|namespace|name of every object,
+# sorted.
+expected_objects() {
+  local scope=$1 replicas=$2 np=$3 full=$4 ns
+  shift 4
+  {
+    echo "ServiceAccount|$NAMESPACE|${SA_NAME:-$full}"
+    echo "Lease|$NAMESPACE|$full-leader"
+    echo "Role|$NAMESPACE|$full-leader"
+    echo "RoleBinding|$NAMESPACE|$full-leader"
+    echo "CustomResourceDefinition||remediations.kurita.fedeam.com"
+    echo "ClusterRole||$full-remediation-reader"
+    echo "Deployment|$NAMESPACE|$full"
+    echo "Service|$NAMESPACE|$full-metrics"
+    if [ "$scope" = cluster ]; then
+      echo "ClusterRole||$full"
+      echo "ClusterRoleBinding||$full"
+    else
+      for ns in "$@"; do
+        echo "Role|$ns|$full"
+        echo "RoleBinding|$ns|$full"
+      done
+    fi
+    if [ "$replicas" = 2 ]; then echo "PodDisruptionBudget|$NAMESPACE|$full"; fi
+    if [ "$np" = on ]; then echo "NetworkPolicy|$NAMESPACE|$full"; fi
+  } | sort
+}
+
+CIDRS='{192.0.2.1/32,2001:db8::1/128}'
+NP_ON=(--set networkPolicy.enabled=true --set "networkPolicy.apiServer.cidrs=$CIDRS")
+SELECTOR='{"app.kubernetes.io/name": "kurita", "app.kubernetes.io/instance": "kurita"}'
+
+# check_objects NAME JSON SCOPE REPLICAS NP FULLNAME NAMESPACE...: the exact set of objects, and no
+# Secret, ConfigMap or webhook among them.
+check_objects() {
+  local name=$1 json=$2
+  shift 2
+  jq -r '.[] | "\(.kind)|\(.metadata.namespace // "")|\(.metadata.name)"' "$json" | sort \
+    >"$json.objects"
+  expected_objects "$@" >"$json.objects-expected"
+  diff -u "$json.objects-expected" "$json.objects" >"$json.objects-diff" ||
+    fail "$name: the objects are not the expected ones: $(cat "$json.objects-diff")"
+}
+
+# check_text NAME FILE: nothing in the raw render names a Secret, a ConfigMap or a webhook, and the
+# text is ASCII.
+check_text() {
+  local name=$1 file=$2
+  local kinds='Secret|ConfigMap|MutatingWebhookConfiguration|ValidatingWebhookConfiguration'
+  kinds="$kinds|ValidatingAdmissionPolicy|ValidatingAdmissionPolicyBinding|MutatingAdmissionPolicy"
+  kinds="$kinds|APIService"
+  if grep -Eq "^kind: *($kinds)\$" "$file"; then
+    fail "$name: renders a Secret, a ConfigMap, a webhook or an APIService"
+  fi
+  if grep -Eiq 'secretKeyRef|configMapKeyRef|secretName|configMap:|envFrom|webhook' "$file"; then
+    fail "$name: refers to a Secret, a ConfigMap or a webhook"
+  fi
+  [ "$(LC_ALL=C tr -d '\011\012\040-\176' <"$file" | wc -c | tr -d ' ')" = 0 ] ||
+    fail "$name: the render is not printable ASCII"
+}
+
+# check_render NAME SCOPE REPLICAS NP MARKERS NAMESPACES: one render of the matrix, MARKERS and
+# NAMESPACES comma-separated (empty for none), and every check of its objects.
+check_render() {
+  local name=$1 scope=$2 replicas=$3 np=$4 markers=$5 list=$6
+  local out="$WORK/render-$name" since=$FAILURES ns
+  local values=(--set "rbac.scope=$scope")
+  local IFS=,
+  # shellcheck disable=SC2206 # split on commas on purpose
+  local namespaces=($list) marker_list=($markers)
+  unset IFS
+  if [ "$scope" = namespaced ]; then values+=(--set "rbac.namespaces={$list}"); fi
+  if [ "$replicas" = 2 ]; then values+=(--set replicaCount=2); fi
+  if [ "$np" = on ]; then values+=("${NP_ON[@]}"); fi
+  if [ -n "$markers" ]; then values+=(--set "gitops.extraMarkers={$markers}"); fi
+  if ! render "$out" "${values[@]}"; then
+    fail "$name does not render: $(cat "$out.err")"
+    return 0
+  fi
+  if ! to_json "$out" "$out.json"; then
+    fail "$name: the render is not valid YAML: $(cat "$out.json.err" 2>/dev/null)"
+    return 0
+  fi
+  local json="$out.json"
+  check_objects "$name" "$json" "$scope" "$replicas" "$np" kurita \
+    ${namespaces[@]+"${namespaces[@]}"}
+  check_text "$name" "$out"
+
+  # The rules: every Role or ClusterRole named kurita has exactly RULES, and the one rule of the
+  # Lease's Role; the "Never" list holds.
+  local roles
+  roles=$(q "$json" '[.[] | select((.kind == "Role" or .kind == "ClusterRole") and
+    .metadata.name == "kurita")]')
+  if [ "$scope" = cluster ]; then
+    [ "$(printf '%s' "$roles" | jq '[.[] | select(.kind == "ClusterRole")] | length')" = 1 ] ||
+      fail "$name: not exactly one ClusterRole named kurita"
+  fi
+  [ "$(printf '%s' "$roles" | jq 'length')" -ge 1 ] || fail "$name: no Role or ClusterRole kurita"
+  # A loop that reads a pipe would run in a subshell, where fail does not count.
+  while IFS= read -r rules; do
+    same "$name: the rules" "$rules" "$RULES"
+  done < <(printf '%s' "$roles" | jq -c '.[].rules')
+  printf '%s' "$roles" | jq -c '.[0].rules' >"$WORK/rules-$name"
+  same "$name: the Lease's rule" \
+    "$(q "$json" '.[] | select(.kind == "Role" and .metadata.name == "kurita-leader") | .rules')" \
+    "$(lease_rules kurita)"
+  jq -r "$NEVER" "$json" >"$out.never"
+  [ ! -s "$out.never" ] || fail "$name: breaks the Never list: $(cat "$out.never")"
+  [ "$(q "$json" '[.[] | select(.kind == "Role" or .kind == "ClusterRole") | .rules[] |
+      (.apiGroups + .resources + .verbs + (.resourceNames // []))[] | select(test("[*/]"))]
+      | length')" = 0 ] || fail "$name: a rule names a wildcard or a subresource"
+
+  # The bindings: every one binds kurita's ServiceAccount, and nothing else, to the chart's roles.
+  same "$name: the bindings' subjects" \
+    "$(q "$json" '[.[] | select(.kind == "RoleBinding" or .kind == "ClusterRoleBinding")
+      | .subjects] | unique')" \
+    "[[{\"kind\": \"ServiceAccount\", \"name\": \"kurita\", \"namespace\": \"$NAMESPACE\"}]]"
+  same "$name: the bindings' roles" \
+    "$(q "$json" '[.[] | select(.kind == "RoleBinding" or .kind == "ClusterRoleBinding")
+      | "\(.kind)|\(.metadata.namespace // "")|\(.metadata.name)|\(.roleRef.apiGroup)|"
+        + "\(.roleRef.kind)|\(.roleRef.name)"]
+      | sort')" \
+    "$(
+      {
+        echo "RoleBinding|$NAMESPACE|kurita-leader|rbac.authorization.k8s.io|Role|kurita-leader"
+        if [ "$scope" = cluster ]; then
+          echo "ClusterRoleBinding||kurita|rbac.authorization.k8s.io|ClusterRole|kurita"
+        else
+          for ns in "${namespaces[@]}"; do
+            echo "RoleBinding|$ns|kurita|rbac.authorization.k8s.io|Role|kurita"
+          done
+        fi
+      } | jq -R . | jq -s 'sort'
+    )"
+
+  # The Lease: empty spec, in the release namespace.
+  same "$name: the Lease" \
+    "$(q "$json" '[.[] | select(.kind == "Lease")
+      | {apiVersion, ns: .metadata.namespace, spec}]')" \
+    "[{\"apiVersion\": \"coordination.k8s.io/v1\", \"ns\": \"$NAMESPACE\", \"spec\": {}}]"
+
+  # The Deployment.
+  local expected_args=(run --leader-lease "$NAMESPACE/kurita-leader")
+  for ns in ${namespaces[@]+"${namespaces[@]}"}; do expected_args+=(--namespace "$ns"); done
+  expected_args+=(--remediation-days 7)
+  for m in ${marker_list[@]+"${marker_list[@]}"}; do expected_args+=(--gitops-marker "$m"); done
+  expected_args+=(--metrics-address '[::]:9090')
+  local deploy pod container
+  deploy=$(q "$json" '[.[] | select(.kind == "Deployment")][0]')
+  pod=$(printf '%s' "$deploy" | jq -c '.spec.template.spec')
+  container=$(printf '%s' "$pod" | jq -c '.containers[0]')
+  same "$name: the container's arguments" "$(printf '%s' "$container" | jq -c '.args')" \
+    "$(printf '%s\n' "${expected_args[@]}" | jq -R . | jq -s -c .)"
+  same "$name: the container's environment" "$(printf '%s' "$container" | jq -c '.env')" \
+    '[{"name": "POD_NAME", "valueFrom": {"fieldRef": {"fieldPath": "metadata.name"}}}]'
+  same "$name: the container's fields" "$(printf '%s' "$container" | jq -c 'keys')" \
+    '["args", "env", "image", "imagePullPolicy", "livenessProbe", "name", "ports",
+      "readinessProbe", "resources", "securityContext"]'
+  same "$name: the container" "$(printf '%s' "$container" | jq -c '{name, image, imagePullPolicy,
+      ports, livenessProbe, readinessProbe, securityContext, resources}')" \
+    '{"name": "kurita", "image": "ghcr.io/fedeam/kurita:0.1.0-dev",
+      "imagePullPolicy": "IfNotPresent",
+      "ports": [{"name": "metrics", "containerPort": 9090, "protocol": "TCP"}],
+      "livenessProbe": {"httpGet": {"path": "/healthz", "port": "metrics"}, "periodSeconds": 20,
+        "timeoutSeconds": 3},
+      "readinessProbe": {"httpGet": {"path": "/readyz", "port": "metrics"}, "periodSeconds": 10,
+        "timeoutSeconds": 3},
+      "securityContext": {"allowPrivilegeEscalation": false, "readOnlyRootFilesystem": true,
+        "capabilities": {"drop": ["ALL"]}},
+      "resources": {"requests": {"cpu": "10m", "memory": "48Mi"},
+        "limits": {"cpu": "200m", "memory": "256Mi"}}}'
+  local affinity='null'
+  if [ "$replicas" = 2 ]; then
+    affinity="{\"podAntiAffinity\": {\"preferredDuringSchedulingIgnoredDuringExecution\": [
+      {\"weight\": 100, \"podAffinityTerm\": {\"topologyKey\": \"kubernetes.io/hostname\",
+        \"labelSelector\": {\"matchLabels\": $SELECTOR}}}]}}"
+  fi
+  same "$name: the Pod" "$(printf '%s' "$pod" | jq -c '{keys: keys, serviceAccountName,
+      automountServiceAccountToken, securityContext, containers: (.containers | length),
+      affinity}')" \
+    "{\"keys\": [$([ "$replicas" = 2 ] && printf '"affinity", ')\"automountServiceAccountToken\",
+        \"containers\", \"securityContext\", \"serviceAccountName\"],
+      \"serviceAccountName\": \"kurita\", \"automountServiceAccountToken\": true,
+      \"securityContext\": {\"runAsNonRoot\": true, \"runAsUser\": 65532, \"runAsGroup\": 65532,
+        \"seccompProfile\": {\"type\": \"RuntimeDefault\"}},
+      \"containers\": 1, \"affinity\": $affinity}"
+  same "$name: the Deployment's spec" "$(printf '%s' "$deploy" | jq -c '.spec | {replicas,
+      strategy, revisionHistoryLimit, selector, labels: .template.metadata.labels}')" \
+    "{\"replicas\": $replicas, \"strategy\": {\"type\": \"Recreate\"}, \"revisionHistoryLimit\": 3,
+      \"selector\": {\"matchLabels\": $SELECTOR}, \"labels\": $SELECTOR}"
+
+  # The PodDisruptionBudget, with two replicas.
+  if [ "$replicas" = 2 ]; then
+    same "$name: the PodDisruptionBudget" \
+      "$(q "$json" '.[] | select(.kind == "PodDisruptionBudget") | .spec')" \
+      "{\"maxUnavailable\": 1, \"unhealthyPodEvictionPolicy\": \"AlwaysAllow\",
+        \"selector\": {\"matchLabels\": $SELECTOR}}"
+  fi
+
+  # The NetworkPolicy.
+  if [ "$np" = on ]; then
+    same "$name: the NetworkPolicy" \
+      "$(q "$json" '.[] | select(.kind == "NetworkPolicy") | .spec')" \
+      "{\"podSelector\": {\"matchLabels\": $SELECTOR}, \"policyTypes\": [\"Ingress\", \"Egress\"],
+        \"ingress\": [{\"ports\": [{\"port\": 9090, \"protocol\": \"TCP\"}]}],
+        \"egress\": [
+          {\"ports\": [{\"port\": 53, \"protocol\": \"UDP\"},
+                       {\"port\": 53, \"protocol\": \"TCP\"}]},
+          {\"to\": [{\"ipBlock\": {\"cidr\": \"192.0.2.1/32\"}},
+                    {\"ipBlock\": {\"cidr\": \"2001:db8::1/128\"}}],
+           \"ports\": [{\"port\": 6443, \"protocol\": \"TCP\"}]}]}"
+  fi
+
+  # The Service.
+  same "$name: the Service" "$(q "$json" '.[] | select(.kind == "Service") | .spec')" \
+    "{\"type\": \"ClusterIP\", \"selector\": $SELECTOR,
+      \"ports\": [{\"name\": \"metrics\", \"port\": 9090, \"targetPort\": \"metrics\",
+        \"protocol\": \"TCP\"}]}"
+
+  # The CustomResourceDefinition and its reader.
+  local crd
+  crd=$(q "$json" '.[] | select(.kind == "CustomResourceDefinition")')
+  if [ "$(printf '%s' "$crd" | jq -S -c '.spec.versions[0].schema.openAPIV3Schema')" != \
+    "$(jq -S -c . "$SCHEMA")" ]; then
+    fail "$name: the CustomResourceDefinition's schema is not the schema file's"
+  fi
+  same "$name: the CustomResourceDefinition" "$(printf '%s' "$crd" | jq -c '{
+      annotations: .metadata.annotations, spec: (.spec | .versions |= map(del(.schema)))}')" \
+    '{"annotations": null, "spec": {"group": "kurita.fedeam.com", "scope": "Namespaced",
+      "names": {"kind": "Remediation", "listKind": "RemediationList", "plural": "remediations",
+        "singular": "remediation"},
+      "conversion": {"strategy": "None"},
+      "versions": [{"name": "v1alpha1", "served": true, "storage": true,
+        "subresources": {"status": {}},
+        "additionalPrinterColumns": [
+          {"name": "Detection", "type": "string", "jsonPath": ".spec.incident.detection"},
+          {"name": "Kind", "type": "string", "jsonPath": ".spec.target.kind"},
+          {"name": "Target", "type": "string", "jsonPath": ".spec.target.name"},
+          {"name": "Action", "type": "string", "jsonPath": ".spec.action"},
+          {"name": "Reason", "type": "string", "jsonPath": ".spec.reason"},
+          {"name": "Age", "type": "date", "jsonPath": ".metadata.creationTimestamp"}]}]}}'
+  same "$name: the reader ClusterRole" \
+    "$(q "$json" '.[] | select(.kind == "ClusterRole" and
+      .metadata.name == "kurita-remediation-reader") | {rules, aggregate: (.metadata.labels
+      | with_entries(select(.key | startswith("rbac.authorization.k8s.io/"))))}')" \
+    "{\"rules\": $READER_RULES,
+      \"aggregate\": {\"rbac.authorization.k8s.io/aggregate-to-view\": \"true\"}}"
+  passed "$since" "$name"
+}
+
+# --- Lint ---------------------------------------------------------------------------------------
+
+LINT_FULL="--set rbac.scope=cluster --set replicaCount=2 --set networkPolicy.enabled=true"
+LINT_FULL="$LINT_FULL --set networkPolicy.apiServer.cidrs={192.0.2.1/32}"
+for values in "--set rbac.scope=cluster" \
+  "--set rbac.scope=namespaced --set rbac.namespaces={team-a}" "$LINT_FULL"; do
+  # shellcheck disable=SC2086 # split on spaces on purpose
+  if "$HELM" lint --strict "$CHART" $values >"$WORK/lint" 2>&1; then
+    ok "helm lint --strict $values"
+  else
+    fail "helm lint --strict $values: $(cat "$WORK/lint")"
+  fi
+done
+# A bare helm lint is not checked: lint renders in lint mode, where fail is logged as [INFO] and
+# does not fail the lint (Helm 3.16.1). helm template refuses (below).
+
+# --- The matrix ---------------------------------------------------------------------------------
+
+MARKERS='example.com/managed-by,team_owner'
+NAMESPACES='team-a,team-b,team-c'
+for scope in cluster namespaced; do
+  list=''
+  if [ "$scope" = namespaced ]; then list=$NAMESPACES; fi
+  for replicas in 1 2; do
+    for np in off on; do
+      check_render "$scope-r$replicas-np-$np" "$scope" "$replicas" "$np" '' "$list"
+      check_render "$scope-r$replicas-np-$np-markers" "$scope" "$replicas" "$np" "$MARKERS" \
+        "$list"
+    done
+  done
+done
+check_render namespaced-one namespaced 1 off '' team-a
+# The release namespace among the watched ones: its Role kurita beside the Lease's kurita-leader.
+check_render namespaced-own namespaced 1 off '' "team-a,$NAMESPACE"
+
+# Both scopes grant the same rules, whatever else changes.
+since=$FAILURES
+for file in "$WORK"/rules-*; do
+  cmp -s "$WORK/rules-cluster-r1-np-off" "$file" ||
+    fail "the rules of ${file#"$WORK"/rules-} differ from those of cluster-r1-np-off"
+done
+passed "$since" "both scopes, every replica count and NetworkPolicy render the same rules"
+
+# The default values: the chart's own values.yaml with only the scope set renders the matrix's
+# first case; with no scope it refuses (below).
+since=$FAILURES
+render "$WORK/default" --set rbac.scope=cluster || fail "the default does not render"
+render "$WORK/explicit" --set rbac.scope=cluster --set replicaCount=1 \
+  --set remediations.days=7 --set networkPolicy.enabled=false || fail "explicit defaults"
+cmp -s "$WORK/default" "$WORK/explicit" ||
+  fail "the defaults are not replicaCount=1, remediations.days=7, networkPolicy.enabled=false"
+cmp -s "$WORK/default" "$WORK/render-cluster-r1-np-off" ||
+  fail "the default differs from cluster-r1-np-off"
+passed "$since" "the defaults"
+
+# --- Values that change one field ---------------------------------------------------------------
+
+# one_field NAME FILTER EXPECTED ARGS...: renders with rbac.scope=cluster and ARGS, and FILTER over
+# the documents gives EXPECTED.
+one_field() {
+  local name=$1 filter=$2 expected=$3
+  shift 3
+  local out="$WORK/field-$name"
+  if ! render "$out" --set rbac.scope=cluster "$@"; then
+    fail "$name does not render: $(cat "$out.err")"
+    return 0
+  fi
+  if ! to_json "$out" "$out.json"; then
+    fail "$name: the render is not valid YAML"
+    return 0
+  fi
+  local since=$FAILURES
+  same "$name" "$(q "$out.json" "$filter")" "$expected"
+  passed "$since" "$name"
+}
+ARGS_OF='.[] | select(.kind == "Deployment") | .spec.template.spec.containers[0].args'
+IMAGE_OF='.[] | select(.kind == "Deployment") | .spec.template.spec.containers[0].image'
+DIGEST="sha256:$(printf '%064d' 0 | tr 0 a)"
+one_field days-1 "$ARGS_OF" "[\"run\", \"--leader-lease\", \"$NAMESPACE/kurita-leader\",
+  \"--remediation-days\", \"1\", \"--metrics-address\", \"[::]:9090\"]" --set remediations.days=1
+one_field days-65535 "$ARGS_OF" "[\"run\", \"--leader-lease\", \"$NAMESPACE/kurita-leader\",
+  \"--remediation-days\", \"65535\", \"--metrics-address\", \"[::]:9090\"]" \
+  --set remediations.days=65535
+one_field digest "$IMAGE_OF" "\"ghcr.io/fedeam/kurita@$DIGEST\"" --set "image.digest=$DIGEST" \
+  --set image.tag=9.9.9
+one_field tag "$IMAGE_OF" '"registry.example.com/kurita:1.2.3"' \
+  --set image.repository=registry.example.com/kurita --set image.tag=1.2.3
+one_field pull-policy '.[] | select(.kind == "Deployment")
+  | .spec.template.spec.containers[0].imagePullPolicy' '"Always"' --set image.pullPolicy=Always
+AFFINITY='{"nodeAffinity": {"requiredDuringSchedulingIgnoredDuringExecution": {"nodeSelectorTerms":
+  [{"matchExpressions": [{"key": "example.com/pool", "operator": "In", "values": ["a"]}]}]}}}'
+one_field affinity-replaces-spread \
+  '.[] | select(.kind == "Deployment") | .spec.template.spec.affinity' "$AFFINITY" \
+  --set replicaCount=2 --set-json "affinity=$(printf '%s' "$AFFINITY" | jq -c .)"
+PEERS='[{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "monitoring"}}}]'
+one_field metrics-from '.[] | select(.kind == "NetworkPolicy") | .spec.ingress' \
+  "[{\"ports\": [{\"port\": 9090, \"protocol\": \"TCP\"}], \"from\": $PEERS}]" \
+  "${NP_ON[@]}" --set-json "networkPolicy.metricsFrom=$PEERS"
+one_field api-server-port '.[] | select(.kind == "NetworkPolicy") | .spec.egress[1].ports' \
+  '[{"port": 443, "protocol": "TCP"}]' "${NP_ON[@]}" --set networkPolicy.apiServer.port=443
+one_field service-account '[.[] | select(.kind == "ServiceAccount" or .kind == "Deployment" or
+  .kind == "RoleBinding" or .kind == "ClusterRoleBinding") | if .kind == "ServiceAccount" then
+  .metadata.name elif .kind == "Deployment" then .spec.template.spec.serviceAccountName else
+  .subjects[0].name end] | unique' '["kurita-sa"]' --set serviceAccount.name=kurita-sa
+one_field scheduling '.[] | select(.kind == "Deployment") | .spec.template | {labels:
+  .metadata.labels, annotations: .metadata.annotations, nodeSelector: .spec.nodeSelector,
+  tolerations: .spec.tolerations, imagePullSecrets: .spec.imagePullSecrets}' \
+  '{"labels": {"app.kubernetes.io/name": "kurita", "app.kubernetes.io/instance": "kurita",
+     "example.com/team": "a"}, "annotations": {"example.com/note": "b"},
+    "nodeSelector": {"kubernetes.io/arch": "arm64"},
+    "tolerations": [{"key": "example.com/dedicated", "operator": "Exists"}],
+    "imagePullSecrets": [{"name": "registry"}]}' \
+  --set-json 'podLabels={"example.com/team": "a"}' \
+  --set-json 'podAnnotations={"example.com/note": "b"}' \
+  --set-json 'nodeSelector={"kubernetes.io/arch": "arm64"}' \
+  --set-json 'tolerations=[{"key": "example.com/dedicated", "operator": "Exists"}]' \
+  --set-json 'imagePullSecrets=[{"name": "registry"}]'
+# Another release name: every name follows the full name, the Lease's argument too.
+RELEASE_NAME=prod one_field release-name "[.[] | .metadata.name] + [${ARGS_OF}[2]] | unique" \
+  "[\"$NAMESPACE/prod-kurita-leader\", \"prod-kurita\", \"prod-kurita-leader\",
+    \"prod-kurita-metrics\", \"prod-kurita-remediation-reader\",
+    \"remediations.kurita.fedeam.com\"]"
+
+# Numbers from a values file are float64: they render as whole numbers.
+since=$FAILURES
+printf '%s\n' 'rbac:' '  scope: cluster' 'replicaCount: 2' 'remediations:' '  days: 30' \
+  >"$WORK/floats.yaml"
+if render "$WORK/floats" -f "$WORK/floats.yaml" && to_json "$WORK/floats" "$WORK/floats.json"; then
+  same "values file: the replicas" "$(q "$WORK/floats.json" '.[] | select(.kind == "Deployment")
+    | .spec.replicas')" 2
+  same "values file: the days" "$(q "$WORK/floats.json" "${ARGS_OF}[4]")" '"30"'
+else
+  fail "a values file with numbers does not render: $(cat "$WORK/floats.err")"
+fi
+passed "$since" "numbers from a values file"
+
+# --- Hostile values that are rendered as they are -----------------------------------------------
+
+# inert NAME ARGS...: renders with rbac.scope=cluster and ARGS, gives exactly the default objects,
+# and no Secret; HOSTILE (a jq filter) must give true over the documents.
+HOSTILE_TEXT='a\"b\n---\nkind: Secret\nmetadata:\n  name: s\n{{ .Release.Name }}'
+inert() {
+  local name=$1
+  shift
+  local out="$WORK/inert-$name" since=$FAILURES
+  if ! render "$out" --set rbac.scope=cluster "$@"; then
+    fail "inert/$name does not render: $(cat "$out.err")"
+    return 0
+  fi
+  if ! to_json "$out" "$out.json"; then
+    fail "inert/$name: the render is not valid YAML"
+    return 0
+  fi
+  check_objects "inert/$name" "$out.json" cluster 1 off kurita
+  [ "$(q "$out.json" "$HOSTILE")" = true ] || fail "inert/$name: the value is not kept as it is"
+  passed "$since" "inert/$name"
+}
+HOSTILE='[.[] | select(.kind == "Deployment")][0].spec.template.metadata.annotations.x
+  == "a\"b\n---\nkind: Secret\nmetadata:\n  name: s\n{{ .Release.Name }}"' \
+  inert pod-annotation --set-json "podAnnotations={\"x\": \"$HOSTILE_TEXT\"}"
+HOSTILE='[.[] | select(.kind == "ServiceAccount")][0].metadata.annotations.x
+  == "a\"b\n---\nkind: Secret\nmetadata:\n  name: s\n{{ .Release.Name }}"' \
+  inert service-account-annotation \
+  --set-json "serviceAccount.annotations={\"x\": \"$HOSTILE_TEXT\"}"
+HOSTILE='[.[] | select(.kind == "Deployment")][0].spec.template.spec.containers[0].image
+  == "a\"b\n---\nkind: Secret\nmetadata:\n  name: s\n{{ .Release.Name }}:0.1.0-dev"' \
+  inert image-repository --set-json "image.repository=\"$HOSTILE_TEXT\""
+HOSTILE='[.[] | select(.kind == "Deployment")][0].spec.template.spec.nodeSelector.x
+  == "a\"b\n---\nkind: Secret\nmetadata:\n  name: s\n{{ .Release.Name }}"' \
+  inert node-selector --set-json "nodeSelector={\"x\": \"$HOSTILE_TEXT\"}"
+HOSTILE='[.[] | select(.kind == "Deployment")][0].spec.template.spec.containers[0].resources
+  .limits.memory == "a\"b\n---\nkind: Secret\nmetadata:\n  name: s\n{{ .Release.Name }}"' \
+  inert resources --set-json "resources={\"limits\": {\"memory\": \"$HOSTILE_TEXT\"}}"
+
+# --- NOTES.txt ----------------------------------------------------------------------------------
+
+# NOTES.txt is not part of helm template's output: a copy of the chart renders it as a string.
+NOTES_CHART="$WORK/notes/kurita"
+mkdir -p "$WORK/notes"
+cp -R "$CHART" "$NOTES_CHART"
+{
+  echo '{{- define "kurita.notesCheck" }}'
+  cat "$CHART/templates/NOTES.txt"
+  echo '{{- end }}'
+  echo 'notes: {{ include "kurita.notesCheck" . | toJson }}'
+} >"$NOTES_CHART/templates/zz-notes-check.yaml"
+
+# notes OUT ARGS...: the rendered NOTES.txt, as text.
+notes() {
+  local out=$1
+  shift
+  CHART_DIR=$NOTES_CHART render "$out.raw" --show-only templates/zz-notes-check.yaml "$@" || {
+    fail "NOTES.txt does not render with $*: $(cat "$out.raw.err")"
+    : >"$out"
+    return 0
+  }
+  sed -n 's/^notes: //p' "$out.raw" | jq -r . >"$out"
+}
+
+# has_line NAME FILE LINE...: FILE has each LINE exactly.
+has_line() {
+  local name=$1 file=$2 line
+  shift 2
+  for line in "$@"; do grep -qxF -- "$line" "$file" || fail "$name: lacks the line '$line'"; done
+}
+
+since=$FAILURES
+notes "$WORK/notes-cluster" --set rbac.scope=cluster
+has_line notes/cluster "$WORK/notes-cluster" \
+  'Scope: cluster (rbac.scope=cluster). kurita reads kausa'"'"'s Incidents, the workloads they name,' \
+  '  kubectl get remediations -A' \
+  "  kubectl -n $NAMESPACE get lease kurita-leader -o jsonpath='{.spec.holderIdentity}'" \
+  "$NAMESPACE/kurita-leader proposes. See the holder with:" \
+  '7 days old or more (remediations.days):' \
+  'The binary has no run command yet, which this Deployment runs: until a release of kurita adds it,'
+grep -q 'standby' "$WORK/notes-cluster" && fail "notes/cluster: names a standby with one replica"
+grep -q -- '-n team' "$WORK/notes-cluster" && fail "notes/cluster: names a namespace"
+check_text notes/cluster "$WORK/notes-cluster"
+passed "$since" "notes/cluster"
+
+since=$FAILURES
+notes "$WORK/notes-namespaced" --set rbac.scope=namespaced --set "rbac.namespaces={$NAMESPACES}" \
+  --set replicaCount=2 --set remediations.days=1
+has_line notes/namespaced "$WORK/notes-namespaced" \
+  'Scope: namespaced (rbac.scope=namespaced). kurita reads kausa'"'"'s Incidents, the workloads they' \
+  '  team-a' '  team-b' '  team-c' \
+  '  kubectl get remediations -n team-a' '  kubectl get remediations -n team-b' \
+  '  kubectl get remediations -n team-c' \
+  "$NAMESPACE/kurita-leader proposes. The other is a standby that takes over if it stops. See the holder with:" \
+  '1 day old or more (remediations.days):'
+grep -q -- 'remediations -A' "$WORK/notes-namespaced" &&
+  fail "notes/namespaced: names every namespace"
+check_text notes/namespaced "$WORK/notes-namespaced"
+passed "$since" "notes/namespaced"
+
+# --- The chart's metadata -----------------------------------------------------------------------
+
+since=$FAILURES
+cargo_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$ROOT/Cargo.toml" | head -n 1)
+[ -n "$cargo_version" ] || fail "metadata: no version in Cargo.toml"
+has_line metadata "$CHART/Chart.yaml" 'apiVersion: v2' 'name: kurita' 'type: application' \
+  "version: $cargo_version" "appVersion: $cargo_version" 'kubeVersion: ">=1.32.0-0"' \
+  'home: https://github.com/fedeam/kurita' '  - https://github.com/fedeam/kurita' \
+  '  - name: FedeAM' '    url: https://github.com/fedeam'
+grep -q '^ *email:' "$CHART/Chart.yaml" && fail "metadata: Chart.yaml names an email"
+grep -q 'artifacthub' "$CHART/Chart.yaml" &&
+  fail "metadata: Chart.yaml has Artifact Hub annotations"
+[ ! -e "$CHART/crds" ] || fail "metadata: the chart has a crds/ directory"
+check_text metadata/Chart.yaml "$CHART/Chart.yaml"
+check_text metadata/values.yaml "$CHART/values.yaml"
+check_text metadata/README.md "$CHART/README.md"
+for file in "$CHART"/templates/*; do check_text "metadata/${file#"$CHART"/}" "$file"; done
+passed "$since" "the chart's metadata"
+
+# --- Refusals -----------------------------------------------------------------------------------
+
+# refuse NAME MESSAGE ARGS...: helm template fails, and its error contains MESSAGE exactly.
+refuse() {
+  local name=$1 message=$2
+  shift 2
+  local out="$WORK/refuse-$name"
+  if render "$out" "$@"; then
+    fail "refusal/$name renders; expected: $message"
+  elif grep -qi 'nil pointer' "$out.err"; then
+    fail "refusal/$name fails with a nil-pointer error: $(cat "$out.err")"
+  elif ! grep -qF -- "$message" "$out.err"; then
+    fail "refusal/$name: expected '$message', got: $(cat "$out.err")"
+  else
+    ok "refusal/$name"
+  fi
+}
+
+NOT_SET='rbac.scope is not set: set rbac.scope=cluster to let kurita read and record in every namespace, or rbac.scope=namespaced with rbac.namespaces'
+NEEDS_LIST='rbac.scope=namespaced needs rbac.namespaces: the namespaces kurita may read and record in'
+CLUSTER_LIST='rbac.namespaces is set but rbac.scope is cluster, which grants every namespace: set rbac.scope=namespaced'
+not_a_name() {
+  echo "rbac.namespaces: '$1' is not a namespace name (lowercase letters, digits and '-', at most 63 characters)"
+}
+not_replicas() {
+  echo "replicaCount must be 1 or 2, not '$1': a second replica is a standby that takes over through a Lease (docs/adr/0006-security-model-and-action-catalog.md point 10)"
+}
+not_days() { echo "remediations.days must be a whole number of days from 1 to 65535, not '$1'"; }
+not_a_key() {
+  echo "gitops.extraMarkers: '$1' is not a label or annotation key (an optional DNS subdomain and '/', then at most 63 letters, digits, '-', '_' and '.', starting and ending with a letter or digit)"
+}
+NO_CIDRS='networkPolicy.apiServer.cidrs is required with networkPolicy.enabled: without it kurita cannot reach the API server'
+LONG63=$(printf '%063d' 0 | tr 0 a)
+LONG64="${LONG63}a"
+PREFIX254="$(printf '%0126d' 0 | tr 0 a).$(printf '%0127d' 0 | tr 0 b)"
+PREFIX253="${PREFIX254%?}"
+NAMES32=$(seq -f 'team-%g' 1 32 | paste -sd, -)
+CLUSTER=(--set rbac.scope=cluster)
+
+# rbac, as kausa's.
+refuse defaults "$NOT_SET"
+refuse rbac-null "$NOT_SET" --set rbac=null
+refuse scope-null "$NOT_SET" --set rbac.scope=null
+refuse scope-empty "$NOT_SET" --set rbac.scope=
+refuse scope-unset-with-list "$NOT_SET" --set 'rbac.namespaces={a}'
+refuse scope-all "rbac.scope must be cluster or namespaced, not 'all'" --set rbac.scope=all
+refuse scope-capital "rbac.scope must be cluster or namespaced, not 'Cluster'" \
+  --set rbac.scope=Cluster
+refuse rbac-not-a-map 'rbac must be a map with scope and namespaces' --set rbac=cluster
+refuse namespaced-no-list "$NEEDS_LIST" --set rbac.scope=namespaced
+refuse namespaced-null-list "$NEEDS_LIST" --set rbac.scope=namespaced --set rbac.namespaces=null
+refuse namespaced-empty-list "$NEEDS_LIST" --set rbac.scope=namespaced \
+  --set-json 'rbac.namespaces=[]'
+refuse namespaces-not-a-list 'rbac.namespaces must be a list of namespace names' \
+  --set rbac.scope=namespaced --set rbac.namespaces=team-a
+refuse empty-braces "$(not_a_name '')" --set rbac.scope=namespaced --set 'rbac.namespaces={}'
+refuse cluster-with-list "$CLUSTER_LIST" --set rbac.scope=cluster --set 'rbac.namespaces={a}'
+refuse capital "$(not_a_name Shop)" --set rbac.scope=namespaced --set 'rbac.namespaces={Shop}'
+refuse too-long "$(not_a_name "$LONG64")" --set rbac.scope=namespaced \
+  --set "rbac.namespaces={$LONG64}"
+refuse leading-dash "$(not_a_name -a)" --set rbac.scope=namespaced --set 'rbac.namespaces={-a}'
+refuse trailing-dash "$(not_a_name a-)" --set rbac.scope=namespaced --set 'rbac.namespaces={a-}'
+refuse underscore "$(not_a_name a_b)" --set rbac.scope=namespaced --set 'rbac.namespaces={a_b}'
+refuse dot "$(not_a_name a.b)" --set rbac.scope=namespaced --set 'rbac.namespaces={a.b}'
+refuse twice "rbac.namespaces: 'a' is listed twice" --set rbac.scope=namespaced \
+  --set 'rbac.namespaces={a,a}'
+refuse twice-later "rbac.namespaces: 'b' is listed twice" --set rbac.scope=namespaced \
+  --set 'rbac.namespaces={b,c,b}'
+refuse too-many "rbac.namespaces lists 33 namespaces; kurita watches at most 32 (use rbac.scope=cluster instead)" \
+  --set rbac.scope=namespaced --set "rbac.namespaces={$NAMES32,team-33}"
+# Hostile namespace names: refused before anything renders them.
+refuse namespace-quote "$(not_a_name 'a"b')" --set rbac.scope=namespaced \
+  --set-json 'rbac.namespaces=["a\"b"]'
+refuse namespace-newline "kind: Secret' is not a namespace name" --set rbac.scope=namespaced \
+  --set-json 'rbac.namespaces=["a\nkind: Secret"]'
+refuse namespace-template "$(not_a_name '{{ .Release.Name }}')" --set rbac.scope=namespaced \
+  --set-json 'rbac.namespaces=["{{ .Release.Name }}"]'
+refuse namespace-separator "$(not_a_name '---')" --set rbac.scope=namespaced \
+  --set-json 'rbac.namespaces=["---"]'
+refuse namespace-trailing-newline "rbac.namespaces: 'a" --set rbac.scope=namespaced \
+  --set-json 'rbac.namespaces=["a\n"]'
+# The order: the scope, then the list against the scope, the names, the repeats and the count,
+# then the other values.
+refuse order-scope-first "$NOT_SET" --set replicaCount=3
+refuse order-value-before-list "rbac.scope must be cluster or namespaced, not 'all'" \
+  --set rbac.scope=all --set 'rbac.namespaces={Shop}'
+refuse order-cluster-list-before-names "$CLUSTER_LIST" --set rbac.scope=cluster \
+  --set 'rbac.namespaces={Shop}'
+refuse order-names-before-repeats "$(not_a_name Shop)" --set rbac.scope=namespaced \
+  --set 'rbac.namespaces={Shop,a,a}'
+refuse order-names-before-count "$(not_a_name Shop)" --set rbac.scope=namespaced \
+  --set "rbac.namespaces={$NAMES32,Shop}"
+refuse order-repeats-before-count "rbac.namespaces: 'team-1' is listed twice" \
+  --set rbac.scope=namespaced --set "rbac.namespaces={$NAMES32,team-1}"
+refuse order-rbac-before-days "$NEEDS_LIST" --set rbac.scope=namespaced --set remediations.days=0
+
+# replicaCount.
+for replicas in 0 3 -1 1.5 two; do
+  refuse "replicas-$replicas" "$(not_replicas "$replicas")" "${CLUSTER[@]}" \
+    --set "replicaCount=$replicas"
+done
+refuse replicas-string-2x "$(not_replicas 2x)" "${CLUSTER[@]}" --set-string replicaCount=2x
+refuse replicas-namespaced "$(not_replicas 3)" --set rbac.scope=namespaced \
+  --set 'rbac.namespaces={a}' --set replicaCount=3
+
+# remediations.days.
+for days in 0 -1 65536 100000 1000000 7.5 abc true; do
+  refuse "days-$days" "$(not_days "$days")" "${CLUSTER[@]}" --set "remediations.days=$days"
+done
+refuse days-string "$(not_days 7d)" "${CLUSTER[@]}" --set-string remediations.days=7d
+refuse days-leading-zero "$(not_days 07)" "${CLUSTER[@]}" --set-string remediations.days=07
+printf '%s\n' 'remediations:' '  days: 1000000' >"$WORK/days-float.yaml"
+refuse days-float-from-file "$(not_days 1e+06)" "${CLUSTER[@]}" -f "$WORK/days-float.yaml"
+refuse remediations-not-a-map 'remediations must be a map with days' "${CLUSTER[@]}" \
+  --set remediations=7
+
+# gitops.extraMarkers.
+refuse markers-not-a-list 'gitops.extraMarkers must be a list of label or annotation keys' \
+  "${CLUSTER[@]}" --set gitops.extraMarkers=team
+refuse gitops-not-a-map 'gitops must be a map with extraMarkers' "${CLUSTER[@]}" \
+  --set gitops=team
+refuse marker-twice "gitops.extraMarkers: 'team' is listed twice" "${CLUSTER[@]}" \
+  --set 'gitops.extraMarkers={team,example.com/x,team}'
+refuse marker-empty "$(not_a_key '')" "${CLUSTER[@]}" --set-json 'gitops.extraMarkers=[""]'
+refuse marker-name-too-long "$(not_a_key "$LONG64")" "${CLUSTER[@]}" \
+  --set "gitops.extraMarkers={$LONG64}"
+refuse marker-prefix-too-long "$(not_a_key "$PREFIX254/a")" "${CLUSTER[@]}" \
+  --set "gitops.extraMarkers={$PREFIX254/a}"
+refuse marker-empty-prefix "$(not_a_key '/a')" "${CLUSTER[@]}" --set 'gitops.extraMarkers={/a}'
+refuse marker-empty-name "$(not_a_key 'example.com/')" "${CLUSTER[@]}" \
+  --set 'gitops.extraMarkers={example.com/}'
+refuse marker-two-slashes "$(not_a_key 'example.com/a/b')" "${CLUSTER[@]}" \
+  --set 'gitops.extraMarkers={example.com/a/b}'
+refuse marker-capital-prefix "$(not_a_key 'Example.com/a')" "${CLUSTER[@]}" \
+  --set 'gitops.extraMarkers={Example.com/a}'
+refuse marker-leading-dash "$(not_a_key '-a')" "${CLUSTER[@]}" --set 'gitops.extraMarkers={-a}'
+refuse marker-trailing-dot "$(not_a_key 'a.')" "${CLUSTER[@]}" --set 'gitops.extraMarkers={a.}'
+refuse marker-space "$(not_a_key 'a b')" "${CLUSTER[@]}" --set-json 'gitops.extraMarkers=["a b"]'
+refuse marker-quote "$(not_a_key 'a"b')" "${CLUSTER[@]}" --set-json 'gitops.extraMarkers=["a\"b"]'
+refuse marker-newline "kind: Secret' is not a label or annotation key" "${CLUSTER[@]}" \
+  --set-json 'gitops.extraMarkers=["a\nkind: Secret"]'
+refuse marker-trailing-newline "gitops.extraMarkers: 'a" "${CLUSTER[@]}" \
+  --set-json 'gitops.extraMarkers=["a\n"]'
+refuse marker-template "$(not_a_key '{{ .Release.Name }}')" "${CLUSTER[@]}" \
+  --set-json 'gitops.extraMarkers=["{{ .Release.Name }}"]'
+refuse marker-separator "$(not_a_key '---')" "${CLUSTER[@]}" \
+  --set-json 'gitops.extraMarkers=["---"]'
+# The bounds of a key are accepted: a name of 63, a prefix of 253, and '_' and '.' inside.
+one_field marker-bounds "$ARGS_OF | [.[] | select(startswith(\"--\") | not)] | .[2:]" \
+  "[\"7\", \"$LONG63\", \"$PREFIX253/a\", \"a_b.c-d\", \"A\", \"1\", \"[::]:9090\"]" \
+  --set "gitops.extraMarkers={$LONG63,$PREFIX253/a,a_b.c-d,A,1}"
+
+# The image.
+refuse image-null 'image.repository is required' "${CLUSTER[@]}" --set image=null
+refuse image-no-repository 'image.repository is required' "${CLUSTER[@]}" --set image.repository=
+refuse digest "image.digest must be sha256: and 64 lowercase hexadecimal digits, not 'sha256:abc'" \
+  "${CLUSTER[@]}" --set image.digest=sha256:abc
+refuse tag-newline "image.tag must be an image tag (letters, digits, '_', '.' and '-', at most 128 characters), not 'a" \
+  "${CLUSTER[@]}" --set-json 'image.tag="a\nkind: Secret"'
+refuse tag-colon "image.tag must be an image tag (letters, digits, '_', '.' and '-', at most 128 characters), not 'a:b'" \
+  "${CLUSTER[@]}" --set image.tag=a:b
+refuse pull-policy "image.pullPolicy must be Always, IfNotPresent or Never, not 'always'" \
+  "${CLUSTER[@]}" --set image.pullPolicy=always
+
+# The ServiceAccount.
+refuse service-account-name "serviceAccount.name: 'A' is not a ServiceAccount name (lowercase letters, digits, '-' and '.')" \
+  "${CLUSTER[@]}" --set serviceAccount.name=A
+refuse service-account-newline "serviceAccount.name: 'a" "${CLUSTER[@]}" \
+  --set-json 'serviceAccount.name="a\nkind: Secret"'
+refuse service-account-annotations 'serviceAccount.annotations must be a map' "${CLUSTER[@]}" \
+  --set serviceAccount.annotations=a
+
+# The NetworkPolicy.
+refuse np-no-cidrs "$NO_CIDRS" "${CLUSTER[@]}" --set networkPolicy.enabled=true
+refuse np-empty-cidrs "$NO_CIDRS" "${CLUSTER[@]}" --set networkPolicy.enabled=true \
+  --set-json 'networkPolicy.apiServer.cidrs=[]'
+refuse np-namespaced-no-cidrs "$NO_CIDRS" --set rbac.scope=namespaced \
+  --set 'rbac.namespaces={a}' --set networkPolicy.enabled=true
+refuse np-enabled-string "networkPolicy.enabled must be true or false, not 'false'" \
+  "${CLUSTER[@]}" --set-string networkPolicy.enabled=false
+refuse np-enabled-yes "networkPolicy.enabled must be true or false, not 'yes'" "${CLUSTER[@]}" \
+  --set networkPolicy.enabled=yes
+refuse np-cidr "networkPolicy.apiServer.cidrs: 'example.com' is not a CIDR (an IPv4 or IPv6 address, '/' and a prefix length)" \
+  "${CLUSTER[@]}" "${NP_ON[@]}" --set 'networkPolicy.apiServer.cidrs={example.com}'
+refuse np-cidr-newline "networkPolicy.apiServer.cidrs: '192.0.2.1/32" "${CLUSTER[@]}" \
+  --set networkPolicy.enabled=true \
+  --set-json 'networkPolicy.apiServer.cidrs=["192.0.2.1/32\nkind: Secret"]'
+refuse np-cidrs-not-a-list 'networkPolicy.apiServer.cidrs must be a list of CIDRs' \
+  "${CLUSTER[@]}" --set networkPolicy.enabled=true --set networkPolicy.apiServer.cidrs=192.0.2.1/32
+for port in 0 65536 https 1.5; do
+  refuse "np-port-$port" \
+    "networkPolicy.apiServer.port must be a port from 1 to 65535, not '$port'" \
+    "${CLUSTER[@]}" "${NP_ON[@]}" --set "networkPolicy.apiServer.port=$port"
+done
+refuse np-metrics-from 'networkPolicy.metricsFrom must be a list of NetworkPolicy peers' \
+  "${CLUSTER[@]}" "${NP_ON[@]}" --set networkPolicy.metricsFrom=any
+refuse np-not-a-map 'networkPolicy must be a map with enabled, apiServer and metricsFrom' \
+  "${CLUSTER[@]}" --set networkPolicy=on
+refuse np-api-not-a-map 'networkPolicy.apiServer must be a map with cidrs and port' \
+  "${CLUSTER[@]}" --set networkPolicy.apiServer=on
+
+# The values copied as they are must have the right kind.
+for key in podAnnotations podLabels nodeSelector affinity resources; do
+  refuse "$key-not-a-map" "$key must be a map" "${CLUSTER[@]}" --set "$key=a"
+done
+for key in tolerations imagePullSecrets; do
+  refuse "$key-not-a-list" "$key must be a list" "${CLUSTER[@]}" --set "$key=a"
+done
+
+# Values left out or null take their defaults, with no nil-pointer error.
+since=$FAILURES
+for value in remediations remediations.days gitops gitops.extraMarkers networkPolicy \
+  networkPolicy.apiServer serviceAccount replicaCount; do
+  render "$WORK/null" "${CLUSTER[@]}" --set "$value=null" ||
+    fail "$value=null does not render: $(cat "$WORK/null.err")"
+  cmp -s "$WORK/null" "$WORK/default" || fail "$value=null renders unlike the default"
+done
+passed "$since" "null values take their defaults"
+
+if [ "$FAILURES" -ne 0 ]; then
+  echo "FAIL: $FAILURES chart checks failed" >&2
+  exit 1
+fi
+echo "ok: every chart check passed"
