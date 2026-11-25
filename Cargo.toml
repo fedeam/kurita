@@ -30,18 +30,27 @@ publish = false
 # retry layer off (docs/reference/live-reads.md, Bounds).
 kube = { version = "4.2.0", default-features = false, features = ["client"] }
 # The Kubernetes API types under kube-core, which needs one API version selected: the oldest this
-# release supports, as kausa's. The live reads map JSON themselves and use none of these types.
+# release supports, as kausa's. The live reads map JSON themselves and use none of these types;
+# the leader election writes the Lease's two times with its `MicroTime`, from the wall clock's
+# `Timestamp` (jiff, re-exported by k8s-openapi).
 k8s-openapi = { version = "0.28.0", default-features = false, features = ["v1_32"] }
-# The timeout of each request and the deadline of one incident's reads, and the 2-second limits
-# of the metrics endpoint (`time`); the endpoint's `TcpStream` (`net`); and its reads and writes
-# on that stream, `AsyncReadExt` and `AsyncWriteExt` (`io-util`). kube-client enables more, above.
-tokio = { version = "1.54.1", default-features = false, features = ["io-util", "net", "time"] }
-# The request type the client sends, and the trait that reads a response body frame by frame, so
-# its size is capped while it arrives. Both already under kube.
+# The timeout of each request and the deadline of one incident's reads, the 2-second limits of
+# the metrics endpoint, and the Lease's timings (`time`); the endpoint's `TcpStream` (`net`); its
+# reads and writes on that stream, `AsyncReadExt` and `AsyncWriteExt` (`io-util`); and the
+# `select!` that races a leader's deadline first against its renewals (`macros`). kube-client
+# enables more, above.
+tokio = { version = "1.54.1", default-features = false, features = [
+    "io-util",
+    "macros",
+    "net",
+    "time",
+] }
+# The request type the client sends (the live reads' and the Lease's), and the trait that reads a
+# response body frame by frame, so its size is capped while it arrives. Both already under kube.
 http = "1.5.0"
 http-body = "1.1.0"
 # A list page is deserialized item by item (serde's `DeserializeSeed`), so each item is mapped and
-# dropped before the next. No derive.
+# dropped before the next; a Lease is read the same way, for its two fields only. No derive.
 serde = { version = "1.0.229", default-features = false, features = ["std"] }
 # The objects are read as JSON values and mapped field by field to the core's types. The
 # Remediation's create body, the listed Remediations the budget ledger reads leniently, and the
