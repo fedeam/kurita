@@ -1,5 +1,11 @@
 //! The exposition against its golden file, every series at 0, escaping and order; `respond` for
 //! every path and method; and `answer` over loopback.
+//!
+//! The limit on writing the answer has no test: it would need a client that stops reading while
+//! the answer is still being written, and on loopback the whole answer (about 4 KiB) is taken by
+//! the kernel's buffers at once, even with a send buffer of 1 byte asked for on the listening
+//! socket and a receive buffer of 1 byte on the client's, as tried on macOS. Growing the answer
+//! for a test is not done, so the limit rests on reading [`answer`].
 
 use std::io::{Read, Write};
 use std::net::Shutdown;
@@ -480,6 +486,13 @@ fn a_request_line_longer_than_the_buffer_is_answered_by_what_fits() {
 }
 
 #[test]
+fn the_endpoint_s_bounds_are_0008_s() {
+    // ADR 0008 point 12: the request line within 1,024 bytes and 2 seconds, the answer within 2.
+    assert_eq!(MAX_REQUEST_LINE, 1024);
+    assert_eq!(IO_TIMEOUT, Duration::from_secs(2));
+}
+
+#[test]
 fn a_client_that_never_ends_its_request_line_gets_no_answer() {
     let started = Instant::now();
     let answer = answered(|stream| pieces(stream, &["GET /metrics"]));
@@ -487,4 +500,45 @@ fn a_client_that_never_ends_its_request_line_gets_no_answer() {
     let waited = started.elapsed();
     assert!(waited >= IO_TIMEOUT, "closed after {waited:?}");
     assert!(waited < IO_TIMEOUT * 3, "closed after {waited:?}");
+}
+
+#[test]
+fn a_request_line_that_trickles_in_is_closed_at_the_limit_of_the_whole_line() {
+    // One byte every 200 ms, never a line end, for up to four limits: a limit on each read
+    // would never fire, so the line's one limit must close the connection.
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime");
+    let (waited, answer) = runtime.block_on(async {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("a port");
+        let address = listener.local_addr().expect("an address");
+        let thread = std::thread::spawn(move || {
+            let mut stream = std::net::TcpStream::connect(address).expect("a connection");
+            stream.set_nodelay(true).expect("no delay");
+            stream
+                .set_read_timeout(Some(Duration::from_secs(10)))
+                .expect("a read timeout");
+            let started = Instant::now();
+            while started.elapsed() < IO_TIMEOUT * 4 {
+                if stream.write_all(b"a").is_err() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            let mut answer = Vec::new();
+            let _ = stream.read_to_end(&mut answer);
+            answer
+        });
+        let (stream, _) = listener.accept().await.expect("a connection");
+        let started = Instant::now();
+        answer(stream, &Metrics::default()).await;
+        let waited = started.elapsed();
+        (waited, thread.join().expect("the client"))
+    });
+    assert!(answer.is_empty(), "an answer to half a line");
+    assert!(waited >= IO_TIMEOUT, "closed after {waited:?}");
+    assert!(waited < IO_TIMEOUT * 2, "closed after {waited:?}");
 }
