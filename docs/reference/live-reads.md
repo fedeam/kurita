@@ -41,6 +41,12 @@ so the sample Pod already read answers it. The test
 to the fake API server (when the test reads the requests and when the fake is dropped), check the
 verb, the resource, the namespace and the name of each request.
 
+The requests kurita sends about its own record, the Remediation, and the `Proposed` Event (a
+list, two creates and a delete, which nothing runs either) are in the table of
+[The Remediation resource](remediation-resource.md#the-requests); with the ones above, and the
+leader election's on its Lease ([Leader election](leader-election.md)), they are every request of
+v0.1 so far.
+
 ## The read plan
 
 The reads of each detection, in order. Each line is made only when the ones above it found what

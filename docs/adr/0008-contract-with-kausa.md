@@ -345,7 +345,11 @@ make kausa report about another namespace's incident; kausa's ADR 0028 records i
 The replica that holds the Lease of 0006 point 10 decides an Incident, then creates its
 Remediation with the name of point 2. That create is the claim and the record in one write. If
 the server answers `AlreadyExists`, the Incident is already claimed and kurita writes nothing more
-for it, no Event included. This replaces 0006 point 10's claim "with a `resourceVersion`
+for it, no Event included. `AlreadyExists` is a `409` whose Status has `reason: AlreadyExists`,
+the reason the API server gives a create of a name taken; a `409` with another reason, such as
+`Conflict` from a ResourceQuota's update, or none, claims nothing and is an answer not known
+(point 8). kurita reads that one field of the `409`'s body, under a small cap, and nothing else
+of it. This replaces 0006 point 10's claim "with a `resourceVersion`
 precondition": a create cannot carry one. kurita's deletes, for retention (point 8), carry the
 UID and `resourceVersion` preconditions. A patch of the Lease, by the election, carries
 `metadata.resourceVersion` only, the precondition the election needs: a merge patch with a stale
@@ -511,7 +515,10 @@ alone: kausa's fingerprint is not cryptographic and, for an Event incident, hash
 Event's writer chooses. A record counts at its `metadata.creationTimestamp`, which the API server
 sets, never at its `proposedAt`, which any writer of Remediations sets. The holder of the Lease
 lists the Remediations at the start of its term, so a restart or a failover does not refill a
-window; during the term it counts from that list and its own creates and deletes. The holder
+window; during the term it counts from that list and its own creates and deletes. Its own delete
+is one the server answers as carried out (`200` or `202`); a delete answered `404` (the record is
+gone, deleted by someone else), `409` (its precondition failed) or not at all keeps the record
+counted until the next term's list, towards not proposing. The holder
 decides one Incident at a time, or counts a create in flight before the next decision reads the
 counts, so no two decisions read the same counts. Records that others create or delete during a
 term count from the next term's list. So do the creates of the previous holder that land after
@@ -587,6 +594,18 @@ applies. L has no bound but a ResourceQuota in each namespace, which the operato
 kurita's chart does not. A writer that keeps more than 2,000 records younger than 6 hours, one
 every 21,600 / 2,000 = 10.8 seconds, holds it for as long as it goes on. How often a pass lists
 is the code's to settle ("Not verified"). kausa still notifies.
+
+kurita reads the list in pages of 5 records, the most records of etcd's default 1.5 MiB that fit
+in a page's cap of 8 MiB, each page sent once with a timeout of 10 seconds, and reads at most
+4,032 pages of one list: 20,000 records, and one page more per listed namespace. A page that
+fails, is refused (`410` for an expired `continue` among them) or does not parse, or the page
+bound, makes the list incomplete: no counts, no decisions in that pass, and no sweep but by age
+(at most 2,000 records `remediations.days` old or more, from the records read), which never
+deletes a record younger than `remediations.days`. kurita never restarts a list within a pass.
+So for a list of more than 20,000 records the silence lasts until enough of them reach
+`remediations.days` for those passes to bring it to 20,000, and then as above; a writer that
+keeps more than 20,000 records younger than `remediations.days` holds it for as long as it goes
+on. The reference page fixes these bounds with the code.
 
 Within a term kurita remembers each name it finds taken (`AlreadyExists`, point 3) until its
 Incident is 6 hours old, and at most 500 of them, as many Incidents as kausa creates in 6 hours
@@ -750,7 +769,8 @@ a new create, or a create with any valid `spec`.
     each pass deletes the oldest records more than 6 hours old, at most 500, of any namespace and
     younger than `remediations.days` included, for 6 hours and ⌈(L − 2,000) / 500⌉ passes more
     for a list of L records (point 8); one record every 10.8 seconds holds it, again towards not
-    proposing;
+    proposing; past 20,000 records the list is incomplete, and the silence lasts until enough
+    records reach `remediations.days` to bring it back to 20,000 (point 8);
   - with Incidents to match, which a writer of Incidents makes, create first the records of 500
     Incidents kurita reaches in one term, which fills kurita's memory of names others claimed:
     kurita decides no other Incident in any namespace until the oldest of those Incidents is 6
@@ -890,8 +910,10 @@ bar 2, 3 or 6 measures it.
   oldest of 500 records younger than 6 hours passes 6 hours, held across terms by one record
   every 21,600 / 500 = 43.2 seconds; from a list of L records over 2,000, 6 hours and
   ⌈(L − 2,000) / 500⌉ passes more: ⌈1 / 500⌉ = 1 at 2,001, 3,000 / 500 = 6 at 5,000 and
-  18,000 / 500 = 36 at 20,000, held by one record every 21,600 / 2,000 = 10.8 seconds; with 500
-  names claimed in a term, until the oldest of their Incidents is 6 hours old or the term ends.
+  18,000 / 500 = 36 at 20,000, held by one record every 21,600 / 2,000 = 10.8 seconds; past
+  20,000, until enough records are `remediations.days` old for the sweep by age, at most 2,000 a
+  pass, to bring the list to 20,000, then as at 20,000; with 500 names claimed in a term, until
+  the oldest of their Incidents is 6 hours old or the term ends.
 - **Write latency, for reference:** 7.7 to 21 ms a write, **computed** from Event totals, not
   measured for these resources: 1024 `Detected` Events took 7,906 to 21,487 ms in all on three
   Raspberry Pi 4 Model B (kausa's research for its ADR 0027), and 7,906 / 1024 = 7.7 ms and
@@ -937,6 +959,14 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
 
 ### Not verified
 
+- **The answers kurita's writes get** (points 3 and 8): that a create of a taken name gets a
+  `409` whose Status has `reason: AlreadyExists`, and a create refused by a ResourceQuota's update
+  conflict a `409` with `reason: Conflict`; that a delete whose UID or `resourceVersion`
+  precondition fails gets a `409`, and a delete carried out `200` or `202`; and the body of a
+  create the schema refuses (`422`). From the Kubernetes client's constants and the API server's
+  conventions, not from a server: the tests use a fake one. Test: in kind, create a Remediation
+  twice, delete one with a stale `resourceVersion`, create one the schema refuses, and record
+  each answer.
 - **Whether kausa's metadata `get` on a ReplicaSet returns its annotations,** where the revision is.
   Test: read a ReplicaSet with a metadata-only `get` in kind and check the
   `deployment.kubernetes.io/revision` annotation.
@@ -1017,7 +1047,8 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   the Kubernetes documentation's object count quota, not tested. Test: in kind, set the quota in
   one namespace and create records there as another principal and as kurita.
 - **How often kurita lists while the list is over 2,000** (point 8), and so how long its
-  ⌈(L − 2,000) / 500⌉ passes take: the code that lists settles it, and none is written. Test, with
+  ⌈(L − 2,000) / 500⌉ passes take: the loop that calls the list settles it, and it is not
+  written (the list's request is). Test, with
   that code: in kind, create 2,501 Remediations, and once they are 6 hours old, count the passes
   and the time until kurita decides again; expect 2 passes.
 - **Not found:** a research note of kurita's on the rules table, which the design brief named;
@@ -1057,7 +1088,8 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   the cap for as long as they come; forged Remediations count only from each term's list.
   Retention never widens the budget. More than 2,000 Remediations silence kurita for 6 hours and
   a pass more per 500 records, or part of 500, past 2,000, and make its sweep delete records
-  younger than `remediations.days`; 500 names claimed first in one term silence it until the
+  younger than `remediations.days`; past 20,000, until enough of them are `remediations.days`
+  old to bring the list back to 20,000; 500 names claimed first in one term silence it until the
   oldest of their Incidents is 6 hours old or the term ends (point 8). A create whose answer is
   not known, or is a refusal, spends for the term (point 8).
 - **The budget's numbers are defaults:** 1 proposal per namespace and fingerprint in 6 hours, 10
