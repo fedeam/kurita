@@ -887,8 +887,24 @@ refuse np-enabled-string "networkPolicy.enabled must be true or false, not 'fals
   "${CLUSTER[@]}" --set-string networkPolicy.enabled=false
 refuse np-enabled-yes "networkPolicy.enabled must be true or false, not 'yes'" "${CLUSTER[@]}" \
   --set networkPolicy.enabled=yes
-refuse np-cidr "networkPolicy.apiServer.cidrs: 'example.com' is not a CIDR (an IPv4 or IPv6 address, '/' and a prefix length)" \
-  "${CLUSTER[@]}" "${NP_ON[@]}" --set 'networkPolicy.apiServer.cidrs={example.com}'
+not_a_cidr() {
+  printf "networkPolicy.apiServer.cidrs: '%s' is not a CIDR %s" "$1" \
+    "(an IPv4 or IPv6 address, '/' and a prefix length)"
+}
+n=0
+for cidr in example.com 999.999.999.999/99 :/999 192.0.2.1/33 192.0.2.01/32 2001:db8::/129 \
+  2001:db8:::1/64 2001:db8::1::1/128 2001:db8::g/64 1:2:3:4:5:6:7/64 192.0.2.1; do
+  n=$((n + 1))
+  refuse "np-cidr-$n" "$(not_a_cidr "$cidr")" "${CLUSTER[@]}" "${NP_ON[@]}" \
+    --set "networkPolicy.apiServer.cidrs={$cidr}"
+done
+# Valid blocks of each family are accepted, as they are.
+VALID_CIDRS=192.0.2.0/24,2001:db8::/32,::/0,0.0.0.0/0
+VALID_CIDRS+=,2001:db8:0:0:0:0:0:1/128,::1/128,198.51.100.255/32
+one_field np-cidrs-valid '[.[] | select(.kind == "NetworkPolicy") | .spec.egress[]
+  | .to[]? | .ipBlock.cidr]' '["192.0.2.0/24", "2001:db8::/32", "::/0", "0.0.0.0/0",
+  "2001:db8:0:0:0:0:0:1/128", "::1/128", "198.51.100.255/32"]' --set networkPolicy.enabled=true \
+  --set "networkPolicy.apiServer.cidrs={$VALID_CIDRS}"
 refuse np-cidr-newline "networkPolicy.apiServer.cidrs: '192.0.2.1/32" "${CLUSTER[@]}" \
   --set networkPolicy.enabled=true \
   --set-json 'networkPolicy.apiServer.cidrs=["192.0.2.1/32\nkind: Secret"]'

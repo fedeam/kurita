@@ -81,7 +81,7 @@ setting `resources.requests` or `resources.limits` to `null` drops that one.
 | `serviceAccount.annotations` | `{}` | The ServiceAccount's annotations, as they are |
 | `resources` | requests `10m`, `48Mi`; limits `200m`, `256Mi` | The container's resources, a map; `null` is refused (set `resources.requests` or `resources.limits` to `null` to drop one). Placeholders: kurita does not run, so nothing measured them |
 | `networkPolicy.enabled` | `false` | `true` or `false` (a string is refused): the NetworkPolicy |
-| `networkPolicy.apiServer.cidrs` | `[]` | Required when enabled: the API server's addresses as Pods reach them, each an IPv4 or IPv6 CIDR |
+| `networkPolicy.apiServer.cidrs` | `[]` | Required when enabled: the API server's addresses as Pods reach them, each an IPv4 or IPv6 CIDR. The chart checks a pattern, not the address: octets 0 to 255 and a prefix to 32, or hex groups (in full or with one `::`) and a prefix to 128. It does not check the host bits nor the number of groups around `::`, and it refuses an IPv6 address with a dotted IPv4 tail |
 | `networkPolicy.apiServer.port` | `6443` | The API server's port, 1 to 65535 |
 | `networkPolicy.metricsFrom` | `[]` | NetworkPolicy peers allowed to reach port 9090; empty allows any |
 | `podAnnotations`, `podLabels` | `{}` | The Pod's annotations and extra labels, as they are |

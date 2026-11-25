@@ -76,7 +76,8 @@ networkPolicy:
   enabled: false
   # The API server's addresses and port, as seen from Pods: `kubectl get endpointslices -n default
   # -l kubernetes.io/service-name=kubernetes`. Required when the policy is enabled: without them
-  # kurita cannot reach the API server.
+  # kurita cannot reach the API server. Each CIDR is checked as a pattern (octets to 255, hex
+  # groups, prefixes to 32 and 128), not parsed: host bits are not checked.
   apiServer:
     cidrs: []
     port: 6443

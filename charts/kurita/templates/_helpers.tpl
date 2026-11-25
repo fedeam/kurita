@@ -234,8 +234,16 @@ and last the kind of every value that is copied into the manifests as it is.
 {{- if and $np.enabled (not $cidrs) }}
 {{- fail "networkPolicy.apiServer.cidrs is required with networkPolicy.enabled: without it kurita cannot reach the API server" }}
 {{- end }}
+{{- /* A pattern, not a parser: IPv4 octets 0 to 255 and a prefix to 32; IPv6 hex groups, in full
+or with one '::', and a prefix to 128. It does not check the host bits nor the group count
+around '::', and it refuses an IPv6 address written with a dotted IPv4 tail. */}}
+{{- $octet := "(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])" }}
+{{- $v4 := printf "%s(\\.%s){3}/(3[0-2]|[12]?[0-9])" $octet $octet }}
+{{- $groups := "([0-9a-fA-F]{1,4}:){0,6}[0-9a-fA-F]{1,4}" }}
+{{- $v6 := printf "(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(%s)?::(%s)?)" $groups $groups }}
+{{- $cidr := printf "^(%s|%s/(12[0-8]|1[01][0-9]|[1-9]?[0-9]))$" $v4 $v6 }}
 {{- range $cidrs }}
-{{- if not (regexMatch "^([0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,2}|[0-9a-fA-F:]*:[0-9a-fA-F:.]*/[0-9]{1,3})$" (toString .)) }}
+{{- if not (regexMatch $cidr (toString .)) }}
 {{- fail (printf "networkPolicy.apiServer.cidrs: '%s' is not a CIDR (an IPv4 or IPv6 address, '/' and a prefix length)" (toString .)) }}
 {{- end }}
 {{- end }}
