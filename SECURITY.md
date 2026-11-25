@@ -36,8 +36,9 @@ them ([The Incident source](docs/reference/incident-source.md)), the code that r
 incident's objects from a cluster ([Live reads](docs/reference/live-reads.md)), the record of a
 decision and the requests about it ([The Remediation
 resource](docs/reference/remediation-resource.md)), and the leader election on one Lease
-([Leader election](docs/reference/leader-election.md)), but the binary calls none of them. There is no chart, no image is published and no permission is requested. The attack
-surface today is the build and the supply chain:
+([Leader election](docs/reference/leader-election.md)), but the binary calls none of them. There
+is no chart, no image is published and no permission is requested. The attack surface today is
+the build and the supply chain:
 
 - **Dependencies:** the Kubernetes client `kube` (only its `client` feature, which also compiles
   in kube-client's kubeconfig reader with its exec-plugin authentication and tokio's runtime,
