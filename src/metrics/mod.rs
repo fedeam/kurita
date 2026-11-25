@@ -21,6 +21,7 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
+use crate::incidents::Reason;
 use crate::remediation::{Action, CreateResult, Skip};
 
 /// Whether a family only goes up or is set.
@@ -65,9 +66,19 @@ pub struct Family {
 }
 
 /// The reasons of `kurita_incidents_ignored_total`: an Incident set aside with no decision. The
-/// part that parses Incidents appends its parse's reasons here (ADR 0008 point 1), and a constant
-/// of [`Ignored`] for each.
-pub const IGNORED_REASONS: &[&str] = &["too-old", "at-cap"];
+/// ledger's two (ADR 0008 points 3 and 8), the parse's six in [`Reason::ALL`]'s order (point 1),
+/// and the source's `too-large`, a watch line over its cap that is never parsed.
+pub const IGNORED_REASONS: &[&str] = &[
+    "too-old",
+    "at-cap",
+    "version",
+    "metadata",
+    "schema",
+    "vocabulary",
+    "name",
+    "rule",
+    "too-large",
+];
 
 /// The record's action ids (`src/remediation/record.rs`), in the schema's order: the values of
 /// `kurita_decisions_total`. A test keeps it equal to [`Action::ALL`].
@@ -213,6 +224,20 @@ impl Ignored {
     pub const TOO_OLD: Ignored = Ignored("too-old");
     /// `at-cap`: kurita's count of Remediations is 500 or more (ADR 0008 point 8).
     pub const AT_CAP: Ignored = Ignored("at-cap");
+    /// `too-large`: a watch line longer than the source's cap, skipped without being parsed.
+    pub const TOO_LARGE: Ignored = Ignored("too-large");
+
+    /// The reason of the parse's [`Reason`]: its label (ADR 0008 point 1).
+    pub const fn of_parse(reason: Reason) -> Ignored {
+        match reason {
+            Reason::Version => Ignored("version"),
+            Reason::Metadata => Ignored("metadata"),
+            Reason::Schema => Ignored("schema"),
+            Reason::Vocabulary => Ignored("vocabulary"),
+            Reason::Name => Ignored("name"),
+            Reason::Rule => Ignored("rule"),
+        }
+    }
 
     /// The reason of that id, if it is one of [`IGNORED_REASONS`]: the value is the list's own.
     pub fn named(id: &str) -> Option<Ignored> {

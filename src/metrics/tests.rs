@@ -132,6 +132,13 @@ fn the_order_is_the_table_s_and_stable() {
         [
             "kurita_incidents_ignored_total{reason=\"too-old\"} 0",
             "kurita_incidents_ignored_total{reason=\"at-cap\"} 0",
+            "kurita_incidents_ignored_total{reason=\"version\"} 0",
+            "kurita_incidents_ignored_total{reason=\"metadata\"} 0",
+            "kurita_incidents_ignored_total{reason=\"schema\"} 0",
+            "kurita_incidents_ignored_total{reason=\"vocabulary\"} 0",
+            "kurita_incidents_ignored_total{reason=\"name\"} 0",
+            "kurita_incidents_ignored_total{reason=\"rule\"} 0",
+            "kurita_incidents_ignored_total{reason=\"too-large\"} 0",
         ]
     );
 }
@@ -211,11 +218,25 @@ fn the_label_lists_are_the_api_s() {
     assert_eq!(ACTION_IDS, Action::ALL.map(Action::id));
     assert_eq!(Ignored::TOO_OLD.id(), "too-old");
     assert_eq!(Ignored::AT_CAP.id(), "at-cap");
-    for reason in [Ignored::TOO_OLD, Ignored::AT_CAP] {
-        assert!(IGNORED_REASONS.contains(&reason.id()));
+    assert_eq!(Ignored::TOO_LARGE.id(), "too-large");
+    // The parse's reasons are its labels, in its order, after the ledger's two; then the
+    // source's. Every value of the list is one of these constants.
+    let parse: Vec<Ignored> = Reason::ALL.map(Ignored::of_parse).to_vec();
+    assert_eq!(
+        parse.iter().map(|r| r.id()).collect::<Vec<_>>(),
+        Reason::ALL.map(Reason::label)
+    );
+    let mut every = vec![Ignored::TOO_OLD, Ignored::AT_CAP];
+    every.extend(parse);
+    every.push(Ignored::TOO_LARGE);
+    assert_eq!(
+        every.iter().map(|r| r.id()).collect::<Vec<_>>(),
+        IGNORED_REASONS
+    );
+    for reason in every {
         assert_eq!(Ignored::named(reason.id()), Some(reason));
     }
-    assert_eq!(Ignored::named("schema"), None);
+    assert_eq!(Ignored::named("deleted"), None);
     assert_eq!(Ignored::named("too-old\n"), None);
     let ids = |all: Vec<&'static str>| all;
     assert_eq!(

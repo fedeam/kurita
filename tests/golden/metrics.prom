@@ -2,6 +2,13 @@
 # TYPE kurita_incidents_ignored_total counter
 kurita_incidents_ignored_total{reason="too-old"} 1
 kurita_incidents_ignored_total{reason="at-cap"} 3
+kurita_incidents_ignored_total{reason="version"} 0
+kurita_incidents_ignored_total{reason="metadata"} 0
+kurita_incidents_ignored_total{reason="schema"} 0
+kurita_incidents_ignored_total{reason="vocabulary"} 0
+kurita_incidents_ignored_total{reason="name"} 0
+kurita_incidents_ignored_total{reason="rule"} 0
+kurita_incidents_ignored_total{reason="too-large"} 0
 # HELP kurita_incidents_skipped_total Incidents not decided this time, by `reason` (claimed: its Remediation is already claimed; claimed-full: the names claimed by others are full).
 # TYPE kurita_incidents_skipped_total counter
 kurita_incidents_skipped_total{reason="claimed"} 1
