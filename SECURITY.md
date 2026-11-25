@@ -39,13 +39,13 @@ surface today is the build and the supply chain:
 - **Dependencies:** the Kubernetes client `kube` (only its `client` feature, which also compiles
   in kube-client's kubeconfig reader with its exec-plugin authentication and tokio's runtime,
   network and signal parts; no TLS crate) with `k8s-openapi`, `tokio` (kurita asks only for
-  `time`, `net` and `io-util`, for the timeouts and the metrics endpoint), `http`, `http-body`,
-  `serde` and `serde_json` (also the record's JSON values), at the versions kausa uses; 131
-  crates besides kurita in `Cargo.lock`, the test-only ones included (`cap`, the memory test's
-  heap counter, among them). `deny.toml` admits crates only from
-  crates.io, with permissive licenses (`BSD-3-Clause` and `Unicode-3.0` were added for two of
-  them, each with its reason in the file) and no known advisory; `cargo audit` checks the RustSec
-  database. The build downloads them from crates.io, checked against the checksums in
+  `time`, `net`, `io-util` and `macros`, for the timeouts, the metrics endpoint and the leader
+  election's race against its deadline), `http`, `http-body`, `serde` and `serde_json` (also the
+  record's JSON values), at the versions kausa uses; 131 crates besides kurita in `Cargo.lock`, the
+  test-only ones included (`cap`, the memory test's heap counter, among them). `deny.toml` admits
+  crates only from crates.io, with permissive licenses (`BSD-3-Clause` and `Unicode-3.0` were added
+  for two of them, each with its reason in the file) and no known advisory; `cargo audit` checks the
+  RustSec database. The build downloads them from crates.io, checked against the checksums in
   `Cargo.lock`.
 - **Build tools:** the CI image pins its base image by digest and checks cargo-deny, cargo-audit
   and gitleaks against SHA-256 checksums; GitHub Actions are pinned by commit SHA. The `CI` and
@@ -70,10 +70,11 @@ The permissions of v0.1, in short (the exact rules are in 0006, point 11):
   a `LiveClient`, which outside the module only `live_reads::client` builds, with kube's retry
   layer off ([Live reads](docs/reference/live-reads.md)). Every request any test makes them send
   to a fake API server is checked against these permissions.
-- **Writes:** core Events (`create`), its own Lease, and its record, whose rules wait for `0008`,
-  proposed and not accepted; the record's schema and the rules of its writer are written as code
-  that nothing runs ([The Remediation resource](docs/reference/remediation-resource.md)).
-  No verb that changes a workload.
+- **Writes:** core Events (`create`), its own Lease, patched only by the leader election
+  ([Leader election](docs/reference/leader-election.md)), and its record, whose rules wait for
+  `0008`, proposed and not accepted; the record's schema and the rules of its writer are written as
+  code that nothing runs ([The Remediation resource](docs/reference/remediation-resource.md)). No
+  verb that changes a workload.
 - **Never reads:** Secrets, ConfigMaps, `pods/log`, Nodes or Events.
 
 ## Design commitments
