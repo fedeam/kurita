@@ -938,6 +938,87 @@ async fn another_holder_or_none_ends_hold_at_once() {
     }
 }
 
+/// A log that cannot be written.
+struct Broken;
+
+impl Write for Broken {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        Err(io::Error::other("the log is gone"))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Err(io::Error::other("the log is gone"))
+    }
+}
+
+impl<A: LeaseApi> Setup<A> {
+    fn broken_election(&self) -> Election<'_, A, Broken> {
+        Election::new(
+            &self.api,
+            self.config.leader_lease(),
+            self.config.identity(),
+            &self.metrics,
+            Broken,
+        )
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_leading_line_leaves_the_term_extended_and_counted() {
+    let start = Instant::now();
+    let s = Setup::new(Scripted::new(
+        |_| held("10", None),
+        |n| match n {
+            0 => held("11", Some(ME)),
+            _ => panic!("one acquire"),
+        },
+    ));
+    let term = Term::closed();
+    assert!(s.broken_election().standby(&term).await.is_err());
+    // Left as it is: it ends by its own clock, and the caller stops writing.
+    assert!(term.holds());
+    assert_eq!(term.end.get(), start + RENEW_DEADLINE);
+    assert_eq!(term.version().as_deref(), Some("11"));
+    assert!(s.metrics.is_leading());
+    assert_eq!(s.counter(TO_LEADER), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_leadership_lost_line_leaves_the_loss_counted_and_the_gauge_cleared() {
+    for (case, lost) in [
+        ("held by another", Lost::HeldByAnother),
+        ("not renewed", Lost::NotRenewed),
+    ] {
+        // Nothing is logged before the loss: a conflict is no error, and for `NotRenewed` every
+        // renewal gets one while every read still names this replica, until the term ends.
+        let s = Setup::new(Scripted::new(
+            move |n| match (lost, n) {
+                (Lost::HeldByAnother, 0) => held("40", Some(OTHER)),
+                (Lost::HeldByAnother, _) => panic!("one read after the conflict"),
+                (Lost::NotRenewed, n) => held(&(40 + n).to_string(), Some(ME)),
+            },
+            move |n| match (lost, n) {
+                (Lost::HeldByAnother, 0) => Answer::Error(LeaseError::Conflict),
+                (Lost::HeldByAnother, _) => panic!("no renewal of a Lease held by another"),
+                (Lost::NotRenewed, _) => Answer::Error(LeaseError::Conflict),
+            },
+        ));
+        s.metrics.set_leading(true);
+        let term = Term::closed();
+        let start = Instant::now();
+        let held = s.broken_election().hold(acquired("30"), &term).await;
+        assert!(held.is_err(), "{case}");
+        let at = match lost {
+            Lost::HeldByAnother => start + RETRY_PERIOD,
+            Lost::NotRenewed => start + RENEW_DEADLINE,
+        };
+        assert_eq!(Instant::now(), at, "{case}");
+        assert!(!term.holds(), "{case}");
+        assert!(!s.metrics.is_leading(), "{case}");
+        assert_eq!(s.counter(TO_STANDBY), 1, "{case}");
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_term_keeps_the_version_to_release_with_while_it_holds() {
     let s = Setup::new(Scripted::new(

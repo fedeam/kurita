@@ -149,6 +149,11 @@ The loop that will run the election, not written yet, calls it in this order:
 4. Back to 2 when `hold` returns why it lost the Lease.
 5. At shutdown: stop the writes, then `Election::release(&term)`.
 
+`standby` and `hold` return an `Err` only when the log cannot be written or the wall clock is out
+of range. The term is then left as it is and ends by its own clock; the caller stops writing. The
+change is counted and `kurita_leader` set before each line is written, so a failed line never
+leaves them behind the term.
+
 ## Hypotheses
 
 - **A Lease deleted and installed again has a new `resourceVersion`,** different from every one

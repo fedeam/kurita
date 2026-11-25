@@ -350,9 +350,13 @@ impl<'a, A: LeaseApi, W: Write> Election<'a, A, W> {
     /// [`RETRY_PERIOD`], and sends the acquire patch when the Lease is free, names this replica,
     /// or is unchanged for [`LEASE_DURATION`]. The first read that leaves it a standby (a wait,
     /// or a conflict on its acquire) marks it ready and logs `standby`, once per call. A missing
-    /// Lease is never created. On success, logs `leading`, counts the change, sets
-    /// `kurita_leader`, and extends `term`: it holds from the return, [`RENEW_DEADLINE`] after
-    /// the acquire was sent.
+    /// Lease is never created. On success, extends `term`, counts the change and sets
+    /// `kurita_leader`, then logs `leading`: the term holds from the return, [`RENEW_DEADLINE`]
+    /// after the acquire was sent.
+    ///
+    /// An `Err` (the log could not be written, or the wall clock is out of range) leaves `term` as
+    /// it is: closed, or, when only the `leading` line failed, extended and counted, ending by its
+    /// own clock. The caller stops writing.
     pub async fn standby(&self, term: &Term) -> io::Result<Acquired> {
         let mut announced = false;
         let mut seen: Option<pure::Seen> = None;
@@ -374,9 +378,9 @@ impl<'a, A: LeaseApi, W: Write> Election<'a, A, W> {
                     Ok(written) => {
                         term.extend_to(pure::term_end(sent));
                         term.set_version(&written.version);
-                        self.line(Level::Info, "leading", &[])?;
                         self.metrics.inc(Counter::LeadershipChanges(Role::Leader));
                         self.metrics.set_leading(true);
+                        self.line(Level::Info, "leading", &[])?;
                         return Ok(Acquired {
                             version: written.version,
                             sent,
@@ -400,7 +404,12 @@ impl<'a, A: LeaseApi, W: Write> Election<'a, A, W> {
     /// renewal. The deadline, [`RENEW_DEADLINE`] after the last good renewal was sent, is raced
     /// first against the renewals, so a hung call never delays the step-down. Returns when the
     /// term ends unrenewed or the Lease names another holder; either way `term` is closed first,
-    /// then `leadership lost` is logged, the change counted and `kurita_leader` cleared.
+    /// then the change counted and `kurita_leader` cleared, and `leadership lost` logged last.
+    ///
+    /// An `Err` (the log could not be written, or the wall clock is out of range) leaves `term` as
+    /// it is: while it holds, it ends by its own clock, [`RENEW_DEADLINE`] after the last good
+    /// renewal was sent; when the failed line was `leadership lost`, it is already closed, the
+    /// change counted and `kurita_leader` cleared. The caller stops writing.
     pub async fn hold(&self, acquired: Acquired, term: &Term) -> io::Result<Lost> {
         let mut version = acquired.version;
         let mut next = acquired.sent + RETRY_PERIOD;
@@ -443,13 +452,13 @@ impl<'a, A: LeaseApi, W: Write> Election<'a, A, W> {
                 }
             }
         };
+        self.metrics.inc(Counter::LeadershipChanges(Role::Standby));
+        self.metrics.set_leading(false);
         self.line(
             Level::Warn,
             "leadership lost",
             &[Field::word("reason", lost.id())],
         )?;
-        self.metrics.inc(Counter::LeadershipChanges(Role::Standby));
-        self.metrics.set_leading(false);
         Ok(lost)
     }
 
