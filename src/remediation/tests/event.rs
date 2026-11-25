@@ -1267,3 +1267,60 @@ fn a_body_record_does_not_make_gives_no_event() {
         assert_eq!(event_body(&body, event_time()), None, "{what}");
     }
 }
+
+/// `body` gives no Event, with the mirror or without it.
+fn assert_no_event(body: &Value, what: &str) {
+    assert_eq!(proposed_event(body, event_time()), None, "{what}");
+    assert_eq!(event_body(body, event_time()), None, "{what}");
+}
+
+/// `body` with `change`, which the mirror lets through, so that what refuses it is the parse.
+fn changed(body: &Value, change: impl FnOnce(&mut Value)) -> Value {
+    let mut body = body.clone();
+    change(&mut body);
+    body
+}
+
+/// The mirror lets `body`'s spec through, or refuses it only for `delete-evicted-pods`, which it
+/// refuses for every detection.
+fn assert_mirror_allows(body: &Value, what: &str) {
+    let mirror = check(&body["spec"]);
+    assert!(
+        mirror.is_ok() || mirror == Err(Rule::NoDeleteEvictedPods),
+        "{what}: {mirror:?}"
+    );
+}
+
+/// An `inspect` of the target itself, by kind and name, with another UID than the target's is
+/// refused by `record` (`TargetDiffers`) and gets no Event; the schema has no rule for it.
+#[test]
+fn an_inspect_of_the_target_with_another_uid_gives_no_event() {
+    let d = decision(
+        Detection::D003,
+        Outcome::Inspect(Inspect {
+            what: InspectWhat::Node,
+            target: object(TargetKind::Pod, "shop", "web-1", POD),
+        }),
+    );
+    let pod =
+        |uid: Option<Uid>| context_with(ns("shop"), target("v1", "Pod", "web-1", uid), 7, at(T0));
+    let other = ELSEWHERE;
+    assert_eq!(record(&d, &pod(Some(other))), Err(Refused::TargetDiffers));
+    // The same object with the same UID, or a target without one, is a record and an Event.
+    for uid in [Some(POD), None] {
+        let body = record(&d, &pod(uid)).expect("a record");
+        let event = event_of(&body);
+        assert_event(&event, &body);
+    }
+    let body = record(&d, &pod(Some(POD))).expect("a record");
+    let forged = changed(&body, |b| {
+        b["spec"]["target"]["uid"] = json!(other.to_string());
+    });
+    assert_mirror_allows(&forged, "another UID");
+    assert_no_event(&forged, "another UID");
+    // Another name or kind is another object: the target may be its owner.
+    for (key, value) in [("name", "web-2"), ("kind", "Job")] {
+        let body = changed(&forged, |b| b["spec"]["target"][key] = json!(value));
+        assert!(proposed_event(&body, event_time()).is_some(), "{key}");
+    }
+}

@@ -340,6 +340,13 @@ fn action_values(
             })?;
             let name = ObjectName::new(text(object, "name")?)?;
             let uid = Uid::parse(text(object, "uid")?)?;
+            // `record` refuses an object of the target's kind and name with another UID than the
+            // target's (`TargetDiffers`), and the schema has no rule for it: the note would name
+            // one UID and `involvedObject` carry the other.
+            let same_object = target.kind.as_str() == kind_text && target.name == name;
+            if same_object && target.uid.is_some_and(|target_uid| target_uid != uid) {
+                return None;
+            }
             let command = fill(
                 command,
                 &[
