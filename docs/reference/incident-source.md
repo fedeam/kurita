@@ -189,7 +189,7 @@ poll that finds the rest pending, its deadline passed: failing, a list after 60 
 
 kube's client, as `live_reads::client` builds it from a `kube::Config` of kube's own
 constructors, connects within 30 s and writes within 295 s, and has no read timeout: kube-client
-4.2.0's defaults, set by each of `Config`'s constructors (`src/config/mod.rs:190-192`, `:272-274`
+4.2.1's defaults, set by each of `Config`'s constructors (`src/config/mod.rs:190-192`, `:272-274`
 and `:338-340`, the values at `:418-419`) and applied by its client builder
 (`src/client/builder.rs:229-231`). It never cuts a long watch body. The source bounds what the
 client does not: the answer to every request in 10 s, each page whole in 10 s, and each watch by
