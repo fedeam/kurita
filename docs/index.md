@@ -91,3 +91,5 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   cases](research/2026-11-24-decider-measurement.md).
 - [2026-11-24 — Repository setup](journal/2026-11-24-repository-setup.md): what was set up first
   and what is pending.
+- [2026-11-25 — Review of the Incident reader](journal/2026-11-25-reading-incidents-review.md):
+  what the review of the Incident parse found, and what was decided.

@@ -60,3 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ADR 0008 point 1 states the exact form of the Incident's times, that `deployment` is present
   exactly for `D014` with its bounds, and that a `firstSeen` at or after 2286-11-20T17:46:40Z
   gives no name.
+- After a review of the Incident reader: `missing` is required, as in kausa's implementation of its
+  ADR 0028, not merged yet, and an Incident without it is ignored with `schema`. ADR 0008 point 1
+  says why `metadata.uid` and `metadata.creationTimestamp` are required, that kausa creates no
+  `D014` Incident without the generation and that kausa's refusals have three reasons; points 4 and
+  11 agree that `deployment` is present exactly for `D014`.
