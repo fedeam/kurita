@@ -620,10 +620,16 @@ applies. kausa still notifies.
 
 ### 10. The `Proposed` Event
 
-After a successful create, kurita writes one Event, reason `Proposed`, `regarding` the target, with
-a fixed note per action filled only with values the schema of point 2 validated. It is a notice
-for people, never the source of truth: anyone who can create Events can write one that looks like
-it (0006 point 8).
+After a successful create whose action spends the budget (`inspect` or an acting id, the rule of
+point 8), kurita writes one core `v1` Event whose `involvedObject` is the target, reason
+`Proposed`, with a fixed note per action filled only with values the schema of point 2 validated;
+an `inspect`'s note ends with its fixed command. Only a proposal gets one: a `none` or
+`needs-human` record gets no Event. The cost: a person who watches only Events does not see a
+`needs-human`, the budget's included; it is only in the Remediation. The Event is created once
+under a name derived from the record's, never patched, with no series. It is a notice for people,
+never the source of truth: anyone who can create Events can write one that looks like it (0006
+point 8), under its name before kurita included. Its fields, name, notes and commands are in
+[The `Proposed` Event](../reference/proposed-event.md).
 
 ### 11. Who supplies each item
 

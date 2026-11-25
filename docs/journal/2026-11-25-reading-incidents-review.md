@@ -68,3 +68,43 @@ kausa's implementation of its ADR 0028, not merged yet.
 - At the end-to-end test of the two charts: R4, the bound of `deployment.revision`, the lower-case
   UID pattern and R7 to R9 against kausa's merged schema and check, and kausa's `apiVersion`
   pattern against kurita's.
+
+## The `Proposed` Event
+
+Later the same day: the body of the Event that shows a proposal to a person, 0008 point 10, as
+pure code in `src/remediation/event.rs` that nothing calls
+([The `Proposed` Event](../reference/proposed-event.md)).
+
+- **What was done:** `proposed_event` makes, from the body `record` returns and a time the caller
+  passes, the body of one core `v1` Event about the target, or none; the note is one fixed text
+  per action in a constant table, and an `inspect`'s ends with its fixed command, which the
+  Remediation's reference page placed here. The tests write each action's body by hand, walk the
+  decision core's random worlds and hand-built records at the schema's bounds, pin the text
+  tables and compare them with the reference page, and fill the commands with the names that
+  look most like shell or flags.
+- **0008 point 10, edited in place** (it is `proposed`): "`regarding` the target" named the field
+  of `events.k8s.io/v1`; it now names the core `v1` Event and `involvedObject`. It says that only
+  a proposal gets an Event, and the cost.
+- **0006:** unchanged. Its point 8 lists what a person sees, which the record still carries for a
+  `needs-human`; its point 11 already grants `create` on core Events only.
+
+### Decisions
+
+- **Only a proposal gets an Event**, by `Action::spends_budget`, the rule that already decides
+  what counts in the budget. The cost: a person who watches only Events does not see a
+  `needs-human`, the budget's included; it is in the Remediation.
+- **A core `v1` Event with `eventTime` unset,** so the legacy validation applies and asks for no
+  reporting controller or instance, as kurita's permission (`create` on core Events) allows.
+- **The name is the record's with `.proposed`,** at most 43 characters, one per record. Anyone who
+  can create Events can take that name first; kurita's create then gets `409` and the record is
+  unaffected.
+- **The note is bounded at 1024 bytes,** `events.k8s.io`'s limit, though the core create does not
+  apply it, and is never cut: the longest, `inspect{node}` at the schema's maxima, is 873.
+- **No Event for an `inspect` pair the decision core does not make,** which the schema admits for
+  every `what` but `node`: no command was written for those pairs.
+
+### Follow-ups
+
+- The chart's kind test: create each action's Event with kurita's service account, check `201`,
+  the `409` of a second create, `kubectl describe` of the target and `kubectl get events`; run
+  each command as the reference page's "Not verified" says.

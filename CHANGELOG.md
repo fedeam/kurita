@@ -71,3 +71,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   id), with a name derived from the record's, a fixed note per action within 1024 bytes and, for
   `inspect`, a fixed read-only command with every value single-quoted
   ([The `Proposed` Event](docs/reference/proposed-event.md)). It adds no dependency.
+- ADR 0008 point 10 says the Event is a core `v1` Event whose `involvedObject` is the target, and
+  that `none` and `needs-human` get none, with the cost: a person who watches only Events does not
+  see a `needs-human`.
