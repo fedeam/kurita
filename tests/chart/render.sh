@@ -357,8 +357,6 @@ check_render() {
       "{\"podSelector\": {\"matchLabels\": $SELECTOR}, \"policyTypes\": [\"Ingress\", \"Egress\"],
         \"ingress\": [{\"ports\": [{\"port\": 9090, \"protocol\": \"TCP\"}]}],
         \"egress\": [
-          {\"ports\": [{\"port\": 53, \"protocol\": \"UDP\"},
-                       {\"port\": 53, \"protocol\": \"TCP\"}]},
           {\"to\": [{\"ipBlock\": {\"cidr\": \"192.0.2.1/32\"}},
                     {\"ipBlock\": {\"cidr\": \"2001:db8::1/128\"}}],
            \"ports\": [{\"port\": 6443, \"protocol\": \"TCP\"}]}]}"
@@ -512,7 +510,7 @@ PEERS='[{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "m
 one_field metrics-from '.[] | select(.kind == "NetworkPolicy") | .spec.ingress' \
   "[{\"ports\": [{\"port\": 9090, \"protocol\": \"TCP\"}], \"from\": $PEERS}]" \
   "${NP_ON[@]}" --set-json "networkPolicy.metricsFrom=$PEERS"
-one_field api-server-port '.[] | select(.kind == "NetworkPolicy") | .spec.egress[1].ports' \
+one_field api-server-port '.[] | select(.kind == "NetworkPolicy") | .spec.egress[0].ports' \
   '[{"port": 443, "protocol": "TCP"}]' "${NP_ON[@]}" --set networkPolicy.apiServer.port=443
 one_field service-account '[.[] | select(.kind == "ServiceAccount" or .kind == "Deployment" or
   .kind == "RoleBinding" or .kind == "ClusterRoleBinding") | if .kind == "ServiceAccount" then

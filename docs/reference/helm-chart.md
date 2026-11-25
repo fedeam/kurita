@@ -84,7 +84,7 @@ setting `resources.requests` or `resources.limits` to `null` drops that one.
 | `serviceAccount.name` | `""` | The ServiceAccount's name, `<full name>` when empty: a string (a number or a boolean is refused), a DNS subdomain of at most 253 characters |
 | `serviceAccount.annotations` | `{}` | The ServiceAccount's annotations, as they are |
 | `resources` | requests `10m`, `48Mi`; limits `200m`, `256Mi` | The container's resources, a map; `null` is refused (set `resources.requests` or `resources.limits` to `null` to drop one). Placeholders: kurita does not run, so nothing measured them |
-| `networkPolicy.enabled` | `false` | `true` or `false` (a string is refused): the NetworkPolicy |
+| `networkPolicy.enabled` | `false` | `true` or `false` (a string is refused): the NetworkPolicy, which allows egress to the API server only and ingress to port 9090 only. It allows no DNS: the in-cluster configuration takes the API server's address from `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT`, and kurita resolves no name |
 | `networkPolicy.apiServer.cidrs` | `[]` | Required when enabled: the API server's addresses as Pods reach them, each an IPv4 or IPv6 CIDR. The chart checks a pattern, not the address: octets 0 to 255 and a prefix to 32, or hex groups (in full or with one `::`) and a prefix to 128. It does not check the host bits nor the number of groups around `::`, and it refuses an IPv6 address with a dotted IPv4 tail |
 | `networkPolicy.apiServer.port` | `6443` | The API server's port, 1 to 65535 |
 | `networkPolicy.metricsFrom` | `[]` | NetworkPolicy peers allowed to reach port 9090; empty allows any |
@@ -177,4 +177,5 @@ schema against `charts/kurita/files/remediation-schema.json`, `NOTES.txt` and ev
 its message. It needs `helm` and `jq`, and contacts no cluster.
 
 Not checked: an install, a server-side dry run, an admission, and the `kubectl auth can-i` test
-in kind that 0008 point 7 asks of the chart; they need a cluster and a binary with `run`.
+in kind that 0008 point 7 asks of the chart; they need a cluster and a binary with `run`. No
+install has run with the NetworkPolicy on, so nothing has shown that kurita needs no other egress.

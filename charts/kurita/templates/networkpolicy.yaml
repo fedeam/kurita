@@ -23,13 +23,8 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
   egress:
-    # DNS.
-    - ports:
-        - port: 53
-          protocol: UDP
-        - port: 53
-          protocol: TCP
-    # The API server.
+    # The API server, and nothing else. No DNS: the in-cluster configuration takes the API server's
+    # address from KUBERNETES_SERVICE_HOST and KUBERNETES_SERVICE_PORT, and kurita resolves no name.
     - to:
         {{- range $api.cidrs }}
         - ipBlock:
