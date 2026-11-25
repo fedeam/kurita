@@ -53,8 +53,8 @@ gitops:
   extraMarkers: []
 
 serviceAccount:
-  # The name to use (a DNS subdomain); defaults to the release's full name. The chart always
-  # creates it.
+  # The name to use (a string: a DNS subdomain of at most 253 characters); defaults to the
+  # release's full name. The chart always creates it.
   name: ""
   annotations: {}
 

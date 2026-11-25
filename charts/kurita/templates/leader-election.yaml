@@ -44,5 +44,5 @@ roleRef:
   name: {{ include "kurita.leaderLease" . }}
 subjects:
   - kind: ServiceAccount
-    name: {{ include "kurita.serviceAccountName" . }}
+    name: {{ include "kurita.serviceAccountName" . | quote }}
     namespace: {{ .Release.Namespace }}

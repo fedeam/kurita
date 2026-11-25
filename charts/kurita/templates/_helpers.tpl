@@ -24,7 +24,7 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | 
 
 {{- define "kurita.serviceAccountName" -}}
 {{- $sa := .Values.serviceAccount | default dict }}
-{{- default (include "kurita.fullname" .) $sa.name }}
+{{- default (include "kurita.fullname" .) $sa.name | toString }}
 {{- end }}
 
 {{/* replicaCount as a string, 1 when missing (--set replicaCount=null); kurita.validate allows
@@ -203,6 +203,9 @@ and last the kind of every value that is copied into the manifests as it is.
 {{- $sa := .Values.serviceAccount | default dict }}
 {{- if not (kindIs "map" $sa) }}
 {{- fail "serviceAccount must be a map with name and annotations" }}
+{{- end }}
+{{- if not (or (kindIs "invalid" $sa.name) (kindIs "string" $sa.name)) }}
+{{- fail (printf "serviceAccount.name must be a string, not '%s': quote it in a values file or pass it with --set-string" (toString $sa.name)) }}
 {{- end }}
 {{- if and $sa.name (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" (toString $sa.name))) }}
 {{- fail (printf "serviceAccount.name: '%s' is not a ServiceAccount name (lowercase letters, digits, '-' and '.')" (toString $sa.name)) }}

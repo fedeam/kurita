@@ -834,6 +834,17 @@ refuse service-account-name "serviceAccount.name: 'A' is not a ServiceAccount na
   "${CLUSTER[@]}" --set serviceAccount.name=A
 refuse service-account-newline "serviceAccount.name: 'a" "${CLUSTER[@]}" \
   --set-json 'serviceAccount.name="a\nkind: Secret"'
+not_sa_string() {
+  printf "serviceAccount.name must be a string, not '%s': %s" "$1" \
+    "quote it in a values file or pass it with --set-string"
+}
+refuse service-account-bool "$(not_sa_string true)" "${CLUSTER[@]}" --set serviceAccount.name=true
+refuse service-account-number "$(not_sa_string 123)" "${CLUSTER[@]}" --set serviceAccount.name=123
+# A name YAML would read as a number, given as a string, renders as a string everywhere.
+one_field service-account-quoted '[.[] | select(.kind == "ServiceAccount" or .kind == "Deployment"
+  or .kind == "RoleBinding" or .kind == "ClusterRoleBinding") | if .kind == "ServiceAccount" then
+  .metadata.name elif .kind == "Deployment" then .spec.template.spec.serviceAccountName else
+  .subjects[0].name end] | unique' '["123"]' --set-string serviceAccount.name=123
 refuse service-account-annotations 'serviceAccount.annotations must be a map' "${CLUSTER[@]}" \
   --set serviceAccount.annotations=a
 

@@ -75,7 +75,7 @@ its default.
 | `image.digest` | `""` | `sha256:` and 64 lowercase hexadecimal digits; takes precedence over the tag |
 | `image.pullPolicy` | `IfNotPresent` | `Always`, `IfNotPresent` or `Never` |
 | `imagePullSecrets` | `[]` | The Pod's `imagePullSecrets`, as they are |
-| `serviceAccount.name` | `""` | The ServiceAccount's name, `<full name>` when empty; a DNS subdomain |
+| `serviceAccount.name` | `""` | The ServiceAccount's name, `<full name>` when empty: a string (a number or a boolean is refused), a DNS subdomain of at most 253 characters |
 | `serviceAccount.annotations` | `{}` | The ServiceAccount's annotations, as they are |
 | `resources` | requests `10m`, `48Mi`; limits `200m`, `256Mi` | The container's resources. Placeholders: kurita does not run, so nothing measured them |
 | `networkPolicy.enabled` | `false` | `true` or `false` (a string is refused): the NetworkPolicy |

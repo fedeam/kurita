@@ -31,7 +31,7 @@ roleRef:
   name: {{ include "kurita.fullname" . }}
 subjects:
   - kind: ServiceAccount
-    name: {{ include "kurita.serviceAccountName" . }}
+    name: {{ include "kurita.serviceAccountName" . | quote }}
     namespace: {{ .Release.Namespace }}
 {{- else if eq $scope "namespaced" }}
 {{- range $i, $namespace := $namespaces }}
@@ -61,7 +61,7 @@ roleRef:
   name: {{ include "kurita.fullname" $ }}
 subjects:
   - kind: ServiceAccount
-    name: {{ include "kurita.serviceAccountName" $ }}
+    name: {{ include "kurita.serviceAccountName" $ | quote }}
     namespace: {{ $.Release.Namespace }}
 {{- end }}
 {{- end }}
