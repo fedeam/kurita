@@ -287,15 +287,23 @@ does not show the object the proposal is about.
 no UID check.
 
 ```sh
-kubectl logs --previous --all-containers -n '<namespace>' 'pod/<name>'
+kubectl logs --previous --all-containers --ignore-errors -n '<namespace>' 'pod/<name>'
 ```
+
+A container with nothing to show (an init container, or a sidecar that never restarted) gives a
+line that starts with `error:`, and the logs of the other containers follow. The order of the
+containers is `kubectl`'s, not fixed.
 
 `previous-logs`, of a Job (`D008`): the logs of one of the Job's Pods, chosen by `kubectl`. By
 the Job's name, with no UID check.
 
 ```sh
-kubectl logs --all-containers -n '<namespace>' 'job/<name>'
+kubectl logs --all-containers --ignore-errors -n '<namespace>' 'job/<name>'
 ```
+
+A container with nothing to show (an init container that failed, so the main container never
+started) gives a line that starts with `error:`, and the logs of the other containers follow. The
+order of the containers is `kubectl`'s, not fixed.
 
 `pod-events`, of a Pod (`D002`, `D004` to `D007`): the Events about that Pod, by name and UID,
 so a Pod of the same name created later is not mixed in. The API server can select Events by
@@ -383,10 +391,14 @@ and that section, never from an Event.
   the Pod with one of the same name.
 - **That `kubectl logs job/<name>` picks a Pod of the Job that failed,** rather than any Pod of
   it. Test: in kind, a Job with a retry that failed and one that is running.
-- **That `kubectl logs --previous --all-containers` shows the crashing container's log** when
-  another container of the Pod has no previous instance (an init container, or a sidecar that
-  never restarted), rather than stopping at that container's error. Nobody ran it. Test: in kind,
-  a Pod with an init container and a crash-looping main container, and the command run on it.
+- **That `--ignore-errors` behaves so against a cluster.** Read, not run, in kubectl v1.34.0:
+  with `--all-containers` the requests of a Pod's containers (init, regular, ephemeral) are put
+  in a map and consumed in the map's order, which is not defined (`logs.go`, `RunLogs`;
+  `logsforobject.go`); without `--follow` they are consumed one after another, and the first
+  request that fails ends the command unless `--ignore-errors` is set, in which case kubectl
+  prints `error: <the error>` and goes on (`logs.go`, `sequentialConsumeRequest`). Not run: the
+  flag against a cluster. Test: in kind, a Pod with an init container and a crash-looping main
+  container, and each command run on it.
 - **The k3s versions kurita supports** were not compared with v1.34.0 for these files.
 
 ## Sources
@@ -401,5 +413,7 @@ Kubernetes v1.34.0, commit `f28b4c9efbca5c5c0af716d9f2d5702667ee8a45`:
 - `describe.go`: `staging/src/k8s.io/kubectl/pkg/describe/describe.go`
 - `event_expansion.go`: `staging/src/k8s.io/client-go/kubernetes/typed/core/v1/event_expansion.go`
 - `printers.go`: `pkg/printers/internalversion/printers.go`
+- `logs.go`: `staging/src/k8s.io/kubectl/pkg/cmd/logs/logs.go`
+- `logsforobject.go`: `staging/src/k8s.io/kubectl/pkg/polymorphichelpers/logsforobject.go`
 
 [k8s]: https://github.com/kubernetes/kubernetes/tree/f28b4c9efbca5c5c0af716d9f2d5702667ee8a45

@@ -284,14 +284,14 @@ fn the_note_of_every_inspect() {
             InspectWhat::PreviousLogs,
             TargetKind::Pod,
             "previous-logs of Pod",
-            "kubectl logs --previous --all-containers -n 'shop' 'pod/obj-1'",
+            "kubectl logs --previous --all-containers --ignore-errors -n 'shop' 'pod/obj-1'",
         ),
         (
             Detection::D008,
             InspectWhat::PreviousLogs,
             TargetKind::Job,
             "previous-logs of Job",
-            "kubectl logs --all-containers -n 'shop' 'job/obj-1'",
+            "kubectl logs --all-containers --ignore-errors -n 'shop' 'job/obj-1'",
         ),
         (
             Detection::D002,
@@ -993,12 +993,13 @@ fn the_text_tables_are_pinned() {
             (
                 "previous-logs",
                 "Pod",
-                "kubectl logs --previous --all-containers -n '<namespace>' 'pod/<name>'"
+                "kubectl logs --previous --all-containers --ignore-errors -n '<namespace>' \
+                 'pod/<name>'"
             ),
             (
                 "previous-logs",
                 "Job",
-                "kubectl logs --all-containers -n '<namespace>' 'job/<name>'"
+                "kubectl logs --all-containers --ignore-errors -n '<namespace>' 'job/<name>'"
             ),
             (
                 "pod-events",

@@ -84,12 +84,12 @@ pub const INSPECT_COMMANDS: [(InspectWhat, TargetKind, &str); 7] = [
     (
         InspectWhat::PreviousLogs,
         TargetKind::Pod,
-        "kubectl logs --previous --all-containers -n '<namespace>' 'pod/<name>'",
+        "kubectl logs --previous --all-containers --ignore-errors -n '<namespace>' 'pod/<name>'",
     ),
     (
         InspectWhat::PreviousLogs,
         TargetKind::Job,
-        "kubectl logs --all-containers -n '<namespace>' 'job/<name>'",
+        "kubectl logs --all-containers --ignore-errors -n '<namespace>' 'job/<name>'",
     ),
     (
         InspectWhat::PodEvents,
