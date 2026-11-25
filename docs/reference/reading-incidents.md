@@ -1,6 +1,6 @@
 # Reading incidents
 
-How kurita reads one of kausa's Incidents, as of 2026-11-24: which fields it takes, the bound of
+How kurita reads one of kausa's Incidents, as of 2026-11-25: which fields it takes, the bound of
 each and where the bound comes from, the rules across fields, the name rule, why an Incident is
 ignored, and the names of the counters and the log. The design is [0008. Read kausa's incidents
 from an immutable Incident that only kausa writes, and record every outcome in an immutable
@@ -49,14 +49,14 @@ The first check that fails gives the reason; the later ones are not made.
 
 | Field | Bound | 0008 | 0028 |
 |---|---|---|---|
-| `apiVersion` | exactly `kausa.fedeam.com/v1alpha1` | :170 | :150-151 |
-| `kind` | exactly `Incident` | :170 | :151 |
-| `metadata.name` | RFC 1123 subdomain, at most 253; then the name rule | :172, :223-227 | :153-155 |
-| `metadata.namespace` | RFC 1123 label, at most 63 | :232-233 | :153 |
-| `metadata.uid` | 8-4-4-4-12 lowercase hexadecimal digits | :219 | (set by the API server) |
-| `metadata.creationTimestamp` | exactly `YYYY-MM-DDTHH:MM:SSZ` | :355-356 (point 3) | (set by the API server) |
+| `apiVersion` | exactly `kausa.fedeam.com/v1alpha1` | :170 | :151-152 |
+| `kind` | exactly `Incident` | :170 | :152 |
+| `metadata.name` | RFC 1123 subdomain, at most 253; then the name rule | :172, :224-228 | :154-156 |
+| `metadata.namespace` | RFC 1123 label, at most 63 | :234-235 | :154 |
+| `metadata.uid` | 8-4-4-4-12 lowercase hexadecimal digits | :228-229 | (set by the API server) |
+| `metadata.creationTimestamp` | exactly `YYYY-MM-DDTHH:MM:SSZ` | :229-230, :357-358 (point 3) | (set by the API server) |
 
-Nothing else of `metadata` is read: no label and no annotation (0008:233-234), no owner, no
+Nothing else of `metadata` is read: no label and no annotation (0008:235-236), no owner, no
 `generation`. The root's other keys, `status` among them, are not read and not counted.
 
 ## The `spec`
@@ -72,7 +72,7 @@ another JSON type or out of its bound is `schema`; a string outside a closed lis
 | `fingerprint` | yes | 16 lowercase hexadecimal digits | :182 | :227 |
 | `firstSeen` | yes | `Time` | :182-184 | :228, :261 |
 | `settledAt` | yes | `Time`, its form only | :182-184 | :229, :261 |
-| `object.apiVersion` | yes | an optional DNS-1123 group, `/`, a version label; at most 253 | :185 | :231 |
+| `object.apiVersion` | yes | an optional DNS-1123 subdomain group and `/`, then a DNS-1035 label (its first character a letter); at most 253 in all, with no limit of its own for the group's labels or the version | :185 | :231 |
 | `object.kind` | yes | `^[A-Z][A-Za-z0-9]*$`, at most 63 | :185 | :232 |
 | `object.name` | yes | `Name` | :185 | :233, :262 |
 | `object.uid` | no | `UID` | :185 | :234, :261-262 |
@@ -86,7 +86,7 @@ another JSON type or out of its bound is `schema`; a string outside a closed lis
 | `sample.pod.uid` | with `sample` | `UID` | :190 | :243 |
 | `sample.controller.kind` | with `controller` | `ReplicaSet`, `Job`, `StatefulSet`, `DaemonSet`, `Other` | :190-192 | :245 |
 | `sample.controller.uid` | with `controller` | `UID` | :192 | :246 |
-| `sample.controller.revision` | no | 1 to 2^53 | :192, :207-208 | :247, :250-251 |
+| `sample.controller.revision` | no | 1 to 2^53 | :192, :206-207 | :247, :250-251 |
 | `deployment.generation` | with `deployment` | 1 to 2^63 - 1 | :194 | :252 |
 | `deployment.revision` | with `deployment` | 1 to 2^53 | :194-195 | :252, :290 |
 | `regarding.kind` | with `regarding` | `Job`, `ReplicaSet`, `StatefulSet`, `DaemonSet`, `CronJob`, `PersistentVolumeClaim`, `HorizontalPodAutoscaler` | :196-198 | :254-255 |
@@ -108,10 +108,10 @@ Each holds, or the Incident is ignored with `rule`.
 | R3 | `podsSeenIsMinimum` is true exactly when `podsSeen` is 100 | :189 | :315-318 |
 | R4 | `deployment` is present exactly for `D014` | :194 | :252, :357-358 |
 | R5 | `sample.controller.revision` only with the kind `ReplicaSet` | :192 | :251 |
-| R6 | `revision-lookup-failed` exactly when a `ReplicaSet` controller has no `revision` | :206-208 | :247-251, :355-356 |
+| R6 | `revision-lookup-failed` exactly when a `ReplicaSet` controller has no `revision` | :205-207 | :247-251, :355-356 |
 | R7 | never both `sample` and `regarding` | (none) | :340-342 |
 | R8 | `owner-lookup-failed` never for `D012`, `D013` and `D014` | :199-201 | :345-351 |
-| R9 | for `D008` and `D011` with `owner-lookup-failed`, `regarding` names the same Job or ReplicaSet as `object`: the same kind, the same name and the same UID or none | :201 | :348-351 |
+| R9 | for `D008` and `D011` with `owner-lookup-failed`, `regarding` names the same Job or ReplicaSet as `object`: the same kind, the same name, and both the same UID or both none | :201-202 | :348-351 |
 
 R9 compares the kinds through `Target::object_kind`: `regarding.kind` `Job` with an `object` of
 `batch/v1` `Job`, `ReplicaSet` with `apps/v1` `ReplicaSet`.
@@ -120,7 +120,7 @@ R9 compares the kinds through `Target::object_kind`: `regarding.kind` `Job` with
 
 `metadata.name` must be exactly the text `kausa.<fingerprint>.<firstSeenUnix>` of the Incident's
 own `spec.fingerprint` and `spec.firstSeen`, the seconds in decimal with no leading zero
-(0008:223-227, 0028:153-155). Anything else is `name`. The record's name follows from it with
+(0008:224-228, 0028:154-156). Anything else is `name`. The record's name follows from it with
 `kurita.` in place of `kausa.` (0008 point 2).
 
 The seconds have at most 10 digits, the pattern of the record's `incident.name`
@@ -133,7 +133,7 @@ first, with no `at`, and never reaches the name rule.
 ## Unknown fields
 
 A key the parse does not know inside `spec` is skipped and counted in `Parsed::skipped`, so that
-kausa can add fields within `v1alpha1` (0008:222-223, 0028:273). It is counted at every level of
+kausa can add fields within `v1alpha1` (0008:223-224, 0028:273). It is counted at every level of
 `spec`: `spec`, `object`, `facts`, `sample`, `sample.pod`, `sample.controller`, `deployment` and
 `regarding`. Keys at the root and in `metadata` are neither read nor counted. An ignored Incident
 counts none.
@@ -158,14 +158,14 @@ The names 0008 proposes, fixed here with the code (`src/incidents/mod.rs`):
 
 | Name | What | 0008 |
 |---|---|---|
-| `kurita_incidents_ignored_total` | counter, label `reason` | :221 |
-| `kurita_incident_fields_skipped_total` | counter of the unknown fields of `spec` | :222-223 |
-| `kurita_incident_source_ready` | gauge, 0 while the Incident resource is not installed | :600-601 |
-| `kausa's Incident resource is not installed: install kausa with incidents.enabled=true` | the log line while it is not installed | :599-600 |
+| `kurita_incidents_ignored_total` | counter, label `reason` | :222 |
+| `kurita_incident_fields_skipped_total` | counter of the unknown fields of `spec` | :223-224 |
+| `kurita_incident_source_ready` | gauge, 0 while the Incident resource is not installed | :604-605 |
+| `kausa's Incident resource is not installed: install kausa with incidents.enabled=true` | the log line while it is not installed | :603-604 |
 
 **Two more values of `reason`, which the loop supplies later.** 0008 counts two skips in point
-1's counter with their own reason: an Incident 6 hours old or more (point 3, :356-358) and one met
-while the count of Remediations is at the cap (point 8, :547-549). They come from the ledger's
+1's counter with their own reason: an Incident 6 hours old or more (point 3, :357-360) and one met
+while the count of Remediations is at the cap (point 8, :550-552). They come from the ledger's
 `Skip::TooOld` and `Skip::AtCap` in `src/remediation/ledger.rs`, not from the parse, so they are
 not in `Ignored`: they are the constants `TOO_OLD_LABEL` (`too-old`) and `AT_CAP_LABEL`
 (`at-cap`), and a test checks that they differ from every label above. The loop that wires the
@@ -174,11 +174,12 @@ parse to the ledger counts them.
 ## The log rate
 
 Of an ignored Incident kurita logs the namespace, the name and the reason, at most once a minute
-per reason, and counts the others of that minute without logging them (0008:228-232). `LogRate`
+per reason, and counts the others of that minute without logging them (0008:230-233). `LogRate`
 decides it, with the clock as a parameter: `admit(reason, now)` gives `Log { unlogged }`, with how
 many of that reason were not logged since its last line, or `Count`. A reason logs when it has no
 line yet, when 60 seconds (`LOG_INTERVAL`) have passed since its last line, or when the clock went
-back before it. The six reasons are independent.
+back before it. The six reasons are independent. Within one reason, the line of a minute names the
+first Incident ignored in it, and the counter counts every one, logged or not.
 
 ## The fact reasons
 
@@ -223,9 +224,16 @@ Where 0008 and 0028 leave a choice, the parse takes one:
   the text of 0028 and kausa's code at `25e048d`. It would be verified by parsing the Incidents of
   a kausa with `incidents.enabled=true` in a test cluster, and by comparing kurita's copy with
   kausa's CRD schema file once kausa ships it.
-- **kausa's UID pattern.** 0028:261-262 says "a UID pattern of 36 characters"; kurita accepts only
-  lowercase. If kausa's pattern admits upper case, an Incident the API server stored could be
-  ignored here; the comparison with kausa's schema file settles it.
+- **What follows kausa's implementation of its ADR 0028, not its merged text.** R4, `deployment`
+  exactly for `D014`, where 0028:252 writes "D014 only"; `deployment.revision` 1 to 2^53, where
+  0028:252 writes `int64 >= 1`; the lower-case UID pattern, where 0028:261-262 says "a UID pattern
+  of 36 characters"; and R7 to R9, which kausa's schema and its check before a create do not
+  enforce yet (asked of kausa). Each is to be checked again at the end-to-end test of the two
+  charts.
+- **kausa's `apiVersion` pattern.** 0028:231 says "a group/version pattern" without writing one.
+  kausa's implementation of its ADR 0028, not merged yet, lets the version begin with a digit and
+  bounds it at 63 characters; kausa's schema is to carry kurita's pattern, which is being changed
+  on kausa's side. Compare the two when it merges.
 - **The fact reasons after `25e048d`.** A reason kausa adds later is `vocabulary` here until
   `FACT_REASONS` is updated; the test that pins it fails only when kurita's copy changes. A check
   against kausa's list at a newer commit would find it.
