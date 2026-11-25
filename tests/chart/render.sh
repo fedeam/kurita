@@ -844,6 +844,12 @@ TAG_FLOAT="image.tag must be a string, not '1.1': quote it in a values file or p
 TAG_FLOAT+=" --set-string, since YAML reads a tag such as 1.10 as the number 1.1"
 refuse tag-float-from-file "$TAG_FLOAT" \
   "${CLUSTER[@]}" -f "$WORK/tag-float.yaml"
+# The tag's bound: 128 characters are accepted, 129 refused.
+TAG128=$(printf '%0128d' 0 | tr 0 t)
+NOT_A_TAG="image.tag must be an image tag (letters, digits, '_', '.' and '-',"
+NOT_A_TAG+=" at most 128 characters),"
+refuse tag-129 "$NOT_A_TAG not '${TAG128}t'" "${CLUSTER[@]}" --set "image.tag=${TAG128}t"
+one_field tag-128 "$IMAGE_OF" "\"ghcr.io/fedeam/kurita:$TAG128\"" --set "image.tag=$TAG128"
 refuse pull-policy "image.pullPolicy must be Always, IfNotPresent or Never, not 'always'" \
   "${CLUSTER[@]}" --set image.pullPolicy=always
 
@@ -856,6 +862,11 @@ not_sa_string() {
   printf "serviceAccount.name must be a string, not '%s': %s" "$1" \
     "quote it in a values file or pass it with --set-string"
 }
+# The name's bound: 253 characters are accepted, 254 refused.
+refuse service-account-254 'serviceAccount.name is longer than 253 characters' "${CLUSTER[@]}" \
+  --set "serviceAccount.name=$PREFIX254"
+one_field service-account-253 '[.[] | select(.kind == "ServiceAccount") | .metadata.name]' \
+  "[\"$PREFIX253\"]" --set "serviceAccount.name=$PREFIX253"
 refuse service-account-bool "$(not_sa_string true)" "${CLUSTER[@]}" --set serviceAccount.name=true
 refuse service-account-number "$(not_sa_string 123)" "${CLUSTER[@]}" --set serviceAccount.name=123
 # A name YAML would read as a number, given as a string, renders as a string everywhere.
