@@ -40,8 +40,11 @@ rbac:
 
 remediations:
   # Delete Remediations this many days old or more: a whole number from 1 to 65535
-  # (docs/adr/0008-contract-with-kausa.md point 8). The budget's longest window is 6 hours, and no
-  # sweep deletes a record younger than that.
+  # (docs/adr/0008-contract-with-kausa.md point 8). Two other deletes reach records younger than
+  # this, by the same point: at the cap of 500 records, the sweep deletes the oldest record older
+  # than 6 hours to make room; and when a complete list holds more than 2,000 Remediations, the
+  # sweep deletes the oldest records more than 6 hours old, at most 500, whatever this says. The
+  # budget's longest window is 6 hours, and no sweep deletes a record younger than that.
   days: 7
 
 gitops:
