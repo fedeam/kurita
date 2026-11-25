@@ -10,8 +10,10 @@ accepted, and where this page and 0008 differ, 0008 holds.
 
 **Nothing runs any of this.** The code is a library, `src/incidents/`, that the binary does not
 call: it parses one Incident as a watch or a list delivers it, and decides which ignored Incidents
-are logged, but it watches nothing, logs nothing and counts nothing. The watch, the counters and
-the log lines come with the wiring, which no release has before 0008 is accepted. The parse was
+are logged, but it watches nothing, logs nothing and counts nothing. The list and the watch that
+feed it, with their requests, are [The Incident source](incident-source.md), which nothing runs
+either; the counters and the log lines come with the wiring, which no release has before 0008 is
+accepted. The parse was
 checked against the text of kausa's ADR 0028 and kausa's code at commit `25e048d`, not against an
 Incident kausa wrote: kausa's Incident is being written at the same time.
 
@@ -54,7 +56,7 @@ The first check that fails gives the reason; the later ones are not made.
 | `metadata.name` | RFC 1123 subdomain, at most 253; then the name rule | :172, :224-228 | :154-156 |
 | `metadata.namespace` | RFC 1123 label, at most 63 | :234-235 | :154 |
 | `metadata.uid` | 8-4-4-4-12 lowercase hexadecimal digits | :228-229 | (set by the API server) |
-| `metadata.creationTimestamp` | exactly `YYYY-MM-DDTHH:MM:SSZ` | :229-230, :357-358 (point 3) | (set by the API server) |
+| `metadata.creationTimestamp` | exactly `YYYY-MM-DDTHH:MM:SSZ` | :229-230, :377-378 (point 3) | (set by the API server) |
 
 Nothing else of `metadata` is read: no label and no annotation (0008:235-236), no owner, no
 `generation`. The root's other keys, `status` among them, are not read and not counted.
@@ -160,12 +162,12 @@ The names 0008 proposes, fixed here with the code (`src/incidents/mod.rs`):
 |---|---|---|
 | `kurita_incidents_ignored_total` | counter, label `reason` | :222 |
 | `kurita_incident_fields_skipped_total` | counter of the unknown fields of `spec` | :223-224 |
-| `kurita_incident_source_ready` | gauge, 0 while the Incident resource is not installed | :604-605 |
-| `kausa's Incident resource is not installed: install kausa with incidents.enabled=true` | the log line while it is not installed | :603-604 |
+| `kurita_incident_source_ready` | gauge, 0 while the Incident resource is not installed | :653-654 |
+| `kausa's Incident resource is not installed: install kausa with incidents.enabled=true` | the log line while it is not installed | :652-653 |
 
 **Two more values of `reason`, which the loop supplies later.** 0008 counts two skips in point
-1's counter with their own reason: an Incident 6 hours old or more (point 3, :357-360) and one met
-while the count of Remediations is at the cap (point 8, :550-552). They come from the ledger's
+1's counter with their own reason: an Incident 6 hours old or more (point 3, :377-380) and one met
+while the count of Remediations is at the cap (point 8, :579-581). They come from the ledger's
 `Skip::TooOld` and `Skip::AtCap` in `src/remediation/ledger.rs`, not from the parse, so they are
 not in `Ignored`: they are the constants `TOO_OLD_LABEL` (`too-old`) and `AT_CAP_LABEL`
 (`at-cap`), and a test checks that they differ from every label above. The loop that wires the

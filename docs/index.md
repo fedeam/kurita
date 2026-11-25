@@ -8,8 +8,9 @@ apply two of them, off by default and only for workloads that opt in (v0.2).
 Status as of 2026-11-25: **in development, not released.** The repository holds a skeleton: a binary
 that prints its version, a decision library, the parse of kausa's Incidents and the live reads
 that feed it, the library of its record, the arguments of `kurita run`, the metrics, their
-endpoint, the log line, the leader election on one Lease and the requests about the record, which
-the binary does not call (nothing running reads a cluster or serves anything), the CI checks, the
+endpoint, the log line, the leader election on one Lease, the requests about the record and the
+source of Incidents (a paged list and a watch), which the binary does not call (nothing running
+reads a cluster or serves anything), the CI checks, the
 community files and the first ADRs (scope, language and license, English, the name, the
 publication checklist, the security model, the
 decider). The scope and positioning are decided ([0001](adr/0001-scope-and-positioning.md)), after a
@@ -65,6 +66,9 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
 - [ARCHITECTURE.md](../ARCHITECTURE.md): the map of the code and its invariants.
 - [Reading incidents](reference/reading-incidents.md): how kurita would parse one of kausa's
   Incidents, each field's bound and source, the rules across fields, and why one is ignored.
+- [The Incident source](reference/incident-source.md): how kurita would list and watch kausa's
+  Incidents, its two requests, their bounds, the states of a stream, the events the loop gets and
+  the queue.
 - [Live reads](reference/live-reads.md): what kurita would read from the cluster for one
   incident, with which permissions and bounds.
 - [The Remediation resource](reference/remediation-resource.md): the record kurita writes for
@@ -98,7 +102,7 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   cases](research/2026-11-24-decider-measurement.md).
 - [2026-11-24 — Repository setup](journal/2026-11-24-repository-setup.md): what was set up first
   and what is pending.
-- [2026-11-25 — Review of the Incident reader](journal/2026-11-25-reading-incidents-review.md):
-  what the review of the Incident parse found, and what was decided; the arguments of `kurita
-  run`, the metrics, their endpoint, the log line, the leader election and the requests about the
-  record.
+- [2026-11-25 — The Incident reader, the metrics, the election, the requests and the
+  source](journal/2026-11-25-reading-incidents-review.md): what the review of the Incident parse
+  found, and what was decided; the arguments of `kurita run`, the metrics, their endpoint, the log
+  line, the leader election, the requests about the record and the source of Incidents.

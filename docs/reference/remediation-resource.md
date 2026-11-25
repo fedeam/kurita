@@ -300,8 +300,9 @@ checks that page by page it selects what it selects from the whole list.
 
 The requests kurita sends about its record and the `Proposed` Event, from `src/record_requests/`
 (`RecordClient`). **As of 2026-11-25 nothing runs them:** the binary does not call the module.
-With the live reads' requests ([Live reads](live-reads.md#permissions)), these are every request
-of v0.1 so far but the leader election's ([Leader election](leader-election.md)). The list's and
+With the live reads' requests ([Live reads](live-reads.md#permissions)), the list and the watch of
+kausa's Incidents ([The Incident source](incident-source.md#the-requests)) and the leader
+election's ([Leader election](leader-election.md)), these are every request of v0.1. The list's and
 the delete's paths are as kube 4.2 writes them. The list's query starts with an empty pair
 (`?&limit=5`), the form of the live reads' hypothesis H4; the delete's URL ends in an empty query,
 a `?` with no pair after it, which is its own form and is not verified against a server either.

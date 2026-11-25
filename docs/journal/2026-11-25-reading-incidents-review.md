@@ -1,6 +1,6 @@
-# 2026-11-25 — Review of the Incident reader
+# 2026-11-25 — The Incident reader, the metrics, the election, the requests and the source
 
-## Request
+## Request: the Incident reader's review
 
 Apply one round of corrections from a review of the Incident parse of 2026-11-24
 ([Reading incidents](../reference/reading-incidents.md)), compared with kausa's main and with
@@ -26,7 +26,7 @@ kausa's implementation of its ADR 0028, not merged yet.
   not say that the version is a DNS-1035 label or that only the whole has a bound.
 - The status paragraphs and the dependency comments did not count the Incident parse.
 
-## What was done
+## What was done after the Incident reader's review
 
 - **The parse:** `missing` is required; an Incident without it is `schema`. Tests: an absent or
   `null` `missing` for two detections; two codes and an unknown third, `schema` by the length
@@ -46,7 +46,7 @@ kausa's implementation of its ADR 0028, not merged yet.
   the reference page from [Live reads](../reference/live-reads.md) and
   [The Remediation resource](../reference/remediation-resource.md).
 
-## Decisions
+## Decisions on the Incident reader
 
 - `missing` is required, in the parse and in 0008 point 1
   ([0008](../adr/0008-contract-with-kausa.md)).
@@ -61,7 +61,7 @@ kausa's implementation of its ADR 0028, not merged yet.
   change in `src/decision/`, outside the parse; R9 keeps comparing the kinds through
   `Target::object_kind`, and such an Incident is `rule`.
 
-## Follow-ups
+## Follow-ups of the Incident reader
 
 - Whether R9 should compare the kinds as text, with the core's `D008` path changed to answer
   `unconfirmable` for an `object` that is not `batch/v1` `Job`: a decision on the core first.
@@ -69,13 +69,13 @@ kausa's implementation of its ADR 0028, not merged yet.
   UID pattern and R7 to R9 against kausa's merged schema and check, and kausa's `apiVersion`
   pattern against kurita's.
 
-## Request
+## Request: the arguments, the metrics and the log
 
 Write what `kurita run` will take and what kurita will expose about itself (the arguments, the
 metrics with their endpoint, and the log line) as libraries the binary does not call, with no new
 crate and no change to the binary.
 
-## What was done
+## What was done for the arguments, the metrics and the log
 
 - **`src/cli/`:** `parse_run` turns the arguments of `kurita run` and `POD_NAME` into a
   `RunConfig`: the Lease (`--leader-lease <NAMESPACE>/<NAME>`), this replica's identity, the
@@ -101,7 +101,7 @@ crate and no change to the binary.
 - **The reference** is [Metrics and logs](../reference/metrics-and-logs.md). The binary,
   [Command line](../reference/command-line.md) and invariant 1 of `ARCHITECTURE.md` are unchanged.
 
-## Decisions
+## Decisions on the arguments, the metrics and the log
 
 - [0008](../adr/0008-contract-with-kausa.md), which is `proposed` and so was edited in place, gets a
   last point, 12, "What kurita exposes about itself": the endpoint and its paths, each metric in a
@@ -120,7 +120,7 @@ crate and no change to the binary.
   - A relist is a list of the Incidents after the first of a term; a restart is a watch started
     again after one failed, not the renewal at a watch's timeout.
 
-## Follow-ups
+## Follow-ups of the arguments, the metrics and the log
 
 - The part that builds the client and the loop: route `run` in the binary, open the endpoint with a
   bound on concurrent connections (`Metrics` is not `Sync`), write the log to standard output, and
@@ -351,3 +351,86 @@ Not verified:
 - that a delete answered `200` leaves a record with a finalizer in place;
 - the largest Remediation the supported k3s accepts, and whether a page of five passes 8 MiB;
 - the forms of the URLs: the list's leading empty pair and the delete's empty query.
+
+## The source of Incidents
+
+The list and the watch of kausa's Incidents, as a library the binary does not call,
+`src/source/` ([The Incident source](../reference/incident-source.md)): a pure state machine per
+stream, and a thin adapter that sends what it asks for and feeds it every answer, byte and
+deadline. It counts nothing, logs nothing and holds no ledger; the loop gets closed events from
+one call, `Source::next`.
+
+What was built:
+
+- **Two requests only,** `list` and `watch` of `incidents`, one stream across the cluster or one
+  per listed namespace, at most 32. The list in pages of 10, read item by item under a cap of
+  4 MiB an item; the watch with bookmarks and `timeoutSeconds` of 290, from the list's
+  `resourceVersion`, then from the last one read. A test compares every request the source can
+  build with 0006 point 11 and 0008 point 7, and the fake API server checks each request it gets.
+- **Watch lines** reassembled across frames; a line over 4 MiB skipped to its newline without
+  being kept, as one `too-large`; a stream holds at most one line's cap. Tests split a body and a
+  page at every byte.
+- **The answers:** `404` not installed and `403` forbidden, each a list after 60 s; `410` on a
+  `continue` or in the watch, a list after 5 s; every other failure of a list, a list after 60 s;
+  a failure of a watch, a restart from the last `resourceVersion` after 5 s, and a list if that
+  restart fails before any event. No body but a `200`'s is read.
+- **The queue** of 1,000, one entry per name, a newer read replacing the waiting one in its turn;
+  a new name dropped while full, reported as `Overflow`, and read again by a relist forced once
+  the queue is empty, at most once a minute. One entry weighs at most 2,392 bytes, the full queue
+  2,392,000.
+- **Cancel safety:** the future of `next` holds nothing; the request in flight, the body, the
+  frame and the timer live in the `Source`. The tests run every script of the fake API server
+  with the future dropped after each poll and in a `select!`, and compare the events, the
+  requests and when each body was closed. No task is spawned, and a test counts them.
+- **`kurita_incidents_ignored_total`** gets the parse's six reasons and `too-large`, in a commit
+  of its own, with the golden file.
+- **Shared with the live reads:** the heap budget of a JSON value (`Budget`, `Budgeted`) and the
+  `continue` token's reader, made `pub(crate)` and otherwise unchanged. No crate is added; the
+  binary, `src/incidents/`, `src/remediation/` and `src/decision/` do not change.
+
+Decisions where the ADRs are silent:
+
+- **Every retry waits:** 5 s before a restart or a list after `410`, 60 s after a failed list,
+  `404` or `403`. A restart that fails before any event relists, so a broken watch never loops.
+- **A `410` on a first page is a failure,** not a relist: a list with no `resourceVersion` asked
+  for none.
+- **A clean end 280 s or more after the answer is a renewal,** neither a relist nor a restart, so
+  bar 4 counts only failures; an earlier end, or one in the middle of a line, is a restart.
+- **A watch silent for 330 s is dead:** the server ends every watch within 290 s.
+- **An overflow forces a relist only once the queue is empty, at most once a minute,** and only on
+  ready streams.
+- **Hostile input:** a watch line that is not JSON restarts the watch; a list item that is not
+  JSON, or of another namespace, fails the whole list. A writer of such items can hold the source
+  failing as long as they stay, and the state shows it.
+- **A `resourceVersion` is digits only, at most 20,** the digits of a `u64`.
+
+0008, edited in place:
+
+- Point 1 says how kurita reads the Incidents: the paged list, the watch, the queue of 1,000 with
+  its overflow read again by a relist, and that bar 4's 1024 creates in a row overflow it only if
+  kurita decides them more slowly than they come; and that a line or item over 4 MiB is
+  `too-large`.
+- Point 12 names the six reasons the parse adds and the source's `too-large`.
+- "Not verified" gives the memory of the list and the watch, computed: about 14.3 MiB at the worst
+  moment across the cluster and 138.3 MiB in 32 namespaces, where it said no figure could be given
+  without code; the test in kind stays.
+
+The citations of 0008 in [Reading incidents](../reference/reading-incidents.md) past point 1
+(points 3, 8 and 9) pointed at lines that had moved; they cite the current lines now.
+
+Not verified:
+
+- nothing here ran against an API server: the tests feed a fake one, a function behind the
+  Kubernetes client with no socket;
+- a real watch's bookmarks, its end at `timeoutSeconds`, the body of its `410` `ERROR` event, how
+  the server treats a watcher that does not read, and `limit` and `continue` on a list of a
+  CustomResourceDefinition, which wait for the tests in kind;
+- the memory, computed and not measured, and how large a frame hyper hands the source.
+
+Follow-ups:
+
+- the loop that polls `next` beside a decision, counts each event and logs it;
+- a page's timeout of 10 s runs while the loop does not poll, so a decision longer than that fails
+  the page in flight and relists after 60 s: the loop decides whether to poll during a decision;
+- `Overflow` has no metric in 0008 point 12;
+- bar 4 measures whether the queue of 1,000 holds 1024 creates in a row.

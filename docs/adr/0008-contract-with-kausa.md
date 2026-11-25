@@ -235,6 +235,16 @@ others of that minute without logging them, as kausa does for ignored Remediatio
 namespace is taken from `metadata.namespace` only: the `spec` has no namespace. kurita reads no
 label or annotation of an Incident, since the schema does not bound them.
 
+kurita reads them by a list in pages of 10 and a watch from the list's `resourceVersion`, one
+stream across the cluster or one per listed namespace, and holds the Incidents waiting to be
+decided in one queue of at most 1,000, kausa's worst case between two sweeps (the costs below),
+one entry per name. While the queue is full, an Incident of a new name is dropped and counted as
+an overflow; once the queue is empty, at most once a minute, kurita lists again, and that relist,
+which bar 4 counts, reads it again; bar 4's 1024 creates in a row overflow it only if kurita
+decides them more slowly than they come. A watch line or a list item over 4 MiB is ignored as
+`too-large`. The reference page "The Incident source" fixes the bounds, the waits and the states
+with the code.
+
 ### 2. The Remediation resource
 
 kurita records every outcome, acting or not, in `remediations.kurita.fedeam.com/v1alpha1`:
@@ -704,7 +714,8 @@ address, by `GET` only: the request line, of at most 1,024 bytes, within 2 secon
 answer within 2 seconds. The reference page "Metrics and logs" fixes the names below with the code:
 
 - `kurita_incidents_ignored_total{reason}`: point 1's counter, with point 3's `too-old` and point
-  8's `at-cap`; the parse adds its own reasons.
+  8's `at-cap`; the parse adds its own six reasons (`version`, `metadata`, `schema`,
+  `vocabulary`, `name`, `rule`), and the reading of the Incidents `too-large` (point 1).
 - `kurita_incidents_skipped_total{reason}`: no create because the name is `claimed`
   (`AlreadyExists`, point 3), or `claimed-full`, the 500 names claimed by others that a term
   remembers (point 8).
@@ -1025,11 +1036,13 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   ADR 0028: its watch on `remediations` asks for pages of 50, and since the schema bounds the
   `spec`, not `metadata`, it computes the worst transient page at 50 × 12 MiB = 600 MiB, past its
   chart's memory limit, and lists the measurement. kurita's watch on `incidents` has the same
-  exposure to writers of Incidents, but no figure is given here: the page size and the memory per
-  object of the Kubernetes client kurita would use are not known, since there is no code. Test:
-  read the client's source for the page size of its initial list and relists, or count the list
-  requests against 500 Incidents in kind; then, in kind, create a page of Incidents with about
-  1.5 MiB of `metadata` each, force a relist, and read kurita's peak memory.
+  exposure to writers of Incidents, bounded by its code, computed and not measured: it lists in
+  pages of 10 read item by item, keeps one line or item of at most 4 MiB a stream, builds one JSON
+  value at a time under a heap budget of 8 MiB, and holds a queue of at most 1,000 × 2,392 =
+  2,392,000 bytes; about 4 + 8 + 2.28 = 14.3 MiB at the worst moment across the cluster, and
+  32 × 4 + 8 + 2.28 = 138.3 MiB in 32 namespaces with every stream in the middle of a 4 MiB line
+  ("The Incident source"). Test: in kind, create a page of Incidents with about 1.5 MiB of
+  `metadata` each, force a relist, and read kurita's peak memory.
 - **That a `/status` write cannot change `metadata` or `spec`, and that root CEL rules run on
   `/status` writes:** checked in source only. Test both in kind before the execution ADR, or
   kausa's outcome check, relies on them.

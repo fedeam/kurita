@@ -44,9 +44,10 @@ verb, the resource, the namespace and the name of each request.
 
 The requests kurita sends about its own record, the Remediation, and the `Proposed` Event (a
 list, two creates and a delete, which nothing runs either) are in the table of
-[The Remediation resource](remediation-resource.md#the-requests); with the ones above, and the
-leader election's on its Lease ([Leader election](leader-election.md)), they are every request of
-v0.1 so far.
+[The Remediation resource](remediation-resource.md#the-requests); with the ones above, the list
+and the watch of kausa's Incidents ([The Incident source](incident-source.md#the-requests)) and
+the leader election's on its Lease ([Leader election](leader-election.md)), they are every request
+of v0.1.
 
 ## The read plan
 

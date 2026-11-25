@@ -1,6 +1,6 @@
-//! kurita's library: the decision core, the reading of kausa's Incidents and the live reads that
-//! feed it, the record of its outcome and the requests about it, what kurita exposes about
-//! itself, and the election of the replica that proposes.
+//! kurita's library: the decision core, the reading of kausa's Incidents and their source, the
+//! live reads that feed it, the record of its outcome and the requests about it, what kurita
+//! exposes about itself, and the election of the replica that proposes.
 //!
 //! - [`decision`], the pure decision core of v0.1: from the typed facts of one kausa incident,
 //!   kurita's typed live observations and the proposal budget, it returns one outcome of the
@@ -30,6 +30,10 @@
 //!   into the ledger's reader, a Remediation's create and its delete with both preconditions, and
 //!   the `Proposed` Event's create, each sent once with a timeout and a byte cap, each answer a
 //!   closed value.
+//! - [`source`], the source of kausa's Incidents: a list page by page, then a watch from its
+//!   `resourceVersion`, of `incidents` only, each Incident through [`incidents::parse`] into a
+//!   bounded queue, and one cancel-safe call that hands the loop closed events. It counts nothing
+//!   and logs nothing.
 //!
 //! Nothing runs any of them: the binary does not call them, and no release wires them before
 //! [0008](https://github.com/fedeam/kurita/blob/main/docs/adr/0008-contract-with-kausa.md) is
