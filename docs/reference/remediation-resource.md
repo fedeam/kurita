@@ -302,30 +302,33 @@ The requests kurita sends about its record and the `Proposed` Event, from `src/r
 (`RecordClient`). **As of 2026-11-25 nothing runs them:** the binary does not call the module.
 With the live reads' requests ([Live reads](live-reads.md#permissions)), these are every request
 of v0.1 so far but the leader election's ([Leader election](leader-election.md)). The list's and
-the delete's paths are as kube 4.2 writes them, with the empty query pair of the live reads'
-hypothesis H4. Each is sent once, never retried (the client has no retry layer), and its path
-is built from `API_VERSION`, `PLURAL` (`remediations`), checked names and constants. They keep
+the delete's paths are as kube 4.2 writes them. The list's query starts with an empty pair
+(`?&limit=5`), the form of the live reads' hypothesis H4; the delete's URL ends in an empty query,
+a `?` with no pair after it, which is its own form and is not verified against a server either.
+Each is sent once, never retried, and the type holds it: `RecordClient::new` takes a
+`LiveClient`, which only `live_reads::client` builds, with kube's retry layer off. Each path is
+built from `API_VERSION`, `PLURAL` (`remediations`), checked names and constants. They keep
 nothing between calls, count nothing and log nothing; each returns a closed value for the loop
 to count.
 
 | Request | Verb and path | Timeout | Body read, and its cap | What each answer means |
 |---|---|---|---|---|
-| The list, cluster scope | `GET /apis/kurita.fedeam.com/v1alpha1/remediations?&limit=5[&continue=…]` | 10 s a page (`PAGE_TIMEOUT`), to the last byte | A `200`'s, 8 MiB (`MAX_PAGE_BYTES`); no other | `200`, a `RemediationList` of `kurita.fedeam.com/v1alpha1` with at most 5 items and a valid `continue`: its items go to `ListReader::read`, then the next page or, with no `continue`, `complete`. Anything else, `410` (a refused `continue`) and every other status, a timeout, a reset, a body over the cap or that does not parse included: `incomplete`, and no further request |
-| The list, namespaced scope | The same under `/namespaces/<ns>/`, one list per listed namespace, in order, into the same reader | The same | The same | The same; an item of another namespace makes the list incomplete |
+| The list, cluster scope | `GET /apis/kurita.fedeam.com/v1alpha1/remediations?&limit=5[&continue=…]` | 10 s a page (`PAGE_TIMEOUT`), to the last byte | A `200`'s, 8 MiB (`MAX_PAGE_BYTES`); no other | `200`, a `RemediationList` of `kurita.fedeam.com/v1alpha1` with at most 5 items and a valid `continue`: its items go to `ListReader::read`, then the next page or, with no `continue`, `complete`. A page that takes the items handed on past 20,000 (`MAX_LIST_RECORDS`) is read whole and is the last: `incomplete`. Anything else, `410` (a refused `continue`) and every other status, a timeout, a reset, a body over the cap or that does not parse included: `incomplete`, and no further request |
+| The list, namespaced scope | The same under `/namespaces/<ns>/`, one list per listed namespace, in order, into the same reader | The same | The same | The same, the record bound counted across namespaces; an item of another namespace, or of none, makes the list incomplete, and so does a listed scope with no namespace, with no request |
 | A Remediation's create | `POST /apis/kurita.fedeam.com/v1alpha1/namespaces/<ns>/remediations?fieldValidation=Strict`, body `Create::body()`, `content-type: application/json` | 10 s (`WRITE_BOUND`, the leader election's) | A `201`'s, 4 MiB (`MAX_OBJECT_BYTES`); a `409`'s, 4 KiB (`MAX_STATUS_BYTES`); no other | `201` with one JSON object within the cap: `Created`, with only the fields the ledger reads. `409` whose Status has `reason: AlreadyExists`: `AlreadyExists`. Anything else, a `409` with another reason or none and a `201` over the cap or that is not one object included: `Unknown` |
-| A Remediation's delete | `DELETE /apis/kurita.fedeam.com/v1alpha1/namespaces/<ns>/remediations/<name>?`, body `{"preconditions":{"resourceVersion":…,"uid":…}}` | 10 s (`WRITE_BOUND`) | None | `200` or `202`: `Deleted`, the one the loop passes to `Ledger::deleted`. `404`: `NotFound`. `409`: `PreconditionFailed`. No answer in time: `Timeout`. Anything else: `Other`, with the status code only |
+| A Remediation's delete | `DELETE /apis/kurita.fedeam.com/v1alpha1/namespaces/<ns>/remediations/<name>?`, body `{"preconditions":{"resourceVersion":…,"uid":…}}` | 10 s (`WRITE_BOUND`) | None | `200` or `202`: `Deleted`, the one the loop passes to `Ledger::deleted`; on a record with a finalizer a `200` may leave the object in place ("Not verified"). `404`: `NotFound`. `409`: `PreconditionFailed`. No answer in time: `Timeout`. Any other status: `Other` with its code. A request that could not be built or sent, or a connection that failed: `Other` with no code |
 | The `Proposed` Event's create | `POST /api/v1/namespaces/<ns>/events?fieldValidation=Strict`, body the Event the caller built, `content-type: application/json` | 10 s (`WRITE_BOUND`) | A `409`'s, 4 KiB; no other, not even a `201`'s | `201`: `created`. `409` whose Status has `reason: AlreadyExists`: `exists`. Anything else: `failed`. The three words of `kurita_events_created_total` |
 
 The bounds:
 
 | Bound | Value | Why |
 |---|---|---|
-| `MAX_RECORD_BYTES` | 1,572,864 bytes | The largest Remediation the API server holds: etcd's default limit on one request (`--max-request-bytes`), the object's bound above ("Not verified") |
+| `MAX_RECORD_BYTES` | 1,572,864 bytes | The largest Remediation the API server holds: etcd's default limit on one request (`--max-request-bytes`), the object's bound above. A datastore that stores larger objects makes it larger ("Not verified") |
 | `PAGE_LIMIT` | 5 items | The most records of `MAX_RECORD_BYTES` whole in one page's cap, with 64 KiB for the list's own fields; six do not fit. Both are checked when the crate compiles |
 | `MAX_PAGE_BYTES` | 8 MiB | The live reads' page cap, shared |
 | `PAGE_TIMEOUT` | 10 s | The live reads' `REQUEST_TIMEOUT`, shared |
-| `MAX_LIST_RECORDS` | 20,000 | 0008 point 8's longest worked example, which `sweep_too_long` brings to 2,000 in 36 passes |
-| `MAX_LIST_PAGES` | 4,032 pages | `MAX_LIST_RECORDS` in full pages, and one more per namespace (at most 32) for each one's last. At the bound the list stops, with no further request, and is incomplete |
+| `MAX_LIST_RECORDS` | 20,000 | 0008 point 8's longest worked example, which `sweep_too_long` brings to 2,000 in 36 passes. The list counts the items it hands on: the page that takes it past the bound is the last asked for, and the list is incomplete |
+| `MAX_LIST_PAGES` | 4,032 pages | `MAX_LIST_RECORDS` in full pages, and one more per namespace (at most 32) for each one's last: the backstop against short pages. At the bound the list stops, with no further request, and is incomplete |
 | `WRITE_BOUND` | 10 s | The leader election's bound on one write, shared |
 | `MAX_OBJECT_BYTES` | 4 MiB | The live reads' cap on one object, shared |
 | `MAX_STATUS_BYTES` | 4 KiB | A Status of a few hundred bytes, read only to compare its `reason` |
@@ -333,10 +336,14 @@ The bounds:
 - **A list is never restarted and a page never retried.** The items of the pages before a failed
   one, and of the failed page up to where it failed, have reached `ListReader::read` and the
   caller's function (the sweep by age, page by page); `incomplete` then gives no ledger.
-- **A list of more than 20,000 records** ends at the page bound, incomplete: no ledger, no
-  `sweep_too_long`, and only the sweep by age, from the records read (see "What a writer of
-  Remediations can stop"). A full list takes at most 4,032 pages of 10 s, about 11 hours; how a
-  term bounds that is the loop's to settle.
+- **A list of more than 20,000 records** ends after the page that passes the record bound,
+  incomplete: no ledger, no `sweep_too_long`, and only the sweep by age, from the records read,
+  the first in the list's order (see "What a writer of Remediations can stop"). A full list takes
+  at most 4,032 pages of 10 s, 40,320 s, about 11.2 hours; how a term bounds that is the loop's
+  to settle.
+- **A listed scope with no namespace** ends incomplete, with no request: nothing read gives no
+  ledger. Only `RunConfig` checks that a list names at least one namespace, and `Namespaces` can
+  be built without it.
 - **The `409` of a create** is told apart by its Status's `reason` alone: the body is read up to
   4 KiB, parsed as one JSON object, and its last `reason` compared with `AlreadyExists`
   (`kube::core::response::reason::ALREADY_EXISTS`); nothing else of it is kept or returned. The
@@ -382,13 +389,20 @@ make kurita stop deciding, in every namespace, in three ways. kausa still notifi
   of such records (0008 point 8). A writer that keeps more than 2,000 records younger than 6
   hours, one every 10.8 seconds, holds it for as long as it goes on. How often a pass lists is
   the wiring's (0008, "Not verified").
-- **A list over 20,000,** a case of the one above: it ends at its page bound, incomplete
+- **A list over 20,000,** a case of the one above: it ends at its record bound, incomplete
   ([The requests](#the-requests)): no `sweep_too_long`, only the sweep by age, at most 2,000
-  records `remediations.days` old or more a pass, from the records read. So the silence lasts
-  until enough records reach that age (a day at least, 7 by default) for those passes to bring the
-  list to 20,000, and then as for a list over 2,000; it deletes no record younger than
-  `remediations.days`. A writer that keeps more than 20,000 records younger than
-  `remediations.days` holds it for as long as it goes on.
+  records `remediations.days` old or more a pass, from the records read. Those are the first in
+  the list's order, by namespace and then by name (etcd's key order, not checked here; in a
+  listed scope, the namespaces in the order given), and the records after them are never seen.
+  So the silence lasts until enough of those first records reach that age (a day at least, 7 by
+  default) and are deleted to bring the list to 20,000, and then as for a list over 2,000; it
+  deletes no record younger than `remediations.days`. A writer of Remediations in a namespace
+  kurita reads that keeps young records at the head of that order holds it for as long as it goes
+  on, whatever older records lie after them.
+- **A datastore with larger objects:** pages of 5 fit in 8 MiB only for records within etcd's
+  default limit. Where the datastore stores larger ones (another backend, or etcd with a raised
+  limit), a page of five can go over the cap; then every list ends incomplete, and kurita stays
+  silent until someone else deletes those records ("Not verified").
 - **500 claimed names:** the create of each of those Incidents answers `AlreadyExists`, so kurita
   proposes nothing for them; past 500, `reserve` returns `ClaimedFull` until the oldest claimed
   Incident is 6 hours old, which frees its name, or the term ends: the next term's list holds those
@@ -422,7 +436,9 @@ count every namespace, so it bounds neither by itself (0008's trust statement; n
   `AlreadyExists`; a `409` with another reason or none is `Unknown`.
 - Only a delete answered `200` or `202` is kurita's own delete within the term; any other answer
   keeps the record counted until the next term's list.
-- A list is read in pages of 5, and past 4,032 pages (20,000 records) it is incomplete.
+- A list is read in pages of 5; past 20,000 records handed on, after the page that passes them,
+  or past 4,032 pages, it is incomplete. A listed scope with no namespace is incomplete, with no
+  request.
 - Both creates ask for strict field validation (`fieldValidation=Strict`), the Event's too: a
   field the server does not know refuses the create (`Unknown`, or `failed` for the Event) rather
   than being dropped from what is stored.
@@ -460,16 +476,27 @@ count every namespace, so it bounds neither by itself (0008's trust statement; n
 - **The page the wiring holds.** A `ListReader` takes one item at a time, and the list's request
   reads one page of at most 5 items under a cap of 8 MiB, each item reduced to the ledger's
   fields where it is parsed ([The requests](#the-requests)); the memory above excludes that
-  page. That a Remediation's JSON in a page is no larger than the 1.5 MiB etcd stores is not
-  measured: a CRD's object is stored as JSON, but if a page of five large records came back over
-  8 MiB, the list would be incomplete, from which nothing is swept but by age. Measure: in kind,
-  create five Remediations as large as the server accepts, and record the size of their page.
+  page. That a Remediation's JSON in a page is no larger than the 1.5 MiB etcd stores by default
+  is not measured, and the page of 5 rests on that limit of the datastore: a CRD's object is
+  stored as JSON, but if a page of five large records came back over 8 MiB, from a datastore that
+  stores larger objects or otherwise, every list would be incomplete, from which nothing is swept
+  but by age. Measure: on the supported k3s with its default datastore, and in kind, create five
+  Remediations as large as the server accepts, and record whether their page passes 8 MiB.
 - **The answers of the requests.** The bodies of a `409` of a create (`AlreadyExists`, and
   `Conflict` from a ResourceQuota's update), of a delete whose precondition fails (`409`), and of
   a create the schema refuses (`422`), and that a delete answers `200` or `202`, are from the
   client's constants and the API server's conventions, not from a server: the tests feed a fake
   one. Test: in kind, create a Remediation twice, delete one with a stale `resourceVersion`, and
   create one the schema refuses, and record each answer.
+- **A `200` to a delete may leave the record.** On a Remediation with a finalizer, which a writer
+  of Remediations can add, the API server answers `200` and keeps the object, with a
+  `deletionTimestamp`: a reading of the API server's behaviour, not checked here. If so, the
+  ledger counts one fewer for the rest of the term while the object stays, and each next term's
+  list counts it and its sweep deletes it again. Test: in kind, add a finalizer to a
+  Remediation, delete it with the module's delete, and record the status and whether the object
+  remains.
+- **The forms of the URLs:** the list's leading empty pair (`?&limit=5`, the live reads' H4) and
+  the delete's empty query (a `?` with no pair). Test: send both to an API server in kind.
 - **The interval between passes** while the list is over 2,000, and so how long the silence of
   "What a writer of Remediations can stop" lasts in time, is the wiring's to settle (0008, "Not
   verified").
