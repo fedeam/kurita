@@ -127,3 +127,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or nested past 64 levels is `too-large`; point 12 names the reasons the parse and the source
   add; "Not verified" gives the computed memory of kurita's list and watch in place of "no
   figure", and names `limit` and `continue` on a custom resource and a deeply nested Incident.
+
+### Security
+
+- `kube` 4.2.1, for RUSTSEC-2026-0600: with a cluster CA configured, the `openssl-tls` connector
+  of `kube-client` 4.2.0 also trusted OpenSSL's default CA store. kurita builds `kube` without
+  `openssl-tls`, so it never had that connector; the only source change between the two releases
+  is in it.
