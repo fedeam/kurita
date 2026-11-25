@@ -3,15 +3,16 @@
 //!
 //! A line is `ts`, `level` and `msg`, then the fields in the alphabetical order of their keys, as
 //! kausa's. The message is a fixed text (`&'static str`). A field's value is a number, a closed
-//! word (`&'static str`), or a namespace or a name that the API server validated, carried by the
-//! core's checked types: [`Field`] has no constructor that takes a string read from an object at
-//! run time. The writer and the time are parameters: nothing here reads the clock or opens
+//! word (`&'static str`), a namespace or a name that the API server validated, carried by the
+//! core's checked types, or the Lease of `--leader-lease`, as its flag was checked: [`Field`] has
+//! no constructor that takes a string read from an object at run time. The writer and the time are parameters: nothing here reads the clock or opens
 //! standard output, and the binary does not call it yet.
 
 use std::io::{self, Write};
 
 use serde_json::Value;
 
+use crate::cli::LeaderLease;
 use crate::decision::{Namespace, ObjectName};
 use crate::remediation::Time;
 
@@ -84,6 +85,19 @@ impl Field {
         Field {
             key,
             value: Value::from(value.as_str()),
+        }
+    }
+
+    /// The Lease of `--leader-lease`, as `<namespace>/<name>`: the flag's own value, checked when
+    /// it was parsed, never a name read from the Lease.
+    pub fn lease(key: &'static str, value: &LeaderLease) -> Field {
+        Field {
+            key,
+            value: Value::from(format!(
+                "{}/{}",
+                value.namespace().as_str(),
+                value.name().as_str()
+            )),
         }
     }
 
@@ -177,6 +191,26 @@ mod tests {
         assert_eq!(
             format(at(), Level::Info, "started", &[]),
             "{\"ts\":\"2026-11-18T11:06:40Z\",\"level\":\"info\",\"msg\":\"started\"}\n"
+        );
+    }
+
+    #[test]
+    fn a_lease_is_named_by_its_checked_flag_value() {
+        let config = crate::cli::parse_run(
+            &["--leader-lease".into(), "kurita/kurita-leader".into()],
+            Some(std::ffi::OsStr::new("kurita-7d9f8b6c5-x2x4z")),
+        )
+        .expect("valid arguments");
+        let text = format(
+            at(),
+            Level::Info,
+            "standby",
+            &[Field::lease("lease", config.leader_lease())],
+        );
+        assert_eq!(
+            text,
+            "{\"ts\":\"2026-11-18T11:06:40Z\",\"level\":\"info\",\"msg\":\"standby\",\
+             \"lease\":\"kurita/kurita-leader\"}\n"
         );
     }
 
