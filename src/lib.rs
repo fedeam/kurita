@@ -21,6 +21,7 @@
 //! [0007](https://github.com/fedeam/kurita/blob/main/docs/adr/0007-the-decider.md) are the
 //! prototype's.
 
+pub mod cli;
 pub mod decision;
 pub mod live_reads;
 pub mod remediation;
