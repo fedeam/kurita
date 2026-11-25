@@ -5,12 +5,13 @@ built as in kausa, every check inside one pinned container build; why, in kausa'
 [Run CI in one pinned container build, on GitHub Actions and Gitea
 Actions](https://github.com/fedeam/kausa/blob/main/docs/adr/0003-ci-in-one-pinned-container-build.md).
 
-Status as of 2026-11-24: only the skeleton exists (`kurita --version` and `kurita --help`), with a
-decision library, the live reads that feed it and the library of its record, which the binary does
-not call, and the checks run over it. The live reads are tested with no cluster and no network but
-loopback: against a fake API service in the unit tests, one of which also sends requests to a
-loopback listener, and in `tests/memory.rs`, its own test binary, whose fake server answers on a
-loopback port. That test caps the heap at the memory bound of
+Status as of 2026-11-25: only the skeleton exists (`kurita --version` and `kurita --help`), with the
+strict parse of kausa's Incidents, a decision library, the live reads that feed it and the library
+of its record, which the binary does not call, and the checks run over it. The live reads are tested
+with no cluster and no network but loopback: against a fake API service in the unit tests, two of
+which also send requests to a loopback listener (one of kube's retry layer, one of the Incident
+parse feeding the live reads), and in `tests/memory.rs`, its own test binary, whose fake server
+answers on a loopback port. That test caps the heap at the memory bound of
 [Live reads](../reference/live-reads.md#memory) and prints, after each scenario, the highest heap
 so far, cumulative over the scenarios before it: an upper bound of each one's
 (`cargo test --locked --test memory` runs it alone; `cargo test` runs it too). The record's tests

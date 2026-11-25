@@ -1,11 +1,11 @@
 # Contributing to kurita
 
-Thanks for your interest in kurita. Status as of 2026-11-24: the repository is private and holds
-only a skeleton; the binary prints its version and exits, a decision library, the live reads that
-feed it and the library of its record exist, which the binary does not call, so nothing running
-reads a cluster. This page describes how changes are made today and how contributions will work
-once the repository is public. Issues and ideas will be welcome then; for code, open an issue
-first so we agree on the approach before you spend time on it.
+Thanks for your interest in kurita. Status as of 2026-11-25: the repository is private and holds
+only a skeleton; the binary prints its version and exits, the strict parse of kausa's Incidents, a
+decision library, the live reads that feed it and the library of its record exist, which the binary
+does not call, so nothing running reads a cluster. This page describes how changes are made today
+and how contributions will work once the repository is public. Issues and ideas will be welcome
+then; for code, open an issue first so we agree on the approach before you spend time on it.
 
 ## Ground rules
 
