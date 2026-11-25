@@ -139,6 +139,7 @@ fn the_constants_and_their_arithmetic() {
     assert_eq!(LIST_KIND, format!("{}List", crate::incidents::KIND));
     assert_eq!(MAX_STREAMS, 32);
     assert_eq!(PAGE_SIZE, 10);
+    assert_eq!(MAX_PAGES, 500);
     assert_eq!(MAX_LINE_BYTES, 4 << 20);
     assert_eq!(MAX_PAGE_BYTES, 44 << 20);
     assert_eq!(

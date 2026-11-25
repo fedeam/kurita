@@ -51,6 +51,10 @@ pub const MAX_STREAMS: usize = MAX_NAMESPACES;
 /// The items asked of one page (`limit`): the live reads' page size.
 pub const PAGE_SIZE: usize = crate::live_reads::PAGE_SIZE;
 
+/// The pages one list reads, at most: the live reads' cap, 500 pages of [`PAGE_SIZE`], so 5,000
+/// Incidents in one stream's list. The page after the last is not asked: the list fails.
+pub const MAX_PAGES: usize = crate::live_reads::MAX_PAGES;
+
 /// The largest Incident the API server can hold: about 1.5 MiB, etcd's default limit on one
 /// request (`--max-request-bytes`, 1,572,864 bytes), as the record's requests bound a record.
 pub const MAX_INCIDENT_BYTES: usize = 1_572_864;

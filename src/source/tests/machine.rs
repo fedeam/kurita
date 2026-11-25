@@ -219,6 +219,42 @@ fn gone_on_a_continue_lists_again_after_the_restart_wait() {
     assert_eq!(run.notices(), [Event::Relisted]);
 }
 
+/// A list of `pages` pages, each but the last with a `continue` when `more` is false; every one
+/// with a `continue` when it is true.
+fn paged(run: &mut Run, pages: usize, more: bool) {
+    for n in 1..=pages {
+        let expected = match n {
+            1 => list(),
+            n => next_page(&format!("p{}", n - 1)),
+        };
+        assert_eq!(run.ask(), expected, "page {n}");
+        run.answer(200);
+        let token = (more || n < pages).then(|| format!("p{n}"));
+        run.body(&page(&[], token.as_deref(), Some(10)));
+        run.end();
+    }
+}
+
+#[test]
+fn a_list_of_as_many_pages_as_the_cap_ends_ready() {
+    let mut run = Run::all();
+    paged(&mut run, MAX_PAGES, false);
+    assert_eq!(run.notices(), [Event::State(State::Ready)]);
+    assert_eq!(run.ask(), watch(10));
+}
+
+#[test]
+fn a_list_with_a_page_past_the_cap_fails_without_asking_it() {
+    let mut run = Run::all();
+    paged(&mut run, MAX_PAGES, true);
+    assert_eq!(run.notices(), [Event::State(State::Failing)]);
+    assert_eq!(run.ask(), None, "the page after the cap is not asked");
+    run.after(RETRY_INTERVAL - S);
+    assert_eq!(run.ask(), None);
+    run.after(S);
+    assert_eq!(run.ask(), list(), "a list from its first page");
+}
+
 #[test]
 fn gone_on_the_first_page_is_a_failure() {
     let mut run = Run::all();

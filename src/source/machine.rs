@@ -12,7 +12,7 @@ use tokio::time::Instant;
 use super::scan::{Field, LineEnd, Lines, Page, PageEnd};
 use super::{
     Event, HEAD_TIMEOUT, IDLE_LIMIT, Ignore, LIST_KIND, MAX_FIELD_BYTES, MAX_LINE_BYTES,
-    MAX_PAGE_BYTES, MAX_RESOURCE_VERSION_BYTES, OVERFLOW_RELIST_INTERVAL, PAGE_SIZE, PAGE_TIMEOUT,
+    MAX_PAGE_BYTES, MAX_PAGES, MAX_RESOURCE_VERSION_BYTES, OVERFLOW_RELIST_INTERVAL, PAGE_SIZE, PAGE_TIMEOUT,
     QUEUE_CAPACITY, RENEWAL_AFTER, RESTART_WAIT, RETRY_INTERVAL, State,
 };
 use crate::decision::Namespace;
@@ -97,6 +97,8 @@ pub(crate) struct Stream {
     lists: u64,
     /// The stream waits for its list after `404` or `403`.
     refusal: bool,
+    /// The pages asked in the list being read, its first included.
+    pages: usize,
     /// The last `resourceVersion` read: the list's, an object's or a bookmark's.
     resource_version: Option<String>,
     /// The watch in flight, or the one to send, restarts one that failed.
@@ -213,6 +215,7 @@ impl Stream {
             state: StreamState::Starting,
             lists: 0,
             refusal: false,
+            pages: 0,
             resource_version: None,
             restarting: false,
             lines: Lines::new(MAX_LINE_BYTES),
@@ -238,12 +241,16 @@ impl Stream {
                 }
                 Request::Watch { resource_version }
             }
-            (Then::Page(token), _) => Request::List { token: Some(token) },
+            (Then::Page(token), _) => {
+                self.pages += 1;
+                Request::List { token: Some(token) }
+            }
             (Then::List | Then::Watch { .. }, _) => {
                 if self.lists > 0 && !self.refusal {
                     out.notices.push_back(Event::Relisted);
                 }
                 self.lists += 1;
+                self.pages = 1;
                 Request::List { token: None }
             }
         };
@@ -522,6 +529,8 @@ impl Stream {
                 let list = list.clone();
                 match (whole, list.token, list.resource_version) {
                     (false, _, _) => self.list_failed(now),
+                    // A list longer than its cap fails: the page after the last is not asked.
+                    (true, Some(_), _) if self.pages >= MAX_PAGES => self.list_failed(now),
                     (true, Some(next), _) => self.wait(None, Then::Page(next)),
                     // The first page's `resourceVersion` is the list's; a later page carries the
                     // same, and the last one read is kept.
