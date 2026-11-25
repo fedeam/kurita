@@ -451,13 +451,14 @@ pub(super) fn quantity(text: &str) -> Option<Option<Bytes>> {
     // value = digits × 2^binary × 10^(decimal − fraction digits), rounded up.
     let digits = format!("{whole}{fraction}");
     let digits = digits.trim_start_matches('0');
-    let mantissa: u128 = if digits.is_empty() {
-        0
-    } else if digits.len() > 38 {
+    if digits.is_empty() {
+        // Zero, whatever the suffix or exponent: `0e999` is zero, not a power that overflows.
+        return Some(None);
+    }
+    if digits.len() > 38 {
         return None;
-    } else {
-        digits.parse().ok()?
-    };
+    }
+    let mantissa: u128 = digits.parse().ok()?;
     let scale = decimal - i32::try_from(fraction.len()).ok()?;
     let mut value = mantissa.checked_mul(1u128.checked_shl(binary)?)?;
     if scale >= 0 {
@@ -975,6 +976,12 @@ mod tests {
         assert_eq!(quantity("0"), Some(None));
         assert_eq!(quantity("0Gi"), Some(None));
         assert_eq!(quantity("0.000"), Some(None));
+        // A zero mantissa is zero before any power is computed; a non-zero one that overflows is
+        // malformed.
+        for zero in ["0e999", "0E999", "0.0e999", "0e-999"] {
+            assert_eq!(quantity(zero), quantity("0"), "{zero}");
+        }
+        assert_eq!(quantity("1e999"), None);
         for bad in [
             "",
             "-1",
