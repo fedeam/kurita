@@ -29,7 +29,12 @@ pub const RELEASE_TIMEOUT: Duration = Duration::from_secs(2);
 pub const WRITE_BOUND: Duration = Duration::from_secs(10);
 
 // A write started within a term (before `sent + RENEW_DEADLINE`) ends by `sent + LEASE_DURATION`,
-// no later than a standby may take the Lease (kausa's ADR 0019, line 198).
+// no later than a standby may take a Lease it has seen unchanged that long (kausa's ADR 0019, line
+// 198). It does not cover the take at once of a Lease that names no holder (`standby` below): if
+// someone empties the holder, or deletes the Lease and installs it again, a standby takes it while
+// the old leader's term still holds, until that leader's next renewal gets the conflict and reads
+// once, at most `sent + RENEW_DEADLINE`. kausa's election has the same rule. 0008 point 3 bounds
+// the harm: the create is the claim, so the worst is a duplicate read or a refused create.
 const _: () =
     assert!(RENEW_DEADLINE.as_nanos() + WRITE_BOUND.as_nanos() <= LEASE_DURATION.as_nanos());
 

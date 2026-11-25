@@ -23,14 +23,13 @@
 //!   renewal. The times and the duration the Lease carries are written for other readers and
 //!   never read.
 //!
-//! **The preconditions of 0006 point 10.** That point says every write carries the object's UID
-//! and `resourceVersion`. A patch of the Lease carries its `resourceVersion` only. That is what
-//! the precondition needs here: a merge patch with a stale `metadata.resourceVersion` gets `409`
-//! (kausa's ADR 0019, line 39, checked in kind), and a Lease deleted and installed again under
-//! the same name has a new `resourceVersion`, which a patch built from the old one does not carry,
-//! so it gets `409` too. A UID would add nothing a version does not already refuse, and reading it
-//! would take a third field from the Lease. The words of 0006 do not hold for the Lease, and its
-//! UID is not carried.
+//! **The precondition.** A patch of the Lease carries its `resourceVersion` only, as 0008 point 3
+//! says (and 0006's last update). That is what the precondition needs here: a merge patch with a
+//! stale `metadata.resourceVersion` gets `409` (kausa's ADR 0019, line 39, checked in kind). As a
+//! hypothesis, not checked against a cluster, a Lease deleted and installed again under the same
+//! name has a new `resourceVersion`, which a patch built from the old one does not carry, so it
+//! gets `409` too. A UID would add nothing a version does not already refuse while that holds, and
+//! reading it would take a third field from the Lease.
 
 pub mod pure;
 

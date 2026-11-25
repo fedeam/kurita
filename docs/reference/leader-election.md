@@ -35,13 +35,12 @@ The times are the wall clock, in the `MicroTime` format, and `leaseDurationSecon
 other readers: kurita never reads any of them, so neither clock skew nor an edited value moves an
 expiry. `leaseTransitions` is not written.
 
-**The preconditions.** 0006 point 10 says every write carries the object's UID and
-`resourceVersion`. A patch of the Lease carries the `resourceVersion` only. A merge patch with a
-stale one gets `409` (kausa's ADR 0019, checked in kind on 2026-10-29); a Lease deleted and
-installed again has a new one, so a patch built from the old one gets `409` too. The UID would add
-nothing the version does not refuse already, and reading it would take a third field from the
-Lease. The words of 0006 point 10 do not hold for the Lease; that the version of a recreated Lease
-always differs is a hypothesis, below.
+**The precondition.** A patch of the Lease carries the `resourceVersion` only, as
+[0008](../adr/0008-contract-with-kausa.md) point 3 says (0006's last update records it). A merge
+patch with a stale one gets `409` (kausa's ADR 0019, checked in kind on 2026-10-29); a Lease
+deleted and installed again has a new one, so a patch built from the old one gets `409` too, a
+hypothesis below. The UID would add nothing the version does not refuse already, and reading it
+would take a third field from the Lease.
 
 ## Permissions
 
@@ -71,15 +70,25 @@ Constants, not flags, kausa's values (its ADR 0019, lines 62-70):
 | `LEASE_ERROR_PERIOD` | 60 s | How often a lasting error is logged again |
 
 `RENEW_DEADLINE + WRITE_BOUND <= LEASE_DURATION` is checked when the crate compiles: a write started
-inside a term ends no later than a standby may take the Lease (kausa's ADR 0019, line 198). The
-parts that write bound each write by `WRITE_BOUND`, and ask `Term::holds` before each one.
+inside a term ends no later than a standby may take a Lease it has seen unchanged for
+`LEASE_DURATION` (kausa's ADR 0019, line 198). The parts that write bound each write by
+`WRITE_BOUND`, and ask `Term::holds` before each one.
+
+It does not cover the take at once, below: if someone empties `holderIdentity`, or deletes the
+Lease and installs it again, a standby takes it at its next read while the old leader's term still
+holds, until that leader's next renewal gets the conflict and reads once, at most `RENEW_DEADLINE`
+after its last good renewal was sent. kausa's election has the same rule. 0008 point 3 bounds the
+harm: the create is the claim, so the worst is a duplicate read or a refused create. It is listed
+under the limits, below.
 
 Only the monotonic clock decides:
 
 - **A standby** reads at once and then every retry period (never closer: a slow read delays the
   next). It takes the Lease when `holderIdentity` is empty or absent, is its own, or when the same
   `resourceVersion` has been seen for `LEASE_DURATION`. A conflict on its acquire leaves it a
-  standby.
+  standby. An acquire answered `200` with a body that cannot be used is an error of its call,
+  though the patch was written: the Lease names this replica, which takes it again at its next
+  read, as its own.
 - **A leader** renews every retry period from the start of the previous attempt. Its term ends
   `RENEW_DEADLINE` after the last good renewal was sent; the deadline is raced first, so a call
   that hangs never delays the step-down. After a conflict it reads once: if the Lease still names
@@ -89,8 +98,11 @@ Only the monotonic clock decides:
   within `RELEASE_TIMEOUT`, so a standby can take the Lease at its next read instead of after
   `LEASE_DURATION`.
 
-A crashed or partitioned leader is replaced within 35 s of its last renewal (`LEASE_DURATION +
-RETRY_PERIOD`), a drained one in about one retry period, through the release.
+A crashed or partitioned leader is replaced within 40 s of its last renewal (`LEASE_DURATION + 2 ×
+RETRY_PERIOD`), a drained one in about one retry period, through the release. Not 35 s: the
+standby reads the clock after each read returns, so the read that ends `LEASE_DURATION` can fall
+just short of it and the take waits one more read. kausa measured 35.14 s for the same rule and
+corrected its bound to 40 s (its ADR 0019, update of 2026-10-29).
 
 ## Metrics, `/readyz` and the log
 
@@ -101,7 +113,8 @@ The metrics are those of [Metrics and logs](metrics-and-logs.md), as 0008 point 
   release at shutdown is not counted.
 - `kurita_lease_errors_total{call}`: every failed `get` or `patch`, the release's included: a
   refusal, a missing Lease, a timeout, another status, a request that failed or a body that
-  cannot be used. A conflict is how the election works and is not counted.
+  cannot be used, but for a renewal's answer, which was written and is not counted. A conflict is
+  how the election works and is not counted.
 
 `/readyz` answers `standby` once a standby's read has left it a standby (a wait, or a conflict on
 its acquire), and `ready` while it is ready and holds the Lease. A refused or failed read never
@@ -135,9 +148,9 @@ frame, as the live reads do.
 - `PATCH` of the same path with `?&fieldValidation=Strict`, `content-type:
   application/merge-patch+json`, `accept: application/json`, and one of the three bodies above.
 
-The tests check the method, path, headers and body of both requests against a fake API server
-on loopback, every status, the cap, the timeout, and that hostile text in a Lease or an answer
-never reaches the log.
+The tests check the method, path, headers and body of both requests against a fake API server (a
+function behind the Kubernetes client, with no socket), every status, the cap, the timeout, and
+that hostile text in a Lease or an answer never reaches the log.
 
 ## How the loop runs it
 
@@ -165,6 +178,14 @@ leaves them behind the term.
   stores version 0, so kurita refuses it, as it refuses an empty one, at no cost.
 - **The API server does not apply a request after the client gave up,** and a paused machine's
   monotonic clock advances, as kausa's ADR 0019 states for its own election. There is no fencing.
+
+## Limits
+
+- **Two replicas can both hold a term, for at most `RENEW_DEADLINE`,** when the Lease is taken at
+  once: whoever can patch or delete that Lease can empty its `holderIdentity`, or delete it and
+  install it again, and a standby takes it at its next read while the old leader's term holds
+  until its next renewal's conflict and one read. The compile-time bound does not cover it;
+  0008 point 3 bounds the harm to a duplicate read or a refused create.
 
 ## Not verified
 
