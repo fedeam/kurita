@@ -447,7 +447,11 @@ async fn a_conflict_on_acquire_marks_the_standby_ready_by_itself() {
     let waited = timeout(secs(28), s.election().standby(&term)).await;
     assert!(waited.is_err());
     assert_eq!(s.api.gets(), 6);
-    assert_eq!(s.counter(GET_ERRORS), 5, "every read after the first failed");
+    assert_eq!(
+        s.counter(GET_ERRORS),
+        5,
+        "every read after the first failed"
+    );
     assert_eq!(s.api.patches().len(), 1);
     assert!(
         s.metrics.is_ready(),
