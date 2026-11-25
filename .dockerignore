@@ -6,6 +6,8 @@
 !Cargo.lock
 !rust-toolchain.toml
 !deny.toml
+# The lints clippy reads besides Cargo.toml's.
+!clippy.toml
 !src/
 # The integration tests: Cargo.toml names tests/memory.rs, so the manifest needs it in the ci and
 # build stages. tests/cases/ comes along, which nothing in the build reads.

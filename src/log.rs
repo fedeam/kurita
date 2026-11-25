@@ -58,6 +58,12 @@ impl Field {
     }
 
     /// A closed word: one of a fixed list, such as a reason's or an action's id.
+    ///
+    /// What holds it closed: the value is a `&'static str`, the crate forbids `unsafe`, and
+    /// `clippy.toml` refuses `Box::leak`, `String::leak` and `Vec::leak`, the safe ways to turn
+    /// text made at run time into one. A `static` filled at run time (a `OnceLock<String>`, for
+    /// example) could still lend run-time text as `&'static str`: the rule forbids that by
+    /// review, not by the compiler.
     pub fn word(key: &'static str, value: &'static str) -> Field {
         Field {
             key,
