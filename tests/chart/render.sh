@@ -246,6 +246,23 @@ check_render() {
       (.apiGroups + .resources + .verbs + (.resourceNames // []))[] | select(test("[*/]"))]
       | length')" = 0 ] || fail "$name: a rule names a wildcard or a subresource"
 
+  # Aggregation: no role the chart renders aggregates others into itself, and only the reader is
+  # aggregated into a built-in role (to view, below). Each role is rules and metadata only.
+  [ "$(q "$json" '[.[] | select((.kind == "Role" or .kind == "ClusterRole") and
+      has("aggregationRule"))] | length')" = 0 ] || fail "$name: a role has an aggregationRule"
+  same "$name: the roles' fields" "$(q "$json" '[.[] | select(.kind == "Role" or
+      .kind == "ClusterRole") | keys] | unique')" '[["apiVersion", "kind", "metadata", "rules"]]'
+  same "$name: the aggregation labels of every role but the reader" \
+    "$(q "$json" '[.[] | select((.kind == "Role" or .kind == "ClusterRole") and
+      .metadata.name != "kurita-remediation-reader") | .metadata.labels | keys[]
+      | select(startswith("rbac.authorization.k8s.io/"))]')" '[]'
+
+  # The ServiceAccount: its name and labels, and no other field (no secrets, no automount).
+  same "$name: the ServiceAccount's fields" \
+    "$(q "$json" '[.[] | select(.kind == "ServiceAccount") | {keys: keys,
+      metadata: (.metadata | keys)}]')" \
+    '[{"keys": ["apiVersion", "kind", "metadata"], "metadata": ["labels", "name", "namespace"]}]'
+
   # The bindings: every one binds kurita's ServiceAccount, and nothing else, to the chart's roles.
   same "$name: the bindings' subjects" \
     "$(q "$json" '[.[] | select(.kind == "RoleBinding" or .kind == "ClusterRoleBinding")
@@ -375,6 +392,7 @@ check_render() {
           {"name": "Action", "type": "string", "jsonPath": ".spec.action"},
           {"name": "Reason", "type": "string", "jsonPath": ".spec.reason"},
           {"name": "Age", "type": "date", "jsonPath": ".metadata.creationTimestamp"}]}]}}'
+  # The reader, as kausa's check_reader: aggregated to view, and to nothing else.
   same "$name: the reader ClusterRole" \
     "$(q "$json" '.[] | select(.kind == "ClusterRole" and
       .metadata.name == "kurita-remediation-reader") | {rules, aggregate: (.metadata.labels
