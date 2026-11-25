@@ -39,9 +39,10 @@ surface today is the build and the supply chain:
 - **Dependencies:** the Kubernetes client `kube` (only its `client` feature, which also compiles
   in kube-client's kubeconfig reader with its exec-plugin authentication and tokio's runtime,
   network and signal parts; no TLS crate) with `k8s-openapi`, `tokio` (kurita asks only for
-  `time`), `http`, `http-body`, `serde` and `serde_json` (also the record's JSON values), at the
-  versions kausa uses; 131 crates besides kurita in `Cargo.lock`, the test-only ones included
-  (`cap`, the memory test's heap counter, among them). `deny.toml` admits crates only from
+  `time`, `net` and `io-util`, for the timeouts and the metrics endpoint), `http`, `http-body`,
+  `serde` and `serde_json` (also the record's JSON values), at the versions kausa uses; 131
+  crates besides kurita in `Cargo.lock`, the test-only ones included (`cap`, the memory test's
+  heap counter, among them). `deny.toml` admits crates only from
   crates.io, with permissive licenses (`BSD-3-Clause` and `Unicode-3.0` were added for two of
   them, each with its reason in the file) and no known advisory; `cargo audit` checks the RustSec
   database. The build downloads them from crates.io, checked against the checksums in

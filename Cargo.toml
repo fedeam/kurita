@@ -32,9 +32,10 @@ kube = { version = "4.2.0", default-features = false, features = ["client"] }
 # The Kubernetes API types under kube-core, which needs one API version selected: the oldest this
 # release supports, as kausa's. The live reads map JSON themselves and use none of these types.
 k8s-openapi = { version = "0.28.0", default-features = false, features = ["v1_32"] }
-# The timeout of each request and the deadline of one incident's reads: the only feature kurita
-# asks for (kube-client enables more, above).
-tokio = { version = "1.54.1", default-features = false, features = ["time"] }
+# The timeout of each request and the deadline of one incident's reads, and the 2-second limits
+# of the metrics endpoint (`time`); the endpoint's `TcpStream` (`net`); and its reads and writes
+# on that stream, `AsyncReadExt` and `AsyncWriteExt` (`io-util`). kube-client enables more, above.
+tokio = { version = "1.54.1", default-features = false, features = ["io-util", "net", "time"] }
 # The request type the client sends, and the trait that reads a response body frame by frame, so
 # its size is capped while it arrives. Both already under kube.
 http = "1.5.0"

@@ -1,0 +1,61 @@
+# HELP kurita_incidents_ignored_total Incidents set aside without a decision, by `reason`.
+# TYPE kurita_incidents_ignored_total counter
+kurita_incidents_ignored_total{reason="too-old"} 1
+kurita_incidents_ignored_total{reason="at-cap"} 3
+# HELP kurita_incidents_skipped_total Incidents not decided this time, by `reason` (claimed: its Remediation is already claimed; claimed-full: the names claimed by others are full).
+# TYPE kurita_incidents_skipped_total counter
+kurita_incidents_skipped_total{reason="claimed"} 1
+kurita_incidents_skipped_total{reason="claimed-full"} 0
+# HELP kurita_decisions_total Incidents decided, by the record's `action`.
+# TYPE kurita_decisions_total counter
+kurita_decisions_total{action="none"} 0
+kurita_decisions_total{action="needs-human"} 1
+kurita_decisions_total{action="inspect"} 4
+kurita_decisions_total{action="rollout-undo"} 0
+kurita_decisions_total{action="delete-evicted-pods"} 0
+kurita_decisions_total{action="raise-memory-limit"} 0
+kurita_decisions_total{action="set-image-pull-policy"} 0
+# HELP kurita_remediation_creates_total Creates of a Remediation, by `result` (created, exists: claimed by another writer, unknown: no answer known).
+# TYPE kurita_remediation_creates_total counter
+kurita_remediation_creates_total{result="created"} 5
+kurita_remediation_creates_total{result="exists"} 0
+kurita_remediation_creates_total{result="unknown"} 1
+# HELP kurita_remediations_deleted_total Remediations deleted by the sweep, by `reason` (retention-or-cap: from the whole list; retention: from a partial list; too-long: from a list over 2000).
+# TYPE kurita_remediations_deleted_total counter
+kurita_remediations_deleted_total{reason="retention-or-cap"} 2
+kurita_remediations_deleted_total{reason="retention"} 0
+kurita_remediations_deleted_total{reason="too-long"} 0
+# HELP kurita_events_created_total Creates of the Proposed Event, by `result` (created, exists, failed).
+# TYPE kurita_events_created_total counter
+kurita_events_created_total{result="created"} 5
+kurita_events_created_total{result="exists"} 0
+kurita_events_created_total{result="failed"} 0
+# HELP kurita_leadership_changes_total Times this process became leader or stepped down to standby, by `to` (leader, standby).
+# TYPE kurita_leadership_changes_total counter
+kurita_leadership_changes_total{to="leader"} 1
+kurita_leadership_changes_total{to="standby"} 0
+# HELP kurita_lease_errors_total Failed calls on the Lease, by `call` (get, patch); conflicts are not errors.
+# TYPE kurita_lease_errors_total counter
+kurita_lease_errors_total{call="get"} 0
+kurita_lease_errors_total{call="patch"} 1
+# HELP kurita_watch_relists_total Lists of the Incidents after the first of a term.
+# TYPE kurita_watch_relists_total counter
+kurita_watch_relists_total 0
+# HELP kurita_watch_restarts_total Watches of the Incidents started again after one failed.
+# TYPE kurita_watch_restarts_total counter
+kurita_watch_restarts_total 1
+# HELP kurita_leader 1 while this process holds the Lease and acts, 0 on standby.
+# TYPE kurita_leader gauge
+kurita_leader 1
+# HELP kurita_incident_source_ready 1 while kausa's Incident resource is installed and listed, else 0.
+# TYPE kurita_incident_source_ready gauge
+kurita_incident_source_ready 1
+# HELP kurita_ledger_ready 1 while this term's list of the Remediations gave a ledger, else 0.
+# TYPE kurita_ledger_ready gauge
+kurita_ledger_ready 1
+# HELP kurita_remediations_listed The count the cap reads: the listed Remediations, plus kurita's creates, minus its deletes.
+# TYPE kurita_remediations_listed gauge
+kurita_remediations_listed 42
+# HELP kurita_remediations_future Listed Remediations dated after the list was made: clock skew.
+# TYPE kurita_remediations_future gauge
+kurita_remediations_future 1
