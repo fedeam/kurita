@@ -21,8 +21,9 @@ again on the live objects and **propose** a remediation from a closed list (v0.1
 `MIT OR Apache-2.0`. Maintainer: FedeAM (GitHub: `fedeam`).
 
 **Status as of 2026-11-24: a repository skeleton.** The binary prints its version or a short help
-and exits; a decision library exists that the binary does not call. Nothing reads a cluster, nothing is proposed or applied, there is no chart, no image is
-published and no release exists. The scope and positioning are decided
+and exits; a decision library and the live reads that feed it exist, which the binary does not
+call. Nothing running reads a cluster, nothing is proposed or applied, there is no chart, no
+image is published and no release exists. The scope and positioning are decided
 ([0001](docs/adr/0001-scope-and-positioning.md)), and so are the security model and action catalog
 of v0.1, which only proposes ([0006](docs/adr/0006-security-model-and-action-catalog.md)), and
 the decider, the rules table alone with no model and no action marked for execution
@@ -88,10 +89,11 @@ cargo run --locked -- --help
 
 `rust-toolchain.toml` pins the compiler; rustup installs it the first time `cargo` runs in the
 checkout. The binary reads nothing and connects to nothing. The code is `src/main.rs` (the
-binary) and the decision core under `src/decision/` (a library the binary does not call yet),
-each with its unit tests: the core's are in `src/decision/tests.rs` and `src/decision/tests/`.
-`tests/` holds the frozen measurement cases of [0007](docs/adr/0007-the-decider.md), which the
-build does not read.
+binary), the decision core under `src/decision/` and the live reads that feed it under
+`src/live_reads/` (a library the binary does not call yet), each with its unit tests: the core's
+are in `src/decision/tests.rs` and `src/decision/tests/`, the live reads' in
+`src/live_reads/tests.rs`, and their memory bound in `tests/memory.rs`. `tests/cases/` holds the
+frozen measurement cases of [0007](docs/adr/0007-the-decider.md), which the build does not read.
 
 ## Verification (same as CI)
 

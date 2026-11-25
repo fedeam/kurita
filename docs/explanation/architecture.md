@@ -2,7 +2,8 @@
 
 What kurita is meant to be, what it will not be, and how it is meant to work with kausa. Status as
 of 2026-11-24: **none of this runs.** The binary prints its version and exits; a decision library
-exists that the binary does not call, and nothing reads a cluster. The scope and
+and the live reads that feed it exist, which the binary does not call, so nothing running reads a
+cluster. The scope and
 positioning are decided in [0001. Remediate kausa's incidents in a separate controller that
 proposes first, from a fixed table](../adr/0001-scope-and-positioning.md); where this page and
 an ADR differ, the ADR holds. The rest of this page is the starting design, which later ADRs will
@@ -72,6 +73,13 @@ Incident, kurita records its outcome in a Remediation. What triggers an executio
 through kausa's webhook, travels in a resource that only the two controllers can write (RBAC);
 Kubernetes Events stay as signals for people, because anyone allowed to create Events can forge
 one.
+
+**Written, not wired:** step 2's check on the live objects reads, for one incident, only the
+objects its row of the table uses, with the `get` and `list` permissions of
+[0006](../adr/0006-security-model-and-action-catalog.md) point 11, in the incident's namespace,
+each request bounded in time and size, and finds whether a GitOps tool manages the target by
+walking its owners ([Live reads](../reference/live-reads.md)). Every value read is typed before
+the decision sees it.
 
 **Decided in [0001](../adr/0001-scope-and-positioning.md):** a fixed table comes before any
 model. Each kind of incident has its allowed actions and their preconditions, written

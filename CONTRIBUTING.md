@@ -1,8 +1,8 @@
 # Contributing to kurita
 
 Thanks for your interest in kurita. Status as of 2026-11-24: the repository is private and holds
-only a skeleton; the binary prints its version and exits, a decision library exists that the
-binary does not call, and nothing reads a cluster. This page
+only a skeleton; the binary prints its version and exits, a decision library and the live reads
+that feed it exist, which the binary does not call, so nothing running reads a cluster. This page
 describes how changes are made today and how contributions will work once the repository is
 public. Issues and ideas will be welcome then; for code, open an issue first so we agree on the
 approach before you spend time on it.

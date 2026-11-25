@@ -6,9 +6,16 @@ built as in kausa, every check inside one pinned container build; why, in kausa'
 Actions](https://github.com/fedeam/kausa/blob/main/docs/adr/0003-ci-in-one-pinned-container-build.md).
 
 Status as of 2026-11-24: only the skeleton exists (`kurita --version` and `kurita --help`), with a
-decision library the binary does not call and nothing that reads a cluster, and the checks run
-over it. There is no chart and no cluster to test against yet, so there is no
-`helm`, `promtool` or kind step; they arrive with v0.1.
+decision library and the live reads that feed it, which the binary does not call, and the checks run
+over it. The live reads are tested with no cluster and no network but loopback: against a fake API
+service in the unit tests, one of which also sends requests to a loopback listener, and in
+`tests/memory.rs`, its own test binary, whose fake server answers on a loopback port. That test
+caps the heap at the memory bound of [Live reads](../reference/live-reads.md#memory) and prints,
+after each scenario, the highest heap so far, cumulative over the scenarios before it: an upper
+bound of each one's (`cargo test --locked --test memory` runs it alone; `cargo test` runs it
+too). There is no chart and no cluster to test
+against yet, so there is no `helm`, `promtool` or kind step; they arrive with v0.1. The first build
+downloads the dependencies from crates.io.
 
 ## Before you start
 
@@ -89,5 +96,9 @@ Every command in steps 2 to 4 exits with code `0`. `gitleaks` ends with `no leak
   repository`** → the build runs from a git worktree, whose `.git` is a file that points outside
   the build context, so the secret scan would have nothing to read → run the build from a clone
   (`git clone --branch <branch> <worktree> <dir>`, then `docker build --target ci <dir>`).
+- **`docker build --target runtime .` fails in `psm`'s build script with `failed to find tool
+  "<arch>-linux-musl-gcc"`** → the C compiler for the musl target is missing → the `build` stage
+  installs `musl-tools` and sets `CC_<triple>=musl-gcc`; a native musl build outside the
+  `Dockerfile` needs the same.
 - **`docker build --target ci .` passes locally but fails in CI** → check the platform (amd64 on
   GitHub, arm64 on Gitea) and that the file the build needs is in the `.dockerignore` allowlist.

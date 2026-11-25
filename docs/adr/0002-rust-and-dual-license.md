@@ -39,3 +39,17 @@ crate is chosen with the first code that talks to a cluster.
   those two.
 - Contributions are licensed inbound as the project is licensed outbound, with no CLA and no DCO
   sign-off ([Contributing to kurita](../../CONTRIBUTING.md)).
+
+Update 2026-11-24: the first dependencies came with the live reads (`src/live_reads/`), the first
+code that talks to a cluster. The Kubernetes client is `kube` 4.2.0 with only its `client` feature
+(no TLS crate; the feature also compiles in kube-client's kubeconfig reader and tokio's runtime,
+network and signal parts), with `k8s-openapi` 0.28.0 (`v1_32`), `tokio` 1.54.1 (`time`), `http`
+1.5.0, `http-body` 1.1.0, `serde` 1.0.229 (`std`) and `serde_json` 1.0.154; the tests add `tower`
+0.5.3, `bytes` 1.12.1 and `cap` 0.1.2. Every version is the one kausa locks, except `cap`, which
+kausa does not use. The reason for each is beside it in `Cargo.toml`. So the Consequences bullet
+above no longer holds as written: `deny.toml` also allows two licenses besides `MIT` and
+`Apache-2.0`, both permissive and both the same entries as kausa's. `BSD-3-Clause` is for
+`encoding_rs` (`(Apache-2.0 OR MIT) AND BSD-3-Clause`), under the kubeconfig parser, and
+`Unicode-3.0` for the Unicode data in `unicode-ident` (`(MIT OR Apache-2.0) AND Unicode-3.0`),
+under every procedural macro of the graph. Both permit distributing kurita under
+`MIT OR Apache-2.0`, which does not change.
