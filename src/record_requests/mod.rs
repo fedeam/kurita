@@ -13,8 +13,9 @@
 //!   `remediations/status`, and no read of an Event. Every path is built from [`API_VERSION`],
 //!   [`PLURAL`], checked names ([`Namespace`], [`ObjectName`](crate::decision::ObjectName)) and
 //!   constants.
-//! - **Each request sent once,** never retried (the client has no retry layer), and bounded: a
-//!   write by [`WRITE_BOUND`], a page of the list by [`PAGE_TIMEOUT`].
+//! - **Each request sent once,** never retried, and bounded: a write by [`WRITE_BOUND`], a page
+//!   of the list by [`PAGE_TIMEOUT`]. The type holds the first: [`RecordClient::new`] takes a
+//!   [`LiveClient`], which only [`crate::live_reads::client`] builds, without kube's retry layer.
 //! - **A byte cap on every body read, and only three are read:** a page's `200` up to
 //!   [`MAX_PAGE_BYTES`], a create's `201` up to [`MAX_OBJECT_BYTES`], and a `409` of a create, up
 //!   to [`MAX_STATUS_BYTES`], for one comparison of its `reason` with `AlreadyExists`. The body of
@@ -54,7 +55,7 @@ use crate::cli::{MAX_NAMESPACES, Namespaces};
 use crate::decision::Namespace;
 use crate::leader::WRITE_BOUND;
 use crate::live_reads::api::{Equals, KeyName, ListMeta, read_capped};
-use crate::live_reads::{MAX_OBJECT_BYTES, MAX_PAGE_BYTES, REQUEST_TIMEOUT};
+use crate::live_reads::{LiveClient, MAX_OBJECT_BYTES, MAX_PAGE_BYTES, REQUEST_TIMEOUT};
 use crate::metrics::EventOutcome;
 use crate::remediation::{
     API_VERSION, Create, CreateResult, Deletion, KIND, Ledger, ListReader, MAX_LISTED, NoLedger,
@@ -95,9 +96,10 @@ const _: () = assert!(MAX_LIST_RECORDS > MAX_LISTED);
 /// The body of a `409` read to tell `AlreadyExists` apart: a Status, a few hundred bytes.
 pub const MAX_STATUS_BYTES: usize = 4 << 10;
 
-/// The API server, through a client built without kube's retry layer
-/// (`Config::default_retry = false`), as the live reads' and the election's are, so that one call
-/// is one request.
+/// The API server, through the client of a [`LiveClient`]: one built by
+/// [`crate::live_reads::client`] with kube's retry layer off (`Config::default_retry = false`), so
+/// that one call is one request. The type holds it: a `kube::Client` built elsewhere cannot become
+/// a [`RecordClient`].
 pub struct RecordClient {
     client: Client,
 }
@@ -168,8 +170,17 @@ pub enum DeleteResult {
 }
 
 impl RecordClient {
-    /// The requests, through `client`.
-    pub fn new(client: Client) -> RecordClient {
+    /// The requests, through `client`, which only [`crate::live_reads::client`] builds.
+    pub fn new(client: &LiveClient) -> RecordClient {
+        RecordClient {
+            client: client.kube().clone(),
+        }
+    }
+
+    /// The requests, through the fake API server of this module's tests. Not in a build without
+    /// tests.
+    #[cfg(test)]
+    pub(crate) fn from_client(client: Client) -> RecordClient {
         RecordClient { client }
     }
 

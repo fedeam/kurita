@@ -112,6 +112,15 @@ pub struct Reading {
 #[derive(Clone)]
 pub struct LiveClient(Client);
 
+impl LiveClient {
+    /// The client inside, for the requests about the record
+    /// ([`RecordClient`](crate::record_requests::RecordClient)), which take a [`LiveClient`] for
+    /// the same reason [`read`] does.
+    pub(crate) fn kube(&self) -> &Client {
+        &self.0
+    }
+}
+
 /// Builds the client [`read`] takes from `config`, with kube's retry layer off: the only way to
 /// build a [`LiveClient`] outside this module.
 ///

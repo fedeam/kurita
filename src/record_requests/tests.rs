@@ -218,7 +218,7 @@ fn fake(reply: impl Fn(usize) -> Reply + Send + Sync + 'static) -> Fake {
         }
     });
     Fake {
-        client: RecordClient::new(Client::new(service, "default")),
+        client: RecordClient::from_client(Client::new(service, "default")),
         seen,
         trace,
     }
@@ -1145,6 +1145,15 @@ async fn a_create_gives_up_at_the_write_bound() {
         assert_eq!(Instant::now(), start + WRITE_BOUND);
         assert_eq!(seen.len(), 1, "no retry");
     }
+}
+
+/// The client's type keeps kube's retry layer out; this pins that the module itself resends
+/// nothing either: a `504`, which that layer would resend, is one request and `Unknown`.
+#[tokio::test(start_paused = true)]
+async fn a_create_answered_504_is_sent_once_and_is_unknown() {
+    let (answer, seen) = create_with(Reply::Body(504, FakeBody::Poison)).await;
+    assert_eq!(answer, CreateAnswer::Unknown);
+    assert_eq!(seen.len(), 1, "no retry");
 }
 
 #[tokio::test(start_paused = true)]
