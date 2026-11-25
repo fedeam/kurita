@@ -6,11 +6,11 @@ invariants no change may break. What kurita is meant to be, and the starting des
 how to work in this repository is in [AGENTS.md](AGENTS.md).
 
 Status as of 2026-11-24: a repository skeleton. The binary prints its version or a short help and
-exits, and nothing reads a cluster, so there is no flow to draw. The library holds the decision
-core, the live reads that feed it, and the record of the core's outcome (the Remediation's body,
-the budget ledger and the sweep's selection): the core and the record implement
-[ADR 0008](docs/adr/0008-contract-with-kausa.md) as merged, while 0008 is `proposed`, and the live
-reads make, for one incident, the `get` and `list` requests its row uses
+exits, and nothing running reads a cluster, so there is no flow to draw. The library holds the
+decision core, the live reads that feed it, and the record of the core's outcome (the
+Remediation's body, the budget ledger and the sweep's selection): the core and the record
+implement [ADR 0008](docs/adr/0008-contract-with-kausa.md) as merged, while 0008 is `proposed`,
+and the live reads make, for one incident, the `get` and `list` requests its row uses
 ([Live reads](docs/reference/live-reads.md)). Nothing runs any of them: the binary does not call
 them, and no release wires them before 0008 is accepted.
 
