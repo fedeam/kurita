@@ -518,7 +518,11 @@ lists the Remediations at the start of its term, so a restart or a failover does
 window; during the term it counts from that list and its own creates and deletes. Its own delete
 is one the server answers as carried out (`200` or `202`); a delete answered `404` (the record is
 gone, deleted by someone else), `409` (its precondition failed) or not at all keeps the record
-counted until the next term's list, towards not proposing. The holder
+counted until the next term's list, towards not proposing. A `200` may not mean the record is
+gone: on a record with a finalizer, which a writer of Remediations can add, the API server
+answers `200` and the object stays, with a `deletionTimestamp` (a reading of the API server's
+behaviour, "Not verified"); the ledger then counts one fewer for the rest of the term while the
+object stays, and each next term's list counts it and its sweep deletes it again. The holder
 decides one Incident at a time, or counts a create in flight before the next decision reads the
 counts, so no two decisions read the same counts. Records that others create or delete during a
 term count from the next term's list. So do the creates of the previous holder that land after
@@ -595,17 +599,26 @@ kurita's chart does not. A writer that keeps more than 2,000 records younger tha
 every 21,600 / 2,000 = 10.8 seconds, holds it for as long as it goes on. How often a pass lists
 is the code's to settle ("Not verified"). kausa still notifies.
 
-kurita reads the list in pages of 5 records, the most records of etcd's default 1.5 MiB that fit
-in a page's cap of 8 MiB, each page sent once with a timeout of 10 seconds, and reads at most
-4,032 pages of one list: 20,000 records, and one page more per listed namespace. A page that
-fails, is refused (`410` for an expired `continue` among them) or does not parse, or the page
-bound, makes the list incomplete: no counts, no decisions in that pass, and no sweep but by age
-(at most 2,000 records `remediations.days` old or more, from the records read), which never
-deletes a record younger than `remediations.days`. kurita never restarts a list within a pass.
-So for a list of more than 20,000 records the silence lasts until enough of them reach
-`remediations.days` for those passes to bring it to 20,000, and then as above; a writer that
-keeps more than 20,000 records younger than `remediations.days` holds it for as long as it goes
-on. The reference page fixes these bounds with the code.
+kurita reads the list in pages of 5 records, the most records of etcd's default 1.5 MiB that fit in
+a page's cap of 8 MiB, each page sent once with a timeout of 10 seconds. It reads at most 20,000
+records of one list, counted as it reads them: the page that takes it past 20,000 is the last it
+asks for. A bound of 4,032 pages, 20,000 records in full pages and one page more per listed
+namespace, stops a list of short pages. So one list takes at most 4,032 pages of 10 seconds, about
+11.2 hours; bounding a list against the term is the loop's to settle. A page that fails, is refused
+(`410` for an expired `continue` among them) or does not parse, the record bound, or the page bound,
+makes the list incomplete: no counts, no decisions in that pass, and no sweep but by age (at most
+2,000 records `remediations.days` old or more, from the records read), which never deletes a record
+younger than `remediations.days`. kurita never restarts a list within a pass. The sweep by age sees
+only the records read: the first ones in the list's order, by namespace and then by name (the order
+of etcd's keys, not checked here; in a listed scope, in the order of the namespaces given). So for a
+list of more than 20,000 records the silence lasts until enough of those first records are
+`remediations.days` old and deleted to bring the list to 20,000, and then as above. A writer of
+Remediations in a namespace kurita reads (the trust statement) that keeps young records at the head
+of that order holds it for as long as it goes on, whatever older records lie after them. The page of
+5 rests on the datastore's limit on one object: a datastore that stores larger objects (another
+backend, or etcd with a raised limit) can hold records of which a page of five goes over 8 MiB, and
+then every list ends incomplete and kurita stays silent until someone else deletes those records
+("Not verified"). The reference page fixes these bounds with the code.
 
 Within a term kurita remembers each name it finds taken (`AlreadyExists`, point 3) until its
 Incident is 6 hours old, and at most 500 of them, as many Incidents as kausa creates in 6 hours
@@ -769,8 +782,9 @@ a new create, or a create with any valid `spec`.
     each pass deletes the oldest records more than 6 hours old, at most 500, of any namespace and
     younger than `remediations.days` included, for 6 hours and ⌈(L − 2,000) / 500⌉ passes more
     for a list of L records (point 8); one record every 10.8 seconds holds it, again towards not
-    proposing; past 20,000 records the list is incomplete, and the silence lasts until enough
-    records reach `remediations.days` to bring it back to 20,000 (point 8);
+    proposing; past 20,000 records the list is incomplete, and the silence lasts until enough of
+    the first 20,000 in the list's order reach `remediations.days` to bring it back to 20,000, so
+    young records kept at the head of that order hold it for as long as they are kept (point 8);
   - with Incidents to match, which a writer of Incidents makes, create first the records of 500
     Incidents kurita reaches in one term, which fills kurita's memory of names others claimed:
     kurita decides no other Incident in any namespace until the oldest of those Incidents is 6
@@ -911,9 +925,16 @@ bar 2, 3 or 6 measures it.
   every 21,600 / 500 = 43.2 seconds; from a list of L records over 2,000, 6 hours and
   ⌈(L − 2,000) / 500⌉ passes more: ⌈1 / 500⌉ = 1 at 2,001, 3,000 / 500 = 6 at 5,000 and
   18,000 / 500 = 36 at 20,000, held by one record every 21,600 / 2,000 = 10.8 seconds; past
-  20,000, until enough records are `remediations.days` old for the sweep by age, at most 2,000 a
-  pass, to bring the list to 20,000, then as at 20,000; with 500 names claimed in a term, until
-  the oldest of their Incidents is 6 hours old or the term ends.
+  20,000, until enough of the records read, the first in the list's order, are
+  `remediations.days` old for the sweep by age, at most 2,000 a pass, to bring the list to
+  20,000, then as at 20,000, held by young records kept at the head of that order whatever older
+  ones lie after them; with 500 names claimed in a term, until the oldest of their Incidents is 6
+  hours old or the term ends.
+- **One list's time** (point 8): at most 4,032 pages of 10 seconds, 40,320 seconds, about 11.2
+  hours; bounding a list against the term is the loop's.
+- **kurita's silence from a datastore with larger objects** (point 8): pages of 5 fit in 8 MiB
+  for records within etcd's default limit of 1.5 MiB; where the datastore stores larger ones,
+  every list holding five of them in a page ends incomplete, until someone else deletes them.
 - **Write latency, for reference:** 7.7 to 21 ms a write, **computed** from Event totals, not
   measured for these resources: 1024 `Detected` Events took 7,906 to 21,487 ms in all on three
   Raspberry Pi 4 Model B (kausa's research for its ADR 0027), and 7,906 / 1024 = 7.7 ms and
@@ -967,6 +988,15 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   conventions, not from a server: the tests use a fake one. Test: in kind, create a Remediation
   twice, delete one with a stale `resourceVersion`, create one the schema refuses, and record
   each answer.
+- **That a delete answered `200` can leave the record in place** (point 8): on a Remediation with
+  a finalizer, the API server answers `200` and keeps the object, with a `deletionTimestamp`. A
+  reading of the API server's behaviour, not checked here. Test: in kind, add a finalizer to a
+  Remediation, delete it with the module's delete, and record the status and whether the object
+  remains.
+- **That a page of five Remediations passes the page's cap** (point 8): the page of 5 rests on
+  etcd's default limit on one object, 1.5 MiB, and a datastore that stores larger objects silences
+  every list. Test: on the supported k3s, with its default datastore, find the largest
+  Remediation the server accepts, and whether a list page of five of them passes 8 MiB.
 - **Whether kausa's metadata `get` on a ReplicaSet returns its annotations,** where the revision is.
   Test: read a ReplicaSet with a metadata-only `get` in kind and check the
   `deployment.kubernetes.io/revision` annotation.
@@ -1088,8 +1118,10 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   the cap for as long as they come; forged Remediations count only from each term's list.
   Retention never widens the budget. More than 2,000 Remediations silence kurita for 6 hours and
   a pass more per 500 records, or part of 500, past 2,000, and make its sweep delete records
-  younger than `remediations.days`; past 20,000, until enough of them are `remediations.days`
-  old to bring the list back to 20,000; 500 names claimed first in one term silence it until the
+  younger than `remediations.days`; past 20,000, until enough of the first 20,000 in the list's
+  order are `remediations.days` old to bring the list back to 20,000, which young records at the
+  head of that order put off for as long as they are kept; 500 names claimed first in one term
+  silence it until the
   oldest of their Incidents is 6 hours old or the term ends (point 8). A create whose answer is
   not known, or is a refusal, spends for the term (point 8).
 - **The budget's numbers are defaults:** 1 proposal per namespace and fingerprint in 6 hours, 10
