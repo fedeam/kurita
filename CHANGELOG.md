@@ -71,11 +71,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   binary does not change. kurita asks tokio for `macros` too; no crate is added.
 - The requests about the record, as a library nothing runs before
   [ADR 0008](docs/adr/0008-contract-with-kausa.md) is accepted (`src/record_requests/`): the list
-  of Remediations in pages of 5 under the live reads' page cap, at most 4,032 pages, each item
-  reduced to the ledger's fields and handed to its reader; a Remediation's create with strict
-  field validation; its delete with the UID and `resourceVersion` preconditions; and the
-  `Proposed` Event's create. Each is one request within the leader election's write bound or the
-  page timeout, reads a body only under a cap, and returns a closed value; a `409` is
+  of Remediations in pages of 5 under the live reads' page cap, each item reduced to the ledger's
+  fields and handed to its reader, incomplete after the page that takes it past 20,000 records or
+  past 4,032 pages, and with no request for a listed scope with no namespace; a Remediation's
+  create with strict field validation; its delete with the UID and `resourceVersion`
+  preconditions; and the `Proposed` Event's create. Each is one request within the leader
+  election's write bound or the page timeout, sent once because `RecordClient::new` takes the live
+  reads' `LiveClient`, reads a body only under a cap, and returns a closed value; a `409` is
   `AlreadyExists` only when its Status's `reason` says so
   ([The Remediation resource](docs/reference/remediation-resource.md#the-requests)). The binary
   does not change; no crate is added.
@@ -85,4 +87,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ADR 0008 point 8 bounds `remediations.days` at 65,535, the most the ledger's count of days holds.
 - ADR 0008 says that `AlreadyExists` is a `409` whose `reason` is `AlreadyExists` (any other `409`
   is an answer not known), that only a delete answered `200` or `202` counts as kurita's own, and
-  that a list of more than 20,000 Remediations is incomplete, with its cost.
+  that a list of more than 20,000 Remediations is incomplete, with its cost: one list's time
+  (4,032 pages of 10 s, about 11.2 hours), and a silence held by young records at the head of the
+  list's order, since the sweep by age sees only the records read. It names as not verified that a
+  delete answered `200` can leave a record with a finalizer, and that a page of five passes the
+  page's cap, which rests on the datastore's limit on one object.

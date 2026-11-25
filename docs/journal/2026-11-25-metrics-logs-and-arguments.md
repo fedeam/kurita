@@ -243,3 +243,42 @@ Not verified:
 - that a Remediation's JSON in a page is no larger than what etcd stores;
 - that the client given to `RecordClient` has kube's retry layer off, as with the election's: the
   part that builds the client must test it.
+
+## The requests about the record, corrected
+
+A second pass over the requests found three faults in the code, two rules no test pinned, and
+sentences of 0008 that understated a cost. What changed:
+
+- **The list counts the records it hands on.** It stopped only at 4,032 pages, so in the cluster
+  scope up to 20,160 records ended complete. It now ends incomplete, with no further request,
+  after the page that takes it past 20,000 (`MAX_LIST_RECORDS`); the page bound stays as the
+  backstop against short pages. Tests pin a list of exactly 20,000, complete, and one past it in
+  both scopes, incomplete.
+- **The client's type holds the single send.** `RecordClient::new` took any kube `Client`, and
+  kube's default config resends a request answered `429`, `503` or `504`: a create answered `504`
+  and then `409` `AlreadyExists` would drop kurita's own entry. It now takes a `LiveClient`, which
+  only `live_reads::client` builds, with the retry layer off; the tests build theirs through a
+  constructor that exists only under `cfg(test)`. A test pins that a create answered `504` is sent
+  once. This settles the item "Not verified" above for this module.
+- **A listed scope with no namespace ends incomplete,** with no request. It gave a complete, empty
+  ledger, a full budget from nothing read; only `RunConfig` checks that a list names a namespace.
+- **Two tests pin what nothing pinned:** an item with no namespace in a namespaced page ends the
+  list incomplete, and a leaf of the projection that is a number or a bool is kept as nothing.
+- **0008 point 8 and the reference** say that the sweep by age sees only the first records in the
+  list's order, so young records at its head hold the silence past 20,000 whatever older records
+  follow; that one list takes at most 4,032 pages of 10 s, about 11.2 hours, and bounding it
+  against the term is the loop's; that a `200` to a delete may leave a record with a finalizer; and
+  that the page of 5 rests on the datastore's limit on one object. The reference also says that the
+  delete's URL ends in an empty query, its own form, not H4, and that `Other` comes with no status
+  code when the request cannot be sent.
+
+Each new test was checked by changing the rule it pins by hand: it failed, and passed again once
+the rule was put back.
+
+Not verified:
+
+- nothing here ran against a cluster;
+- the list's order, by namespace and then by name, which is etcd's key order as read, not run;
+- that a delete answered `200` leaves a record with a finalizer in place;
+- the largest Remediation the supported k3s accepts, and whether a page of five passes 8 MiB;
+- the forms of the URLs: the list's leading empty pair and the delete's empty query.
