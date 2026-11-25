@@ -1,6 +1,6 @@
 //! The source of kausa's Incidents: a list of `incidents.kausa.fedeam.com`, page by page, then a
 //! watch from the list's `resourceVersion`, kept going, and every Incident read through
-//! [`parse`](crate::incidents::parse) into a bounded queue (0008 points 7, 9 and 12). Nothing
+//! [`parse`](crate::incidents::parse) into a bounded queue (0008 points 1, 7 and 9). Nothing
 //! runs it yet: the binary does not call this module.
 //!
 //! The contract:
@@ -111,7 +111,9 @@ pub const RETRY_INTERVAL: Duration = Duration::from_secs(60);
 /// The wait before a watch restarts after one that failed, and before a list after `410`.
 pub const RESTART_WAIT: Duration = Duration::from_secs(5);
 
-/// The Incidents waiting to be decided, at most: 0008 point 12.
+/// The Incidents waiting to be decided, at most: kausa's worst case between two of its sweeps,
+/// 1,000 Incidents (0008, "Costs, computed"), so that one list of them fits whole. 0008 does not
+/// bound the queue itself.
 pub const QUEUE_CAPACITY: usize = 1_000;
 
 /// The shortest time between two relists forced by an overflow.
