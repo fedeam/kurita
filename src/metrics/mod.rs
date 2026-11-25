@@ -113,8 +113,8 @@ pub const FAMILIES: [Family; 15] = [
     },
     Family {
         name: "kurita_remediation_creates_total",
-        help: "Creates of a Remediation, by `result` (created, exists: claimed by another \
-               writer, unknown: no answer known).",
+        help: "Creates of a Remediation, by `result` (created; exists: AlreadyExists, claimed \
+               by another writer; unknown: a timeout, a reset or any other answer).",
         kind: Kind::Counter,
         label: Some(Label {
             name: "result",

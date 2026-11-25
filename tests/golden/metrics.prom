@@ -15,7 +15,7 @@ kurita_decisions_total{action="rollout-undo"} 0
 kurita_decisions_total{action="delete-evicted-pods"} 0
 kurita_decisions_total{action="raise-memory-limit"} 0
 kurita_decisions_total{action="set-image-pull-policy"} 0
-# HELP kurita_remediation_creates_total Creates of a Remediation, by `result` (created, exists: claimed by another writer, unknown: no answer known).
+# HELP kurita_remediation_creates_total Creates of a Remediation, by `result` (created; exists: AlreadyExists, claimed by another writer; unknown: a timeout, a reset or any other answer).
 # TYPE kurita_remediation_creates_total counter
 kurita_remediation_creates_total{result="created"} 5
 kurita_remediation_creates_total{result="exists"} 0

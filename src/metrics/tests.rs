@@ -70,9 +70,17 @@ fn sample() -> Metrics {
     m
 }
 
+/// The golden file is `sample()` rendered. After an intended change to the registry, regenerate
+/// it with
+/// `KURITA_UPDATE_GOLDEN=1 cargo test --locked --lib the_exposition_matches_its_golden_file`
+/// and read its diff before committing it.
 #[test]
 fn the_exposition_matches_its_golden_file() {
-    let golden = include_str!("../../tests/golden/metrics.prom");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/metrics.prom");
+    if std::env::var_os("KURITA_UPDATE_GOLDEN").is_some() {
+        std::fs::write(path, sample().render()).expect("the golden file written");
+    }
+    let golden = std::fs::read_to_string(path).expect("the golden file");
     assert_eq!(sample().render(), golden);
 }
 
