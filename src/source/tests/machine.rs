@@ -575,6 +575,21 @@ fn the_server_s_own_end_renews_the_watch_at_once() {
 }
 
 #[test]
+fn a_renewal_counts_from_the_request_not_from_its_answer() {
+    let mut run = Run::all();
+    run.listed(&[], 10);
+    run.notices();
+    assert_eq!(run.ask(), watch(10));
+    // The answer is read 15 s after the request; the server ends the watch 290 s after it.
+    run.after(15 * S);
+    run.answer(200);
+    run.after(275 * S);
+    run.end();
+    assert_eq!(run.ask(), watch(10), "at once");
+    assert_eq!(run.notices(), [], "a renewal is not a restart");
+}
+
+#[test]
 fn an_early_end_or_an_end_mid_line_restarts() {
     for (wait, tail) in [
         (RENEWAL_AFTER - S, &b""[..]),

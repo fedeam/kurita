@@ -51,9 +51,13 @@ enum Then {
 enum Phase {
     /// Nothing in flight: `then` is sent at `at`, or at once.
     Waiting { at: Option<Instant>, then: Then },
-    /// A request sent, its answer not yet in. A list page's answer and body are due by the one
-    /// deadline; a watch's answer by its own.
-    Asked { deadline: Instant, request: Request },
+    /// A request sent at `sent`, its answer not yet in. A list page's answer and body are due by
+    /// the one deadline; a watch's answer by its own.
+    Asked {
+        deadline: Instant,
+        request: Request,
+        sent: Instant,
+    },
     /// A page of the list being read.
     Paging {
         deadline: Instant,
@@ -61,9 +65,10 @@ enum Phase {
         items: usize,
         list: ListFields,
     },
-    /// A watch being read: since when, its last byte, and whether a line of it was an event.
+    /// A watch being read: when its request was sent, its last byte, and whether a line of it was
+    /// an event.
     Watching {
-        since: Instant,
+        sent: Instant,
         last: Instant,
         delivered: bool,
     },
@@ -267,6 +272,7 @@ impl Stream {
         self.phase = Phase::Asked {
             deadline,
             request: request.clone(),
+            sent: now,
         };
         Some(Ask {
             serial: self.serial,
@@ -312,10 +318,15 @@ impl Stream {
     }
 
     fn answered(&mut self, status: u16, now: Instant) {
-        let Phase::Asked { deadline, request } = &self.phase else {
+        let Phase::Asked {
+            deadline,
+            request,
+            sent,
+        } = &self.phase
+        else {
             return;
         };
-        let (deadline, request) = (*deadline, request.clone());
+        let (deadline, request, sent) = (*deadline, request.clone(), *sent);
         match (status, request) {
             (404, _) => self.refused(State::NotInstalled, now),
             (403, _) => self.refused(State::Forbidden, now),
@@ -328,8 +339,10 @@ impl Stream {
                 };
             }
             (200, Request::Watch { .. }) => {
+                // The server's `timeoutSeconds` runs from the request, not from when its answer
+                // was read.
                 self.phase = Phase::Watching {
-                    since: now,
+                    sent,
                     last: now,
                     delivered: false,
                 };
@@ -543,8 +556,8 @@ impl Stream {
                     (true, None, None) => self.list_failed(now),
                 }
             }
-            Phase::Watching { since, .. } => {
-                if self.lines.partial() || now < *since + RENEWAL_AFTER {
+            Phase::Watching { sent, .. } => {
+                if self.lines.partial() || now < *sent + RENEWAL_AFTER {
                     self.watch_failed(now);
                 } else {
                     // The server's own end of the watch: the renewal, not a restart.

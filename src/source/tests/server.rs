@@ -713,6 +713,40 @@ async fn a_restart_that_fails_at_once_relists_after_the_retry_interval() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_renewal_counts_from_the_request_when_its_answer_is_read_late() {
+    let script = in_order(
+        Namespaces::All,
+        300,
+        vec![
+            ok(vec![data(&page(&[incident(SHOP, 1, 5, 1)], None, Some(20)))]),
+            // The server ends the watch 290 s after its request, read 15 s after it.
+            ok(vec![Part::Wait(seconds(275))]),
+        ],
+    );
+    let start = Instant::now();
+    let (client, log, _) = fake(start, Arc::clone(&script.replies));
+    let mut source = Source::from_client(client, &script.scope);
+    assert_eq!(source.next(Take::All).await, Event::State(State::Ready));
+    // The watch is sent, and its answer not yet read, when the Incident is handed over.
+    assert_eq!(
+        source.next(Take::All).await,
+        handed(&incident(SHOP, 1, 5, 1))
+    );
+    // The loop decides for 15 s, and only then reads the answer.
+    sleep(seconds(15)).await;
+    let rest = timeout_at(start + script.until, source.next(Take::All)).await;
+    assert_eq!(rest.ok(), None, "a renewal, not a restart");
+    assert_eq!(
+        *log.lock().unwrap(),
+        seen(&[
+            (0, list_line(ALL, None)),
+            (0, watch_line(ALL, 20)),
+            (290, watch_line(ALL, 20)),
+        ])
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_watch_silent_past_the_idle_limit_restarts() {
     let outcome = run(&a_silent_watch(), Mode::Straight).await;
     assert_eq!(

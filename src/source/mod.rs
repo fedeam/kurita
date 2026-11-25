@@ -100,8 +100,9 @@ pub const HEAD_TIMEOUT: Duration = REQUEST_TIMEOUT;
 /// `WatchParams`' bound.
 pub const WATCH_TIMEOUT_SECONDS: u32 = 290;
 
-/// A watch that ends cleanly this long after its answer is the server's own end, a renewal,
-/// not a failure: [`WATCH_TIMEOUT_SECONDS`] less 10 s of slack for the time the answer took.
+/// A watch that ends cleanly this long after its request was sent is the server's own end, a
+/// renewal, not a failure: [`WATCH_TIMEOUT_SECONDS`] less 10 s of slack for the time the request
+/// took to reach the server.
 pub const RENEWAL_AFTER: Duration = Duration::from_secs(WATCH_TIMEOUT_SECONDS as u64 - 10);
 
 /// A watch with no byte for this long is dead (a connection that went silent): the server ends
