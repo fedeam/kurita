@@ -660,8 +660,9 @@ answer within 2 seconds. The reference page "Metrics and logs" fixes the names b
 
 - `kurita_incidents_ignored_total{reason}`: point 1's counter, with point 3's `too-old` and point
   8's `at-cap`; the parse adds its own reasons.
-- `kurita_incidents_skipped_total{reason}`: no create because the name is `claimed`, or
-  `claimed-full` (point 3).
+- `kurita_incidents_skipped_total{reason}`: no create because the name is `claimed`
+  (`AlreadyExists`, point 3), or `claimed-full`, the 500 names claimed by others that a term
+  remembers (point 8).
 - `kurita_decisions_total{action}`: the decisions, by the record's action id.
 - `kurita_remediation_creates_total{result}`: `created`, `exists` or `unknown` (points 3 and 8).
 - `kurita_remediations_deleted_total{reason}`: the sweep's deletes, by the selection that chose

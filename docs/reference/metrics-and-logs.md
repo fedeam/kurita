@@ -20,7 +20,7 @@ counters and gauges whose values are constants of those lists.
 | Name | Label: values | Counts |
 |---|---|---|
 | `kurita_incidents_ignored_total` | `reason`: `too-old`, `at-cap` | Incidents set aside without a decision: 6 hours old or more (0008 point 3), or while kurita's count of Remediations is 500 or more (point 8). The Incident parse adds its own reasons (point 1) |
-| `kurita_incidents_skipped_total` | `reason`: `claimed`, `claimed-full` | Incidents not decided this time: their Remediation's name is already claimed, or the names claimed by others are full (point 3) |
+| `kurita_incidents_skipped_total` | `reason`: `claimed`, `claimed-full` | Incidents not decided this time: their Remediation's name is already claimed (`AlreadyExists`, point 3), or the 500 names claimed by others that a term remembers are full (point 8) |
 | `kurita_decisions_total` | `action`: `none`, `needs-human`, `inspect`, `rollout-undo`, `delete-evicted-pods`, `raise-memory-limit`, `set-image-pull-policy` | Incidents decided, by the record's action id ([Remediation resource](remediation-resource.md)) |
 | `kurita_remediation_creates_total` | `result`: `created`, `exists`, `unknown` | Creates of a Remediation: created; `AlreadyExists`, claimed by another writer; no answer known (a timeout, a reset, any other answer) |
 | `kurita_remediations_deleted_total` | `reason`: `retention-or-cap`, `retention`, `too-long` | Remediations the sweep deleted, by the selection that chose them: from the whole list (by age, or the oldest past 6 hours at the cap; the selection does not say which), from a partial list (by age only), from a complete list of more than 2,000 (the oldest past 6 hours) |
