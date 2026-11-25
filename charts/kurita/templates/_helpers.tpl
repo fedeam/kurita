@@ -97,7 +97,8 @@ grant the same. The Lease's rule is not here: it is in leader-election.yaml.
 Refuses to render with a reason. rbac comes first, in this order: the scope, the list against the
 scope, every name, the first repeat, and the count. Every map is read nil-safe: --set rbac=null
 has no rbac map, and must reach the "not set" message, not a nil-pointer error. Then replicaCount,
-remediations.days, gitops.extraMarkers, the image, the ServiceAccount's name, the NetworkPolicy,
+remediations.days, gitops.extraMarkers (every key, the first repeat, then the count: at most 16,
+the binary's bound, which no ADR sets), the image, the ServiceAccount's name, the NetworkPolicy,
 and last the kind of every value that is copied into the manifests as it is.
 */}}
 {{- define "kurita.validate" -}}
@@ -179,6 +180,9 @@ and last the kind of every value that is copied into the manifests as it is.
 {{- fail (printf "gitops.extraMarkers: '%s' is listed twice" $key) }}
 {{- end }}
 {{- $_ := set $seenMarkers $key true }}
+{{- end }}
+{{- if gt (len $markers) 16 }}
+{{- fail (printf "gitops.extraMarkers lists %d keys; kurita takes at most 16 extra marker keys" (len $markers)) }}
 {{- end }}
 {{- $image := .Values.image | default dict }}
 {{- if not (kindIs "map" $image) }}

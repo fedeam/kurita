@@ -785,6 +785,15 @@ refuse marker-template "$(not_a_key '{{ .Release.Name }}')" "${CLUSTER[@]}" \
   --set-json 'gitops.extraMarkers=["{{ .Release.Name }}"]'
 refuse marker-separator "$(not_a_key '---')" "${CLUSTER[@]}" \
   --set-json 'gitops.extraMarkers=["---"]'
+MARKERS16=$(seq -f 'm%g' 1 16 | paste -sd, -)
+refuse markers-17 "gitops.extraMarkers lists 17 keys; kurita takes at most 16 extra marker keys" \
+  "${CLUSTER[@]}" --set "gitops.extraMarkers={$MARKERS16,m17}"
+refuse order-marker-repeats-before-count "gitops.extraMarkers: 'm1' is listed twice" \
+  "${CLUSTER[@]}" --set "gitops.extraMarkers={$MARKERS16,m1}"
+# 16 markers, the binary's bound, are accepted, in order.
+one_field markers-16 "[$ARGS_OF | . as \$a | range(length) | select(\$a[.] == \"--gitops-marker\")
+  | \$a[. + 1]]" "$(seq -f 'm%g' 1 16 | jq -R . | jq -s -c .)" \
+  --set "gitops.extraMarkers={$MARKERS16}"
 # The bounds of a key are accepted: a name of 63, a prefix of 253, and '_' and '.' inside.
 one_field marker-bounds "$ARGS_OF | [.[] | select(startswith(\"--\") | not)] | .[2:]" \
   "[\"7\", \"$LONG63\", \"$PREFIX253/a\", \"a_b.c-d\", \"A\", \"1\", \"[::]:9090\"]" \

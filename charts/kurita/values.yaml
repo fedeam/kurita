@@ -47,8 +47,9 @@ gitops:
   # Extra label or annotation keys that mark an object as managed by GitOps, beside the built-in
   # Argo CD and Flux markers (docs/adr/0006-security-model-and-action-catalog.md point 6): for
   # example the key of Argo CD's tracking label when it is not app.kubernetes.io/instance. Each is
-  # a qualified name (an optional DNS subdomain and /, then a name of at most 63 characters). They
-  # only add markers: no value turns a built-in one off.
+  # a qualified name (an optional DNS subdomain and /, then a name of at most 63 characters), none
+  # twice, and at most 16 keys: the binary's bound, which no ADR sets. They only add markers: no
+  # value turns a built-in one off.
   extraMarkers: []
 
 serviceAccount:

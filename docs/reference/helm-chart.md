@@ -69,7 +69,7 @@ its default.
 | `rbac.namespaces` | `[]` | With `namespaced`, required: 1 to 32 namespace names (lowercase letters, digits and `-`, at most 63, starting and ending with a letter or digit), none twice; one `--namespace` argument each. With `cluster`, must be empty |
 | `replicaCount` | `1` | 1 or 2. With 2, a standby replica (0006 point 10), a PodDisruptionBudget and, unless `affinity` is set, a preferred anti-affinity on `kubernetes.io/hostname` |
 | `remediations.days` | `7` | `--remediation-days`: delete Remediations this many days old or more (0008 point 8). A whole number from 1 to 65535 |
-| `gitops.extraMarkers` | `[]` | One `--gitops-marker` argument each: a label or annotation key that marks an object as managed by GitOps, beside the built-in ones (0006 point 6). An optional DNS subdomain of at most 253 characters and `/`, then a name of at most 63 (letters, digits, `-`, `_` and `.`, starting and ending with a letter or digit); none twice. They only add markers |
+| `gitops.extraMarkers` | `[]` | One `--gitops-marker` argument each: a label or annotation key that marks an object as managed by GitOps, beside the built-in ones (0006 point 6). An optional DNS subdomain of at most 253 characters and `/`, then a name of at most 63 (letters, digits, `-`, `_` and `.`, starting and ending with a letter or digit); none twice; at most 16, the binary's bound (no ADR sets it). They only add markers |
 | `image.repository` | `ghcr.io/fedeam/kurita` | Required. Not published yet |
 | `image.tag` | `""` | The chart's `appVersion` when empty. Letters, digits, `_`, `.` and `-`, at most 128 |
 | `image.digest` | `""` | `sha256:` and 64 lowercase hexadecimal digits; takes precedence over the tag |
