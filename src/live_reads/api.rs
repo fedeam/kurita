@@ -497,9 +497,9 @@ impl<'de, F: FnMut(Value) -> bool> Visitor<'de> for &mut Page<'_, F> {
 }
 
 /// Whether a string is `text` followed by `suffix`, without copying it.
-struct Equals {
-    text: &'static str,
-    suffix: &'static str,
+pub(crate) struct Equals {
+    pub(crate) text: &'static str,
+    pub(crate) suffix: &'static str,
 }
 
 impl<'de> DeserializeSeed<'de> for Equals {
@@ -523,7 +523,7 @@ impl Visitor<'_> for Equals {
 }
 
 /// The keys of a list read: nothing else of the list is kept, not even the other keys' names.
-enum KeyName {
+pub(crate) enum KeyName {
     Kind,
     ApiVersion,
     Items,
@@ -607,7 +607,7 @@ impl<'de, F: FnMut(Value) -> bool> Visitor<'de> for Items<'_, F> {
 /// token is cluster text that reaches the request's URL, and the client's trace span records the
 /// URL: only a token in the alphabet the API server writes (base64url, and `=`) of at most
 /// [`MAX_CONTINUE_BYTES`] is accepted, and anything else fails the list before it is copied.
-struct ListMeta;
+pub(crate) struct ListMeta;
 
 impl<'de> DeserializeSeed<'de> for ListMeta {
     type Value = Option<String>;
