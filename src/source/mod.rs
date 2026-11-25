@@ -85,6 +85,14 @@ const _: () =
 /// can hold is cut.
 pub const MAX_PAGE_BYTES: usize = (PAGE_SIZE + 1) * MAX_LINE_BYTES;
 
+/// The deepest an Incident may nest its arrays and objects, its own braces the first level; a
+/// watch line nests one level more, its event's. A deeper one is a size: skipped alone and reported
+/// as [`Ignore::TooLarge`], the list or the watch going on. The JSON reader stops at 128 levels,
+/// so everything at the cap is read; the depth is counted over the bytes, never read from an error.
+pub const MAX_DEPTH: usize = 64;
+
+const _: () = assert!(MAX_DEPTH + 1 < 128);
+
 /// The longest of the list's own fields kept to be checked: its `kind`, `apiVersion` or
 /// `metadata`, whose `continue` is at most 4 KiB (the live reads' `MAX_CONTINUE_BYTES`).
 pub const MAX_FIELD_BYTES: usize = 16 << 10;
@@ -163,7 +171,8 @@ pub enum Event {
 pub enum Ignore {
     /// One of the parse's reasons.
     Parse(Reason),
-    /// Longer than [`MAX_LINE_BYTES`], or over the heap budget of its JSON value.
+    /// Longer than [`MAX_LINE_BYTES`], over the heap budget of its JSON value, or nested deeper
+    /// than [`MAX_DEPTH`].
     TooLarge,
 }
 

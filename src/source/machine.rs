@@ -9,11 +9,12 @@ use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, Visi
 use serde_json::Value;
 use tokio::time::Instant;
 
-use super::scan::{Field, LineEnd, Lines, Page, PageEnd};
+use super::scan::{Field, LineEnd, Lines, Page, PageEnd, nesting};
 use super::{
-    Event, HEAD_TIMEOUT, Ignore, LIST_KIND, MAX_FIELD_BYTES, MAX_LINE_BYTES,
-    MAX_PAGE_BYTES, MAX_PAGES, MAX_RESOURCE_VERSION_BYTES, OVERFLOW_RELIST_INTERVAL, PAGE_SIZE, PAGE_TIMEOUT,
-    QUEUE_CAPACITY, RENEWAL_AFTER, RESTART_WAIT, RETRY_INTERVAL, State, WATCH_LIFETIME,
+    Event, HEAD_TIMEOUT, Ignore, LIST_KIND, MAX_DEPTH, MAX_FIELD_BYTES, MAX_LINE_BYTES,
+    MAX_PAGE_BYTES, MAX_PAGES, MAX_RESOURCE_VERSION_BYTES, OVERFLOW_RELIST_INTERVAL, PAGE_SIZE,
+    PAGE_TIMEOUT, QUEUE_CAPACITY, RENEWAL_AFTER, RESTART_WAIT, RETRY_INTERVAL, State,
+    WATCH_LIFETIME,
 };
 use crate::decision::Namespace;
 use crate::incidents::{API_VERSION, Parsed, parse};
@@ -176,7 +177,7 @@ impl Out {
 
 /// A JSON value under the live reads' heap budget: `Err(true)` when over the budget, `Err(false)`
 /// when not one JSON value.
-fn value(bytes: &[u8]) -> Result<Value, bool> {
+pub(crate) fn value(bytes: &[u8]) -> Result<Value, bool> {
     let mut budget = Budget::new(MAX_VALUE_BYTES);
     let mut deserializer = serde_json::Deserializer::from_slice(bytes);
     let built = Budgeted(&mut budget)
@@ -184,6 +185,11 @@ fn value(bytes: &[u8]) -> Result<Value, bool> {
         .and_then(|value| deserializer.end().map(|()| value));
     // The budget's own error is the only data error a value of any shape can give.
     built.map_err(|error| error.is_data())
+}
+
+/// Bytes whose brackets balance and nest deeper than `cap`: a size, not bytes that are not JSON.
+fn too_deep(bytes: &[u8], cap: usize) -> bool {
+    nesting(bytes).is_some_and(|depth| depth > cap)
 }
 
 /// A `resourceVersion` the source sends back: decimal digits, at most
@@ -396,7 +402,7 @@ impl Stream {
             // The server returns at most `limit` items.
             return false;
         }
-        if end == PageEnd::ItemTooLarge {
+        if end == PageEnd::ItemTooLarge || too_deep(self.page.piece(), MAX_DEPTH) {
             out.too_large();
             return true;
         }
@@ -462,6 +468,11 @@ impl Stream {
         match end {
             LineEnd::Open => {}
             LineEnd::TooLarge => {
+                self.delivered();
+                out.too_large();
+            }
+            LineEnd::Line if too_deep(self.lines.line(), MAX_DEPTH + 1) => {
+                self.lines.clear();
                 self.delivered();
                 out.too_large();
             }

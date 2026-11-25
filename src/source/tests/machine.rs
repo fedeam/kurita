@@ -353,6 +353,55 @@ fn an_item_over_the_cap_is_too_large_and_the_list_goes_on() {
 }
 
 #[test]
+fn an_incident_at_the_depth_cap_is_handed_over_from_a_list_and_a_watch() {
+    let mut run = Run::all();
+    let listed = nested_incident(1, 5, MAX_DEPTH);
+    run.listed(std::slice::from_ref(&listed), 10);
+    assert_eq!(run.notices(), [Event::State(State::Ready)]);
+    assert_eq!(run.ask(), watch(10));
+    run.answer(200);
+    let watched = nested_incident(2, 11, MAX_DEPTH);
+    run.body(&line("ADDED", &watched));
+    assert_eq!(run.incidents(), [parsed(&listed), parsed(&watched)]);
+    assert!(run.machine.reading(0));
+}
+
+#[test]
+fn an_item_nested_past_the_cap_is_too_large_and_the_list_goes_on() {
+    for depth in [MAX_DEPTH + 1, 200] {
+        let mut run = Run::all();
+        let good = incident(SHOP, 2, 6, 1);
+        run.listed(&[nested_incident(1, 5, depth), good.clone()], 10);
+        assert_eq!(
+            run.notices(),
+            [
+                Event::Ignored {
+                    reason: Ignore::TooLarge,
+                    at: None
+                },
+                Event::State(State::Ready)
+            ],
+            "{depth}"
+        );
+        assert_eq!(run.incidents(), [parsed(&good)], "{depth}");
+        assert_eq!(run.ask(), watch(10), "{depth}");
+    }
+}
+
+#[test]
+fn an_item_that_is_not_json_still_fails_the_list() {
+    let mut run = Run::all();
+    run.ask();
+    run.answer(200);
+    let mut body = br#"{"kind":"IncidentList","apiVersion":""#.to_vec();
+    body.extend(API_VERSION.as_bytes());
+    body.extend(br#"","metadata":{"resourceVersion":"10"},"items":[{"a" 1}]}"#);
+    run.body(&body);
+    run.end();
+    assert_eq!(run.notices(), [Event::State(State::Failing)]);
+}
+
+#[test]
 fn an_item_over_the_heap_budget_is_too_large() {
     let mut run = Run::all();
     run.listed(&[over_budget()], 3);
@@ -665,7 +714,11 @@ fn a_watch_cut_in_a_long_line_then_a_list_with_a_long_item_hold_one_cap() {
     run.machine.broke(0, run.now);
     run.after(RETRY_INTERVAL);
     assert_eq!(run.ask(), list());
-    assert_eq!(run.machine.held(0), 0, "the line is dropped when the list starts");
+    assert_eq!(
+        run.machine.held(0),
+        0,
+        "the line is dropped when the list starts"
+    );
     run.answer(200);
     fed_within_one_cap(&mut run, &page_head(MAX_LINE_BYTES));
     assert!(run.machine.reading(0));
@@ -681,7 +734,11 @@ fn a_list_with_a_long_item_then_a_watch_cut_in_a_long_line_hold_one_cap() {
     run.machine.broke(0, run.now);
     run.after(RETRY_INTERVAL);
     assert_eq!(run.ask(), list());
-    assert_eq!(run.machine.held(0), 0, "the item is dropped when the list starts");
+    assert_eq!(
+        run.machine.held(0),
+        0,
+        "the item is dropped when the list starts"
+    );
     run.answer(200);
     run.body(&page(&[], None, Some(10)));
     run.end();
@@ -692,7 +749,11 @@ fn a_list_with_a_long_item_then_a_watch_cut_in_a_long_line_hold_one_cap() {
     run.machine.broke(0, run.now);
     run.after(RESTART_WAIT);
     assert_eq!(run.ask(), watch(10));
-    assert_eq!(run.machine.held(0), 0, "the line is dropped when the watch starts");
+    assert_eq!(
+        run.machine.held(0),
+        0,
+        "the line is dropped when the watch starts"
+    );
 }
 
 #[test]
@@ -711,7 +772,11 @@ fn a_watch_open_past_its_lifetime_is_renewed_however_it_is_fed() {
     run.expire();
     assert!(!run.machine.reading(0));
     assert_eq!(run.machine.held(0), 0, "the partial line is dropped");
-    assert_eq!(run.ask(), watch(11), "at once, from the last resourceVersion");
+    assert_eq!(
+        run.ask(),
+        watch(11),
+        "at once, from the last resourceVersion"
+    );
     assert_eq!(run.notices(), [], "not a restart");
     run.answer(200);
     run.body(&bookmark(12));
@@ -808,6 +873,36 @@ fn a_watch_line_over_the_cap_is_too_large_and_the_next_one_is_read() {
     );
     assert_eq!(run.incidents(), [parsed(&good)]);
     assert!(run.machine.reading(0));
+}
+
+#[test]
+fn a_watch_line_nested_past_the_cap_is_too_large_and_the_watch_goes_on() {
+    for depth in [MAX_DEPTH + 1, 200] {
+        let mut run = Run::all();
+        run.watching(10);
+        run.notices();
+        run.body(&line("ADDED", &nested_incident(1, 11, depth)));
+        assert_eq!(
+            run.notices(),
+            [Event::Ignored {
+                reason: Ignore::TooLarge,
+                at: None
+            }],
+            "{depth}"
+        );
+        assert!(run.machine.reading(0), "{depth}: no restart");
+        let good = incident(SHOP, 2, 12, 1);
+        run.body(&line("ADDED", &good));
+        assert_eq!(run.incidents(), [parsed(&good)], "{depth}");
+        // As any line too large, it does not move the resourceVersion.
+        let mut run = Run::all();
+        run.watching(10);
+        run.notices();
+        run.body(&line("ADDED", &nested_incident(1, 11, depth)));
+        run.machine.broke(0, run.now);
+        run.after(RESTART_WAIT);
+        assert_eq!(run.ask(), watch(10), "{depth}");
+    }
 }
 
 #[test]

@@ -25,6 +25,36 @@ fn clear(buf: &mut Vec<u8>) {
     }
 }
 
+/// How deep `bytes` nest their arrays and objects, strings skipped, when their brackets balance:
+/// `None` when a bracket closes more than is open, or one is left open. Not a validator: the JSON
+/// reader checks what it builds.
+pub(crate) fn nesting(bytes: &[u8]) -> Option<usize> {
+    let (mut depth, mut deepest) = (0_usize, 0_usize);
+    let (mut string, mut escape) = (false, false);
+    for &byte in bytes {
+        if string {
+            if escape {
+                escape = false;
+            } else if byte == b'\\' {
+                escape = true;
+            } else if byte == b'"' {
+                string = false;
+            }
+            continue;
+        }
+        match byte {
+            b'"' => string = true,
+            b'{' | b'[' => {
+                depth += 1;
+                deepest = deepest.max(depth);
+            }
+            b'}' | b']' => depth = depth.checked_sub(1)?,
+            _ => {}
+        }
+    }
+    (depth == 0 && !string).then_some(deepest)
+}
+
 /// What a watch body's bytes ended, if anything.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum LineEnd {

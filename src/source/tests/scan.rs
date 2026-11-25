@@ -1,7 +1,7 @@
 //! The byte scanners alone: lines across frames, a line over the cap, and list pages cut
 //! anywhere.
 
-use super::super::scan::{Field, LineEnd, Lines, Malformed, Page, PageEnd};
+use super::super::scan::{Field, LineEnd, Lines, Malformed, Page, PageEnd, nesting};
 
 /// What a body's lines came to: each line's bytes, `None` for one too large.
 fn lines_of(cap: usize, frames: &[&[u8]], held: &mut usize) -> (Vec<Option<Vec<u8>>>, bool) {
@@ -263,4 +263,22 @@ fn a_long_key_or_an_escaped_one_is_none_of_the_list_s() {
         ),
         Ok((vec![Piece::Field(Field::Kind, br#""b""#.to_vec())], true))
     );
+}
+
+#[test]
+fn the_nesting_of_bytes_skips_strings_and_needs_balanced_brackets() {
+    let cases: [(&[u8], Option<usize>); 9] = [
+        (b"1", Some(0)),
+        (b"{}", Some(1)),
+        (br#"{"a":[1,{"b":[]}]}"#, Some(4)),
+        (br#"{"a":"[[[{{{"}"#, Some(1)),
+        (br#"{"a":"\"[[["}"#, Some(1)),
+        (br#"{"a":"\\"}"#, Some(1)),
+        (b"[[", None),
+        (b"[]]", None),
+        (br#"{"a":"}"#, None),
+    ];
+    for (bytes, depth) in cases {
+        assert_eq!(nesting(bytes), depth, "{}", String::from_utf8_lossy(bytes));
+    }
 }

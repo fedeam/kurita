@@ -519,7 +519,10 @@ pub(super) const SCRIPTS: [Named; 13] = [
     ("gone", gone),
     ("a failed restart", a_failed_restart),
     ("a silent watch", a_silent_watch),
-    ("a watch fed a byte now and then", a_watch_fed_a_byte_now_and_then),
+    (
+        "a watch fed a byte now and then",
+        a_watch_fed_a_byte_now_and_then,
+    ),
     ("a line over the cap", a_line_over_the_cap),
     ("no incident while deciding", no_incident_while_deciding),
 ];
@@ -732,7 +735,11 @@ async fn a_renewal_counts_from_the_request_when_its_answer_is_read_late() {
         Namespaces::All,
         300,
         vec![
-            ok(vec![data(&page(&[incident(SHOP, 1, 5, 1)], None, Some(20)))]),
+            ok(vec![data(&page(
+                &[incident(SHOP, 1, 5, 1)],
+                None,
+                Some(20),
+            ))]),
             // The server ends the watch 290 s after its request, read 15 s after it.
             ok(vec![Part::Wait(seconds(275))]),
         ],
@@ -771,7 +778,10 @@ async fn a_silent_watch_is_renewed_at_its_lifetime() {
             (330, watch_line(ALL, 20)),
         ])
     );
-    assert_eq!(outcome.events, events(vec![(0, Event::State(State::Ready))]));
+    assert_eq!(
+        outcome.events,
+        events(vec![(0, Event::State(State::Ready))])
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -786,7 +796,10 @@ async fn a_watch_fed_a_byte_every_300_s_is_renewed_at_its_lifetime() {
             (660, watch_line(ALL, 20)),
         ])
     );
-    assert_eq!(outcome.events, events(vec![(0, Event::State(State::Ready))]));
+    assert_eq!(
+        outcome.events,
+        events(vec![(0, Event::State(State::Ready))])
+    );
 }
 
 #[tokio::test(start_paused = true)]

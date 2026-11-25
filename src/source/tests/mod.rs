@@ -73,6 +73,20 @@ fn incident(namespace: &str, n: u64, rv: u64, revision: u64) -> Value {
     })
 }
 
+/// A good Incident nested `depth` deep, by a chain of objects in
+/// `metadata.managedFields[0].fieldsV1`, the fourth level of the Incident.
+fn nested_incident(n: u64, rv: u64, depth: usize) -> Value {
+    let mut chain = json!({});
+    for _ in 5..depth {
+        chain = json!({ "f:a": chain });
+    }
+    let mut value = incident(SHOP, n, rv, 1);
+    value["metadata"]["managedFields"][0]["fieldsV1"] = chain;
+    let bytes = serde_json::to_vec(&value).unwrap();
+    assert_eq!(super::scan::nesting(&bytes), Some(depth));
+    value
+}
+
 /// An Incident the parse ignores for its vocabulary: an unknown detection.
 fn unknown_detection(namespace: &str, n: u64, rv: u64) -> Value {
     let mut value = incident(namespace, n, rv, 1);
@@ -160,6 +174,24 @@ fn the_constants_and_their_arithmetic() {
     assert_eq!(RETRY_INTERVAL.as_secs(), 60);
     assert_eq!(RESTART_WAIT.as_secs(), 5);
     assert_eq!(MAX_ENTRY_TEXT_BYTES, 1_960);
+}
+
+/// Everything at the depth cap is read: arrays and objects nested as deep as a watch line may.
+#[test]
+fn the_json_reader_reads_everything_at_the_depth_cap() {
+    for (open, close) in [("[", "]"), ("{\"a\":", "}")] {
+        let mut text = open.repeat(MAX_DEPTH + 1);
+        text.push_str(if open == "[" { "" } else { "{}" });
+        text.push_str(&close.repeat(MAX_DEPTH + 1));
+        assert!(super::machine::value(text.as_bytes()).is_ok(), "{open}");
+    }
+    let mut over = "[".repeat(129);
+    over.push_str(&"]".repeat(129));
+    assert_eq!(
+        super::machine::value(over.as_bytes()),
+        Err(false),
+        "past the reader's own limit: why the source counts the depth"
+    );
 }
 
 /// One queued entry's weight: the value, and at most [`MAX_ENTRY_TEXT_BYTES`] of text on the
