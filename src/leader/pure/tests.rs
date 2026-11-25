@@ -98,13 +98,15 @@ fn observe_keeps_the_version_and_who_it_names() {
 #[test]
 fn a_lease_without_a_usable_resource_version_is_not_observed() {
     // No version, an empty one (an empty precondition would make the next patch
-    // unconditional), and versions that are not strings.
+    // unconditional), `"0"` (as a hypothesis, no precondition either), and versions that are not
+    // strings.
     let mut cases = vec![
         json!({"metadata": {}}),
         json!({"spec": {"holderIdentity": OTHER}}),
     ];
     for version in [
         json!(""),
+        json!("0"),
         Value::Null,
         json!(41),
         json!(["41"]),

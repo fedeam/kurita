@@ -96,8 +96,8 @@ pub enum LeaseError {
     /// No whole answer within the call's bound.
     Timeout,
     /// Any other status, with its code; a `200` that is not a Lease kurita can patch (over
-    /// [`MAX_LEASE_BYTES`], cut short, not JSON, no `resourceVersion`), as `Some(200)`; and no
-    /// answer at all (the connection failed), as `None`.
+    /// [`MAX_LEASE_BYTES`], cut short, not JSON, no `resourceVersion`, an empty one or `"0"`), as
+    /// `Some(200)`; and no answer at all (the connection failed), as `None`.
     Other(Option<u16>),
 }
 

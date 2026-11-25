@@ -56,15 +56,19 @@ pub struct Observed {
 }
 
 /// The version and holder of a Lease's JSON, or `None` when it is not a Lease kurita can patch:
-/// not one JSON object, no `metadata.resourceVersion` string or an empty one (an empty
-/// precondition would make the next patch unconditional), a `holderIdentity` that is not a
-/// string, or one of these four keys twice. Every other field is skipped unparsed, whatever its
-/// type or size: a number the parser could not hold fails nothing.
+/// not one JSON object, no `metadata.resourceVersion` string, an empty one or `"0"`, a
+/// `holderIdentity` that is not a string, or one of these four keys twice. Every other field is
+/// skipped unparsed, whatever its type or size: a number the parser could not hold fails nothing.
+///
+/// An empty precondition would make the next patch unconditional. So, as a hypothesis, would
+/// `"0"`: the API server reads a version of 0 in an update as no precondition, on a resource that
+/// allows unconditional updates. That was read in the API server's source, not run, and no API
+/// server stores version 0, so refusing it costs nothing.
 pub fn observe(body: &[u8], me: &ObjectName) -> Option<Observed> {
     let mut deserializer = serde_json::Deserializer::from_slice(body);
     let (version, holder) = LeaseSeed(me.as_str()).deserialize(&mut deserializer).ok()?;
     deserializer.end().ok()?;
-    let version = version.filter(|v| !v.is_empty())?;
+    let version = version.filter(|v| !v.is_empty() && v != "0")?;
     Some(Observed { version, holder })
 }
 

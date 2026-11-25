@@ -526,6 +526,8 @@ async fn a_read_that_is_no_usable_lease_is_an_error_of_its_call() {
             "no version",
             br#"{"metadata":{},"spec":{"holderIdentity":null}}"#.to_vec(),
         ),
+        // A free Lease, which would be taken at once if its version were used.
+        ("version zero", lease("0", None)),
         ("not JSON", b"<html>".to_vec()),
         ("empty", Vec::new()),
     ] {
@@ -557,19 +559,25 @@ async fn a_read_that_is_no_usable_lease_is_an_error_of_its_call() {
 
 #[tokio::test(start_paused = true)]
 async fn an_acquire_answered_without_a_version_is_an_error_and_the_next_read_retakes() {
-    let s = Setup::new(Scripted::new(
-        |_| held("10", None),
-        |n| match n {
-            0 => Answer::Lease(br#"{"metadata":{}}"#.to_vec()),
-            _ => held("12", Some(ME)),
-        },
-    ));
-    let start = Instant::now();
-    let acquired = s.election().standby(&Term::closed()).await.unwrap();
-    assert_eq!(acquired.version, "12");
-    assert_eq!(acquired.sent, start + RETRY_PERIOD);
-    assert_eq!(s.counter(PATCH_ERRORS), 1);
-    assert_eq!(s.log.with("lease error").len(), 1);
+    for (case, answer) in [
+        ("no version", br#"{"metadata":{}}"#.to_vec()),
+        ("version zero", lease("0", Some(ME))),
+    ] {
+        let s = Setup::new(Scripted::new(
+            |_| held("10", None),
+            move |n| match n {
+                0 => Answer::Lease(answer.clone()),
+                _ => held("12", Some(ME)),
+            },
+        ));
+        let start = Instant::now();
+        let acquired = s.election().standby(&Term::closed()).await.unwrap();
+        assert_eq!(acquired.version, "12", "{case}");
+        assert_eq!(acquired.sent, start + RETRY_PERIOD, "{case}");
+        assert_eq!(s.api.versions(), ["10", "10"], "{case}");
+        assert_eq!(s.counter(PATCH_ERRORS), 1, "{case}");
+        assert_eq!(s.log.with("lease error").len(), 1, "{case}");
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -743,6 +751,32 @@ async fn a_renewal_answered_without_a_version_renewed_and_keeps_the_last() {
     assert_eq!(s.api.versions(), ["30", "30"]);
     assert_eq!(term.end.get(), start + secs(10) + RENEW_DEADLINE);
     assert_eq!(s.counter(PATCH_ERRORS), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_renewal_answered_with_version_zero_renewed_and_the_next_conflict_reads_the_version() {
+    let start = Instant::now();
+    let s = Setup::new(Scripted::new(
+        |n| match n {
+            0 => held("40", Some(ME)),
+            _ => panic!("one read after the conflict"),
+        },
+        |n| match n {
+            0 => held("0", Some(ME)),
+            1 => Answer::Error(LeaseError::Conflict),
+            _ => held("41", Some(ME)),
+        },
+    ));
+    let term = Term::closed();
+    let held = timeout(secs(11), s.election().hold(acquired("30"), &term)).await;
+    assert!(held.is_err());
+    // `"0"` is never sent: the next renewal keeps the last version, gets the conflict, and the
+    // read after it gives the version.
+    assert_eq!(s.api.versions(), ["30", "30", "40"]);
+    assert_eq!(term.version().as_deref(), Some("41"));
+    assert_eq!(term.end.get(), start + secs(10) + RENEW_DEADLINE);
+    assert_eq!(s.counter(PATCH_ERRORS), 0);
+    assert_eq!(s.counter(GET_ERRORS), 0);
 }
 
 #[tokio::test(start_paused = true)]

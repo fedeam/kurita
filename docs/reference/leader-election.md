@@ -18,8 +18,10 @@ with the Lease's `spec.holderIdentity`.
 - **kurita reads two fields of it:** `metadata.resourceVersion` and `spec.holderIdentity`. Every
   other key is skipped and nothing of it kept, at any depth. A body of a `200` larger than 64 KiB
   (`MAX_LEASE_BYTES`) or cut short is an error of its call, as a failed request is; so is one
-  that is not JSON or has no `resourceVersion`, but for a renewal's answer: that renewal was
-  written, and the next renewal's conflict reads the version.
+  that is not JSON or has no `resourceVersion`, an empty one or `"0"`, but for a renewal's
+  answer: that renewal was written, and the next renewal's conflict reads the version. An empty
+  version, as a precondition, would make the next patch unconditional, and so, as a hypothesis
+  below, would `"0"`; neither is ever sent.
 - **What it writes,** as JSON merge patches of `spec` under the `metadata.resourceVersion` last
   read, so one writer wins each version and the others get `409 Conflict`:
 
@@ -152,6 +154,10 @@ The loop that will run the election, not written yet, calls it in this order:
 - **A Lease deleted and installed again has a new `resourceVersion`,** different from every one
   the old Lease had, so a patch built from the old one gets `409`. It rests on the API server's
   versions coming from one counter for all objects; not checked against a cluster here.
+- **A `resourceVersion` of `"0"` is no precondition:** the API server reads a version of 0 in an
+  update as unconditional, on a resource that allows unconditional updates, so a patch carrying
+  it could overwrite whatever is stored. Read in the API server's source, not run; no API server
+  stores version 0, so kurita refuses it, as it refuses an empty one, at no cost.
 - **The API server does not apply a request after the client gave up,** and a paused machine's
   monotonic clock advances, as kausa's ADR 0019 states for its own election. There is no fencing.
 
