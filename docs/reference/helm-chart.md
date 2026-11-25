@@ -98,6 +98,53 @@ setting `resources.requests` or `resources.limits` to `null` drops that one.
 `rbac.scope` is checked first, then `rbac.namespaces` against it, the names, the repeats and the
 count, then the other values.
 
+### Refusals
+
+Each refusal of `kurita.validate`, in the order it checks them, with its message (`<value>` is the
+value given, `<n>` a count). The first refusal found is the one reported.
+
+| Value | Message |
+|---|---|
+| `rbac` | `rbac must be a map with scope and namespaces` |
+| `rbac.scope` | `rbac.scope is not set: set rbac.scope=cluster to let kurita read and record in every namespace, or rbac.scope=namespaced with rbac.namespaces` |
+| `rbac.scope` | `rbac.scope must be cluster or namespaced, not '<value>'` |
+| `rbac.namespaces` | `rbac.namespaces must be a list of namespace names` |
+| `rbac.namespaces` | `rbac.scope=namespaced needs rbac.namespaces: the namespaces kurita may read and record in` |
+| `rbac.namespaces` | `rbac.namespaces is set but rbac.scope is cluster, which grants every namespace: set rbac.scope=namespaced` |
+| `rbac.namespaces` | `rbac.namespaces: '<value>' is not a namespace name (lowercase letters, digits and '-', at most 63 characters)` |
+| `rbac.namespaces` | `rbac.namespaces: '<value>' is listed twice` |
+| `rbac.namespaces` | `rbac.namespaces lists <n> namespaces; kurita watches at most 32 (use rbac.scope=cluster instead)` |
+| `replicaCount` | `replicaCount must be 1 or 2, not '<value>': a second replica is a standby that takes over through a Lease (docs/adr/0006-security-model-and-action-catalog.md point 10)` |
+| `remediations` | `remediations must be a map with days` |
+| `remediations.days` | `remediations.days must be a whole number of days from 1 to 65535, not '<value>'` |
+| `gitops` | `gitops must be a map with extraMarkers` |
+| `gitops.extraMarkers` | `gitops.extraMarkers must be a list of label or annotation keys` |
+| `gitops.extraMarkers` | `gitops.extraMarkers: '<value>' is not a label or annotation key (an optional DNS subdomain and '/', then at most 63 letters, digits, '-', '_' and '.', starting and ending with a letter or digit)` |
+| `gitops.extraMarkers` | `gitops.extraMarkers: '<value>' is listed twice` |
+| `gitops.extraMarkers` | `gitops.extraMarkers lists <n> keys; kurita takes at most 16 extra marker keys` |
+| `image` | `image must be a map with repository, tag, digest and pullPolicy` |
+| `image.repository` | `image.repository is required` |
+| `image.digest` | `image.digest must be sha256: and 64 lowercase hexadecimal digits, not '<value>'` |
+| `image.tag` | `image.tag must be a string, not '<value>': quote it in a values file or pass it with --set-string, since YAML reads a tag such as 1.10 as the number 1.1` |
+| `image.tag` | `image.tag must be an image tag (letters, digits, '_', '.' and '-', at most 128 characters), not '<value>'` |
+| `image.pullPolicy` | `image.pullPolicy must be Always, IfNotPresent or Never, not '<value>'` |
+| `serviceAccount` | `serviceAccount must be a map with name and annotations` |
+| `serviceAccount.name` | `serviceAccount.name must be a string, not '<value>': quote it in a values file or pass it with --set-string` |
+| `serviceAccount.name` | `serviceAccount.name: '<value>' is not a ServiceAccount name (lowercase letters, digits, '-' and '.')` |
+| `serviceAccount.name` | `serviceAccount.name is longer than 253 characters` |
+| `networkPolicy` | `networkPolicy must be a map with enabled, apiServer and metricsFrom` |
+| `networkPolicy.enabled` | `networkPolicy.enabled must be true or false, not '<value>'` |
+| `networkPolicy.apiServer` | `networkPolicy.apiServer must be a map with cidrs and port` |
+| `networkPolicy.apiServer.cidrs` | `networkPolicy.apiServer.cidrs must be a list of CIDRs` |
+| `networkPolicy.apiServer.cidrs` | `networkPolicy.apiServer.cidrs is required with networkPolicy.enabled: without it kurita cannot reach the API server` |
+| `networkPolicy.apiServer.cidrs` | `networkPolicy.apiServer.cidrs: '<value>' is not a CIDR (an IPv4 or IPv6 address, '/' and a prefix length)` |
+| `networkPolicy.apiServer.port` | `networkPolicy.apiServer.port must be a port from 1 to 65535, not '<value>'` |
+| `networkPolicy.metricsFrom` | `networkPolicy.metricsFrom must be a list of NetworkPolicy peers` |
+| `resources` | `resources is null, which would render a container with no requests or limits: set resources.requests or resources.limits to null to drop one` |
+| `podAnnotations`, `podLabels`, `nodeSelector`, `affinity` or `resources` | `<key> must be a map` |
+| `serviceAccount.annotations` | `serviceAccount.annotations must be a map` |
+| `tolerations` or `imagePullSecrets` | `<key> must be a list` |
+
 ## Permissions
 
 Every rule bound to kurita's ServiceAccount, in both scopes: in a ClusterRole with
