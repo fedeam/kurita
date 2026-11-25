@@ -42,6 +42,9 @@ impl LogRate {
     /// Whether an Incident ignored for `reason` at `now` is logged: when no line of that reason
     /// was logged in the [`LOG_INTERVAL`] before `now`. A `now` before the last line's (a clock
     /// set back) logs, and the interval counts from it.
+    ///
+    /// `now` is always kurita's own clock, never a time read from an Incident: a writer of
+    /// Incidents would otherwise choose when a line is written.
     pub fn admit(&mut self, reason: Reason, now: Time) -> Verdict {
         let entry = &mut self.reasons[index(reason)];
         let due = entry
