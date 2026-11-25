@@ -238,12 +238,20 @@ label or annotation of an Incident, since the schema does not bound them.
 kurita reads them by a list in pages of 10 and a watch from the list's `resourceVersion`, one
 stream across the cluster or one per listed namespace, and holds the Incidents waiting to be
 decided in one queue of at most 1,000, kausa's worst case between two sweeps (the costs below),
-one entry per name. While the queue is full, an Incident of a new name is dropped and counted as
-an overflow; once the queue is empty, at most once a minute, kurita lists again, and that relist,
-which bar 4 counts, reads it again; bar 4's 1024 creates in a row overflow it only if kurita
-decides them more slowly than they come. A watch line or a list item over 4 MiB is ignored as
-`too-large`. The reference page "The Incident source" fixes the bounds, the waits and the states
-with the code.
+one entry per name. While the queue is full, an Incident of a new name is dropped, and the loop is
+told, which logs it. After a drop, every stream starts a list from its first page, and that relist,
+which bar 4 counts, reads the dropped Incident again: a list whose first page was asked before the
+drop does not count, and a stream that waits for its retry list keeps its wait. The streams that
+still owe one are made to list once the queue is empty, or 300 seconds after the oldest drop not
+yet settled if the queue is not empty by then, and never sooner than a minute after the last
+forced relist. Bar 4's 1024 creates in a row overflow it only if kurita decides them more slowly
+than they come. One list reads at most 500 pages, 5,000 Incidents: a scope holding more shows as
+failing, which kausa's own Incidents do not reach (kausa's ADR 0028, point 4: at most 1,000
+after a sweep that completes, until the next). The API server ends a watch within 290 seconds;
+one still open 330 seconds after its request is dropped by kurita and sent again from its last
+`resourceVersion`. A watch line or a list item over 4 MiB, over the heap budget of one JSON value,
+or nested deeper than 64 levels is ignored as `too-large`. The reference page "The Incident
+source" fixes the bounds, the waits and the states with the code.
 
 ### 2. The Remediation resource
 
@@ -1040,9 +1048,15 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   pages of 10 read item by item, keeps one line or item of at most 4 MiB a stream, builds one JSON
   value at a time under a heap budget of 8 MiB, and holds a queue of at most 1,000 × 2,392 =
   2,392,000 bytes; about 4 + 8 + 2.28 = 14.3 MiB at the worst moment across the cluster, and
-  32 × 4 + 8 + 2.28 = 138.3 MiB in 32 namespaces with every stream in the middle of a 4 MiB line
-  ("The Incident source"). Test: in kind, create a page of Incidents with about 1.5 MiB of
-  `metadata` each, force a relist, and read kurita's peak memory.
+  32 × 4 + 8 + 2.28 = 138.3 MiB in 32 namespaces with every stream in the middle of a 4 MiB line,
+  each plus the frame being read (not measured; "The Incident source"). The pages rest on `limit`
+  and `continue` on a list of a custom resource, which were never seen against an API server
+  here: the tests fake the server. Nor was it seen whether an API server stores and serves back
+  an Incident nested deeper than 64 levels, which kurita ignores as `too-large` (the tests nest it in
+  `metadata.managedFields[0].fieldsV1`). Test: in kind, list more than 10 Incidents and count the
+  list requests; create a page of Incidents with about 1.5 MiB of `metadata` each, force a
+  relist, and read kurita's peak memory; create an Incident nested 65 levels deep in
+  `metadata.managedFields[0].fieldsV1` and read it back.
 - **That a `/status` write cannot change `metadata` or `spec`, and that root CEL rules run on
   `/status` writes:** checked in source only. Test both in kind before the execution ADR, or
   kausa's outcome check, relies on them.
