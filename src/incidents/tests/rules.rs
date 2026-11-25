@@ -769,9 +769,14 @@ fn after_an_event_owner_lookup_failed_the_object_is_the_regarding() {
         json!("batch/v2"),
     );
     assert_eq!(reason(&v2), rule());
-    // Both UIDs absent are the same.
+    // Both UIDs absent are the same; one absent and one present are not, either way.
     let no_uid = without(d008(Some(job("nightly", None))), "/spec/object/uid");
     assert_eq!(reason(&no_uid), R);
+    let only_regarding = without(
+        d008(Some(job("nightly", Some(uid_text(2))))),
+        "/spec/object/uid",
+    );
+    assert_eq!(reason(&only_regarding), rule());
     // D011: a Deployment object is not the ReplicaSet the Event names.
     let d011 = with(good(Detection::D011), "/spec/missing", flagged);
     assert_eq!(reason(&d011), rule());
