@@ -98,6 +98,7 @@ The arguments `kurita run` will take once the binary routes it. A value is the n
 
 A missing or empty value, a flag given twice (or a namespace or a key given twice), an unknown
 option, an argument that is not an option, or a value out of its bounds is a usage error: one line
-with a fixed text. An argument appears in it cut to 64 characters, with its control characters
-escaped. The bound of 32 namespaces is kausa's for its own `--namespace`; the bound of 16 marker
-keys is kurita's own, more than twice the six keys it knows by itself.
+with a fixed text. An argument appears in it cut to 64 characters, with every character that is
+not ASCII graphic or the ASCII space written as its escape (`\n`, `\u{202e}`, `\u{e9}`). The
+bound of 32 namespaces is kausa's for its own `--namespace`; the bound of 16 marker keys is
+kurita's own, more than twice the six keys it knows by itself.

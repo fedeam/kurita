@@ -139,7 +139,7 @@ fn pod_name_is_a_pod_name() {
         format!("{prefix}'{}...'", "a".repeat(MAX_SHOWN_CHARS))
     );
     let invalid = OsString::from_vec(b"kurita-\xff".to_vec());
-    assert_eq!(bad(&invalid), format!("{prefix}'kurita-\u{fffd}'"));
+    assert_eq!(bad(&invalid), format!("{prefix}'kurita-\\u{{fffd}}'"));
 }
 
 #[test]
@@ -453,9 +453,7 @@ fn longest_marker_key() -> String {
 /// What a hostile argument can make of an error: one line of bounded length.
 fn assert_one_bounded_line(message: &str) {
     assert!(
-        !message
-            .chars()
-            .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')),
+        message.chars().all(|c| c.is_ascii_graphic() || c == ' '),
         "{message:?}"
     );
     // The longest fixed text, plus the shown argument: 64 characters of at most 10 bytes each
@@ -527,13 +525,28 @@ fn shown_cuts_and_escapes() {
         shown(OsStr::new("\u{2028}\u{2029}\u{85}")),
         "\\u{2028}\\u{2029}\\u{85}"
     );
+    // A right-to-left override, a left-to-right isolate, a zero-width space and an ordinary
+    // letter outside ASCII: none is shown raw.
+    assert_eq!(
+        shown(OsStr::new("a\u{202e}b\u{2066}c\u{200b}d é~ !")),
+        "a\\u{202e}b\\u{2066}c\\u{200b}d \\u{e9}~ !"
+    );
+    let printable: String = (' '..='~').collect();
+    assert_eq!(
+        shown(OsStr::new(&printable)),
+        format!("{}...", &printable[..64])
+    );
+    // The cut counts the argument's characters, not the escapes'.
     let exact = "é".repeat(MAX_SHOWN_CHARS);
-    assert_eq!(shown(OsStr::new(&exact)), exact);
+    assert_eq!(shown(OsStr::new(&exact)), "\\u{e9}".repeat(MAX_SHOWN_CHARS));
     let over = format!("{exact}é");
-    assert_eq!(shown(OsStr::new(&over)), format!("{exact}..."));
+    assert_eq!(
+        shown(OsStr::new(&over)),
+        format!("{}...", "\\u{e9}".repeat(MAX_SHOWN_CHARS))
+    );
     assert_eq!(
         shown(&OsString::from_vec(vec![b'a', 0xff, b'b'])),
-        "a\u{fffd}b"
+        "a\\u{fffd}b"
     );
 }
 

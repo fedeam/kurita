@@ -159,17 +159,19 @@ impl fmt::Display for UsageError {
 impl std::error::Error for UsageError {}
 
 /// An argument as an error shows it: through `to_string_lossy`, cut to [`MAX_SHOWN_CHARS`]
-/// characters (then `...`), with each control character and each Unicode line or paragraph
-/// separator written as its Rust escape (`\n`, `\u{1b}`), so it cannot end the line.
+/// characters (then `...`), with every character that is not ASCII graphic or the ASCII space
+/// written as its Rust escape (`\n`, `\u{1b}`, `\u{202e}`, `\u{e9}`): no control character,
+/// line or paragraph separator, bidirectional override, isolate or invisible character reaches
+/// the message raw, so it cannot end the line or reorder what a terminal shows.
 pub fn shown(arg: &OsStr) -> String {
     let text = arg.to_string_lossy();
     let mut out = String::new();
     let mut chars = text.chars();
     for c in chars.by_ref().take(MAX_SHOWN_CHARS) {
-        if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') {
-            out.extend(c.escape_default());
-        } else {
+        if c.is_ascii_graphic() || c == ' ' {
             out.push(c);
+        } else {
+            out.extend(c.escape_default());
         }
     }
     if chars.next().is_some() {
