@@ -759,3 +759,12 @@ hour while the holder decides one Incident at a time (more by the creates in fli
 handover, 0008 point 8). In point 2, `inspect{node}` names the Pod whose node to look at, not a
 Node, which kurita never reads (point 11); its fixed command reads the Pod's UID and
 `spec.nodeName` in one `get` and describes the node only when the UID is the recorded one.
+
+Update 2026-11-25, proposed in 0008 (its point 10): the Event of point 8 is written only for a
+proposal, an `inspect` or an acting id, after its Remediation, and not for an `inspect` whose
+pair of `what` and object kind has no fixed command; a `none` and every `needs-human`, the
+budget's and the cooldown's included, are shown by the Remediation alone. The Event is a core
+`v1` Event whose `involvedObject` is the target. In point 2's `inspect` row, the command is fixed
+per pair of `what` and the kind of the object, not per `what` (`previous-logs` has one for a Pod
+and one for a Job), and it is filled with the namespace, the name and, where the command checks
+it, the UID of that object, all values the schema validated.
