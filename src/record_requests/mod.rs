@@ -117,8 +117,8 @@ impl fmt::Debug for RecordClient {
 pub enum ListEnd {
     /// Read to its end: what [`ListReader::complete`] gives.
     Complete(Result<Ledger, Unledgered>),
-    /// Cut short, by a page that failed, by [`MAX_LIST_RECORDS`] or by [`MAX_LIST_PAGES`]: what
-    /// [`ListReader::incomplete`] gives.
+    /// Cut short, by a page that failed, by [`MAX_LIST_RECORDS`] or by [`MAX_LIST_PAGES`], or
+    /// never begun, in a listed scope with no namespace: what [`ListReader::incomplete`] gives.
     Incomplete(NoLedger),
 }
 
@@ -199,6 +199,10 @@ impl RecordClient {
     /// incomplete, with no further request; so does a page that takes the items handed on past
     /// [`MAX_LIST_RECORDS`], after it is read, and [`MAX_LIST_PAGES`]. The items of the pages
     /// before, and of the failed page before it failed, have reached `reader` and `also`.
+    ///
+    /// A listed scope with no namespace ends incomplete, with no request: nothing read gives no
+    /// ledger. Only [`RunConfig`](crate::cli::RunConfig) checks that a list names at least one,
+    /// and [`Namespaces`] can be built without it.
     pub async fn list(
         &self,
         scope: &Namespaces,
@@ -207,6 +211,9 @@ impl RecordClient {
     ) -> ListEnd {
         let namespaces: Vec<Option<&Namespace>> = match scope {
             Namespaces::All => vec![None],
+            Namespaces::Listed(listed) if listed.is_empty() => {
+                return ListEnd::Incomplete(reader.incomplete());
+            }
             Namespaces::Listed(listed) => listed.iter().map(Some).collect(),
         };
         let (mut pages, mut handed) = (0, 0);

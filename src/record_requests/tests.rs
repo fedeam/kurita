@@ -813,6 +813,21 @@ async fn a_page_that_fails_ends_the_list_incomplete_with_no_further_request() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_listed_scope_with_no_namespace_is_incomplete_with_no_request() {
+    let f = fake(|_| panic!("a request for no namespace"));
+    let end = f
+        .client
+        .list(
+            &Namespaces::Listed(Vec::new()),
+            ListReader::new(at(T0)),
+            |_| {},
+        )
+        .await;
+    assert!(is_incomplete(&end), "{end:?}");
+    assert_eq!(f.seen().len(), 0);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_namespaced_list_whose_second_namespace_fails_is_incomplete() {
     let now = at(T0 + DAY);
     let shop = page(&records(SHOP, 1, 2, now), None);
