@@ -26,9 +26,13 @@ thing.
 `rbac.scope` has no default: `helm install`, `helm upgrade` and `helm template` fail until it is
 set, on every install and upgrade. Every namespace of `rbac.namespaces` must exist first.
 
+The chart requires Kubernetes 1.32 or later (`kubeVersion: ">=1.32.0-0"` in `Chart.yaml`).
+`helm template` without a cluster needs `--kube-version` (1.32 or later): Helm's default version
+can be older, and Helm 3.16 renders for 1.31 and refuses the chart.
+
 ```sh
-helm template kurita charts/kurita -n kurita --set rbac.scope=cluster
-helm template kurita charts/kurita -n kurita --set rbac.scope=namespaced \
+helm template kurita charts/kurita -n kurita --kube-version 1.36.0 --set rbac.scope=cluster
+helm template kurita charts/kurita -n kurita --kube-version 1.36.0 --set rbac.scope=namespaced \
   --set 'rbac.namespaces={team-a,team-b}'
 ```
 
