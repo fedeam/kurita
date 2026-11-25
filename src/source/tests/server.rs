@@ -464,6 +464,19 @@ fn a_silent_watch() -> Script {
     )
 }
 
+/// A watch fed one byte every 300 s, never a whole line.
+fn a_watch_fed_a_byte_now_and_then() -> Script {
+    let mut parts = Vec::new();
+    for _ in 0..4 {
+        parts.extend([data(b"{"), Part::Wait(seconds(300))]);
+    }
+    in_order(
+        Namespaces::All,
+        700,
+        vec![ok(vec![data(&page(&[], None, Some(20)))]), ok(parts)],
+    )
+}
+
 fn a_line_over_the_cap() -> Script {
     let big = serde_json::json!({"metadata": {"name": "x"}, "pad": "z".repeat(MAX_LINE_BYTES)});
     let mut body = line("ADDED", &big);
@@ -495,7 +508,7 @@ fn no_incident_while_deciding() -> Script {
 pub(super) type Named = (&'static str, fn() -> Script);
 
 /// Every script, for the cancel tests.
-pub(super) const SCRIPTS: [Named; 12] = [
+pub(super) const SCRIPTS: [Named; 13] = [
     ("paged across namespaces", paged_across_namespaces),
     ("in each listed namespace", in_each_listed_namespace),
     ("a watch in several writes", a_watch_in_several_writes),
@@ -506,6 +519,7 @@ pub(super) const SCRIPTS: [Named; 12] = [
     ("gone", gone),
     ("a failed restart", a_failed_restart),
     ("a silent watch", a_silent_watch),
+    ("a watch fed a byte now and then", a_watch_fed_a_byte_now_and_then),
     ("a line over the cap", a_line_over_the_cap),
     ("no incident while deciding", no_incident_while_deciding),
 ];
@@ -747,23 +761,32 @@ async fn a_renewal_counts_from_the_request_when_its_answer_is_read_late() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_watch_silent_past_the_idle_limit_restarts() {
+async fn a_silent_watch_is_renewed_at_its_lifetime() {
     let outcome = run(&a_silent_watch(), Mode::Straight).await;
     assert_eq!(
         outcome.seen,
         seen(&[
             (0, list_line(ALL, None)),
             (0, watch_line(ALL, 20)),
-            (335, watch_line(ALL, 20)),
+            (330, watch_line(ALL, 20)),
         ])
     );
+    assert_eq!(outcome.events, events(vec![(0, Event::State(State::Ready))]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_watch_fed_a_byte_every_300_s_is_renewed_at_its_lifetime() {
+    let outcome = run(&a_watch_fed_a_byte_now_and_then(), Mode::Straight).await;
     assert_eq!(
-        outcome.events,
-        events(vec![
-            (0, Event::State(State::Ready)),
-            (335, Event::Restarted)
+        outcome.seen,
+        seen(&[
+            (0, list_line(ALL, None)),
+            (0, watch_line(ALL, 20)),
+            (330, watch_line(ALL, 20)),
+            (660, watch_line(ALL, 20)),
         ])
     );
+    assert_eq!(outcome.events, events(vec![(0, Event::State(State::Ready))]));
 }
 
 #[tokio::test(start_paused = true)]

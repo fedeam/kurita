@@ -156,7 +156,7 @@ fn the_constants_and_their_arithmetic() {
         1_572_935
     );
     assert_eq!(RENEWAL_AFTER.as_secs(), 280);
-    assert_eq!(IDLE_LIMIT.as_secs(), 330);
+    assert_eq!(WATCH_LIFETIME.as_secs(), 330);
     assert_eq!(RETRY_INTERVAL.as_secs(), 60);
     assert_eq!(RESTART_WAIT.as_secs(), 5);
     assert_eq!(MAX_ENTRY_TEXT_BYTES, 1_960);

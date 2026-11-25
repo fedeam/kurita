@@ -696,18 +696,42 @@ fn a_list_with_a_long_item_then_a_watch_cut_in_a_long_line_hold_one_cap() {
 }
 
 #[test]
-fn a_watch_silent_past_the_idle_limit_restarts() {
+fn a_watch_open_past_its_lifetime_is_renewed_however_it_is_fed() {
     let mut run = Run::all();
     run.watching(10);
     run.notices();
-    run.after(IDLE_LIMIT - S);
+    let sent = run.now;
+    assert_eq!(run.machine.deadline(0), Some(sent + WATCH_LIFETIME));
+    // A byte now and then does not move the bound: it runs from the request.
+    run.after(300 * S);
     run.body(&bookmark(11));
-    assert_eq!(run.machine.deadline(0), Some(run.now + IDLE_LIMIT));
+    run.body(b"{\"type\":");
+    assert_eq!(run.machine.deadline(0), Some(sent + WATCH_LIFETIME));
+    run.after(WATCH_LIFETIME - 300 * S);
     run.expire();
     assert!(!run.machine.reading(0));
-    run.after(RESTART_WAIT);
-    assert_eq!(run.ask(), watch(11));
-    assert_eq!(run.notices(), [Event::Restarted]);
+    assert_eq!(run.machine.held(0), 0, "the partial line is dropped");
+    assert_eq!(run.ask(), watch(11), "at once, from the last resourceVersion");
+    assert_eq!(run.notices(), [], "not a restart");
+    run.answer(200);
+    run.body(&bookmark(12));
+    run.after(RENEWAL_AFTER);
+    run.end();
+    assert_eq!(run.ask(), watch(12), "the next watch reads its own lines");
+    assert_eq!(run.notices(), []);
+}
+
+#[test]
+fn a_silent_watch_is_renewed_at_its_lifetime() {
+    let mut run = Run::all();
+    run.watching(10);
+    run.notices();
+    run.after(WATCH_LIFETIME - S);
+    assert_eq!(run.ask(), None);
+    run.after(S);
+    run.expire();
+    assert_eq!(run.ask(), watch(10));
+    assert_eq!(run.notices(), []);
 }
 
 #[test]

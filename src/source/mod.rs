@@ -105,9 +105,11 @@ pub const WATCH_TIMEOUT_SECONDS: u32 = 290;
 /// took to reach the server.
 pub const RENEWAL_AFTER: Duration = Duration::from_secs(WATCH_TIMEOUT_SECONDS as u64 - 10);
 
-/// A watch with no byte for this long is dead (a connection that went silent): the server ends
-/// every watch within [`WATCH_TIMEOUT_SECONDS`], so 40 s past that.
-pub const IDLE_LIMIT: Duration = Duration::from_secs(WATCH_TIMEOUT_SECONDS as u64 + 40);
+/// A watch still open this long after its request was sent is dropped by the source, and the
+/// next one sent at once, as after the server's own end: the server ends every watch within
+/// [`WATCH_TIMEOUT_SECONDS`] of its request, so 40 s past that. It bounds a watch fed a byte now
+/// and then as well as a silent one, since no byte of a watch comes before its request.
+pub const WATCH_LIFETIME: Duration = Duration::from_secs(WATCH_TIMEOUT_SECONDS as u64 + 40);
 
 /// The wait after the resource is not installed (`404`, 0008 point 9), after `403`, and after a
 /// list that failed, before the next list.

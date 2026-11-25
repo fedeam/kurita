@@ -11,9 +11,9 @@ use tokio::time::Instant;
 
 use super::scan::{Field, LineEnd, Lines, Page, PageEnd};
 use super::{
-    Event, HEAD_TIMEOUT, IDLE_LIMIT, Ignore, LIST_KIND, MAX_FIELD_BYTES, MAX_LINE_BYTES,
+    Event, HEAD_TIMEOUT, Ignore, LIST_KIND, MAX_FIELD_BYTES, MAX_LINE_BYTES,
     MAX_PAGE_BYTES, MAX_PAGES, MAX_RESOURCE_VERSION_BYTES, OVERFLOW_RELIST_INTERVAL, PAGE_SIZE, PAGE_TIMEOUT,
-    QUEUE_CAPACITY, RENEWAL_AFTER, RESTART_WAIT, RETRY_INTERVAL, State,
+    QUEUE_CAPACITY, RENEWAL_AFTER, RESTART_WAIT, RETRY_INTERVAL, State, WATCH_LIFETIME,
 };
 use crate::decision::Namespace;
 use crate::incidents::{API_VERSION, Parsed, parse};
@@ -65,13 +65,8 @@ enum Phase {
         items: usize,
         list: ListFields,
     },
-    /// A watch being read: when its request was sent, its last byte, and whether a line of it was
-    /// an event.
-    Watching {
-        sent: Instant,
-        last: Instant,
-        delivered: bool,
-    },
+    /// A watch being read: when its request was sent, and whether a line of it was an event.
+    Watching { sent: Instant, delivered: bool },
 }
 
 /// What a page said of itself.
@@ -343,7 +338,6 @@ impl Stream {
                 // was read.
                 self.phase = Phase::Watching {
                     sent,
-                    last: now,
                     delivered: false,
                 };
             }
@@ -461,10 +455,9 @@ impl Stream {
     }
 
     fn read_watch(&mut self, data: &[u8], now: Instant, out: &mut Out) -> usize {
-        let Phase::Watching { last, .. } = &mut self.phase else {
+        if !matches!(self.phase, Phase::Watching { .. }) {
             return data.len();
-        };
-        *last = now;
+        }
         let (taken, end) = self.lines.feed(data);
         match end {
             LineEnd::Open => {}
@@ -561,12 +554,19 @@ impl Stream {
                     self.watch_failed(now);
                 } else {
                     // The server's own end of the watch: the renewal, not a restart.
-                    self.restarting = false;
-                    self.wait(None, Then::Watch { restart: false });
+                    self.renew();
                 }
             }
             _ => {}
         }
+    }
+
+    /// The next watch at once, from the last `resourceVersion`: not a restart. A partial line
+    /// held is dropped.
+    fn renew(&mut self) {
+        self.restarting = false;
+        self.lines.reset();
+        self.wait(None, Then::Watch { restart: false });
     }
 
     fn broke(&mut self, now: Instant) {
@@ -585,7 +585,7 @@ impl Stream {
         match &self.phase {
             Phase::Waiting { at, .. } => *at,
             Phase::Asked { deadline, .. } | Phase::Paging { deadline, .. } => Some(*deadline),
-            Phase::Watching { last, .. } => Some(*last + IDLE_LIMIT),
+            Phase::Watching { sent, .. } => Some(*sent + WATCH_LIFETIME),
         }
     }
 
@@ -593,8 +593,11 @@ impl Stream {
         if self.deadline().is_none_or(|deadline| now < deadline) {
             return;
         }
-        if !matches!(self.phase, Phase::Waiting { .. }) {
-            self.broke(now);
+        match self.phase {
+            Phase::Waiting { .. } => {}
+            // Open past its lifetime: dropped, and renewed as after the server's own end.
+            Phase::Watching { .. } => self.renew(),
+            Phase::Asked { .. } | Phase::Paging { .. } => self.broke(now),
         }
     }
 
@@ -758,13 +761,13 @@ impl Machine {
         self.after();
     }
 
-    /// The stream's next instant: its wait's end, its request's deadline, or its watch's idle
-    /// limit. `None` while a request is due now.
+    /// The stream's next instant: its wait's end, its request's deadline, or the end of its
+    /// watch's lifetime. `None` while a request is due now.
     pub(crate) fn deadline(&self, stream: usize) -> Option<Instant> {
         self.streams[stream].deadline()
     }
 
-    /// The deadline passed (as [`Machine::deadline`] gave it): a timeout, or the idle limit.
+    /// The deadline passed (as [`Machine::deadline`] gave it): a timeout, or a watch's lifetime.
     pub(crate) fn expired(&mut self, stream: usize, now: Instant) {
         self.streams[stream].expired(now);
         self.after();
