@@ -98,9 +98,9 @@ join this list as the code that keeps each one lands.
    `get` and `list` on the six resources of `src/live_reads/api.rs`, never `watch`, never a write.
    Every request has a timeout and a byte cap, every JSON value a heap budget, one incident's
    requests a deadline, a list a number of pages, the GitOps walk a number of reads; the module
-   sends each request once: `read` takes a `LiveClient`, which outside the module only
-   `live_reads::client` builds, with kube's retry layer off. No text of the cluster leaves
-   `src/live_reads/`: only the core's typed values.
+   sends each request once: `read`, and `RecordClient::new` in `src/record_requests/`, take a
+   `LiveClient`, which outside `src/live_reads/` only `live_reads::client` builds, with kube's
+   retry layer off. No text of the cluster leaves `src/live_reads/`: only the core's typed values.
 8. **What the build downloads is pinned:** images by digest, Actions by commit SHA, downloaded
    tools by version and SHA-256, crates by version and checksum in `Cargo.lock`. Only the Debian
    packages of the images, the RustSec advisory database and the crates.io index are fetched

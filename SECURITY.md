@@ -66,15 +66,17 @@ The permissions of v0.1, in short (the exact rules are in 0006, point 11):
   proposed and not accepted, adds `list` and `watch` on kausa's incidents, never on a workload.
   The live reads use `get` on all six and `list` on ReplicaSets only, in the incident's
   namespace, each request with a timeout and a byte cap and sent once, and each JSON value built
-  under a heap budget (`MAX_VALUE_BYTES`, 8 MiB). Sent once is enforced by the type: `read` takes
-  a `LiveClient`, which outside the module only `live_reads::client` builds, with kube's retry
-  layer off ([Live reads](docs/reference/live-reads.md)). Every request any test makes them send
-  to a fake API server is checked against these permissions.
+  under a heap budget (`MAX_VALUE_BYTES`, 8 MiB). Sent once is enforced by the type: `read`, and
+  `RecordClient::new` for the requests about the record, take a `LiveClient`, which outside
+  `src/live_reads/` only `live_reads::client` builds, with kube's retry layer off
+  ([Live reads](docs/reference/live-reads.md)). Every request any test makes them send to a fake
+  API server is checked against these permissions.
 - **Writes:** core Events (`create`), its own Lease, patched only by the leader election
   ([Leader election](docs/reference/leader-election.md)), and its record, whose rules wait for
   `0008`, proposed and not accepted; the record's schema and the rules of its writer are written as
-  code that nothing runs ([The Remediation resource](docs/reference/remediation-resource.md)). No
-  verb that changes a workload.
+  code that nothing runs ([The Remediation resource](docs/reference/remediation-resource.md)), and
+  so are the requests about it ([the table of the record's
+  requests](docs/reference/remediation-resource.md#the-requests)). No verb that changes a workload.
 - **Never reads:** Secrets, ConfigMaps, `pods/log`, Nodes or Events.
 
 ## Design commitments
