@@ -59,7 +59,9 @@ serviceAccount:
   name: ""
   annotations: {}
 
-# Placeholders until measured: kurita does not run yet, so these come from no measurement.
+# Placeholders until measured: kurita does not run yet, so these come from no measurement. A map:
+# null is refused, since the chart does not repeat these defaults. {} merges into them and keeps
+# them: set resources.requests or resources.limits to null to drop one.
 resources:
   requests:
     cpu: 10m

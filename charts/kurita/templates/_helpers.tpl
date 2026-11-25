@@ -247,6 +247,9 @@ and last the kind of every value that is copied into the manifests as it is.
 {{- if not (kindIs "slice" ($np.metricsFrom | default list)) }}
 {{- fail "networkPolicy.metricsFrom must be a list of NetworkPolicy peers" }}
 {{- end }}
+{{- if kindIs "invalid" .Values.resources }}
+{{- fail "resources is null, which would render a container with no requests or limits: set resources.requests or resources.limits to null to drop one" }}
+{{- end }}
 {{- range $key := list "podAnnotations" "podLabels" "nodeSelector" "affinity" "resources" }}
 {{- if not (kindIs "map" (index $.Values $key | default dict)) }}
 {{- fail (printf "%s must be a map" $key) }}

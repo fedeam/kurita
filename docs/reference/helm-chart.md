@@ -61,7 +61,9 @@ directory: the CustomResourceDefinition is a template, so `helm upgrade` updates
 
 Every value is checked when the chart renders, and a value it refuses fails `helm install`,
 `helm upgrade` and `helm template` with the reason. A map or list left out or set to `null` takes
-its default.
+its default, except `resources`: its default is not empty and the chart does not repeat it, so
+`null` is refused. Helm merges a map into its default, so `resources: {}` keeps the default too:
+setting `resources.requests` or `resources.limits` to `null` drops that one.
 
 | Value | Default | What it turns into |
 |---|---|---|
@@ -77,7 +79,7 @@ its default.
 | `imagePullSecrets` | `[]` | The Pod's `imagePullSecrets`, as they are |
 | `serviceAccount.name` | `""` | The ServiceAccount's name, `<full name>` when empty: a string (a number or a boolean is refused), a DNS subdomain of at most 253 characters |
 | `serviceAccount.annotations` | `{}` | The ServiceAccount's annotations, as they are |
-| `resources` | requests `10m`, `48Mi`; limits `200m`, `256Mi` | The container's resources. Placeholders: kurita does not run, so nothing measured them |
+| `resources` | requests `10m`, `48Mi`; limits `200m`, `256Mi` | The container's resources, a map; `null` is refused (set `resources.requests` or `resources.limits` to `null` to drop one). Placeholders: kurita does not run, so nothing measured them |
 | `networkPolicy.enabled` | `false` | `true` or `false` (a string is refused): the NetworkPolicy |
 | `networkPolicy.apiServer.cidrs` | `[]` | Required when enabled: the API server's addresses as Pods reach them, each an IPv4 or IPv6 CIDR |
 | `networkPolicy.apiServer.port` | `6443` | The API server's port, 1 to 65535 |

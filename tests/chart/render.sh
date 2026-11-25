@@ -900,6 +900,16 @@ for value in remediations remediations.days gitops gitops.extraMarkers networkPo
   cmp -s "$WORK/null" "$WORK/default" || fail "$value=null renders unlike the default"
 done
 passed "$since" "null values take their defaults"
+# But resources: its default is not empty, and null is refused rather than rendered as null.
+RESOURCES_NULL="resources is null, which would render a container with no requests or limits:"
+RESOURCES_NULL+=" set resources.requests or resources.limits to null to drop one"
+refuse resources-null "$RESOURCES_NULL" "${CLUSTER[@]}" --set resources=null
+printf 'resources: null\n' >"$WORK/resources-null.yaml"
+refuse resources-null-from-file "$RESOURCES_NULL" "${CLUSTER[@]}" -f "$WORK/resources-null.yaml"
+# Dropping both, as the message says, renders no requests and no limits.
+one_field resources-dropped '.[] | select(.kind == "Deployment")
+  | .spec.template.spec.containers[0].resources' '{}' --set resources.requests=null \
+  --set resources.limits=null
 
 if [ "$FAILURES" -ne 0 ]; then
   echo "FAIL: $FAILURES chart checks failed" >&2
