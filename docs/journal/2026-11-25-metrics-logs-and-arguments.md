@@ -142,3 +142,49 @@ Follow-ups:
   `WRITE_BOUND` and asked of `Term::holds`;
 - the chart's Lease and its Role, with `get` and `patch` on its name only;
 - a check in kind that a recreated Lease refuses a patch built from the old version.
+
+## Leader election, after review
+
+A review of the election found gaps in its tests, two faults in the code and sentences that did
+not hold. What changed:
+
+- **Three tests pin what nothing pinned:** a term held after an acquire counts from when the
+  acquire was sent, the renewal after a conflict counts from when it was sent, and a conflict on
+  an acquire marks the standby ready by itself. Each fails when the line it pins is changed by
+  hand.
+- **A `resourceVersion` of `"0"` is refused** like an empty one: as a hypothesis read in the API
+  server's source, it is no precondition. No API server stores it, so refusing it costs nothing.
+- **The change is counted and `kurita_leader` set or cleared before the line is written.** A log
+  that cannot be written returned before them, leaving the gauge behind the term. An `Err` from
+  `standby` or `hold` leaves the term as it is, to end by its own clock; the caller stops writing.
+- **The ADRs say which precondition each write carries.** The paragraph above left 0006 for the
+  maintainer; the decision is that the Lease's patches stay as they are and the ADRs say what is
+  true. 0008 point 3 says that a patch of the Lease carries its `resourceVersion` only and a
+  create carries neither, and lists the recreated Lease's version under "Not verified"; 0006 gets
+  an update appended at its end.
+- **A crashed leader is replaced within 40 s, not 35 s,** as kausa measured (35.14 s) and
+  corrected in its ADR 0019: the standby reads the clock after each read returns, so the take can
+  wait one more read.
+- **The compile-time bound does not cover the take at once.** Whoever can patch or delete the
+  Lease can empty its holder or recreate it; a standby then takes it while the old leader's term
+  holds, for at most `RENEW_DEADLINE`. kausa has the same rule; 0008 point 3 bounds the harm to a
+  duplicate read or a refused create. The reference lists it under its limits.
+- **The reference says** that a renewal's unusable answer is not counted, and that an acquire
+  answered with one is an error though written, retaken at the next read.
+
+Corrections of this page:
+
+- The election's tests do not use "a fake API server on loopback": the fake is a function behind
+  the Kubernetes client, with no socket.
+- kausa writes `leaseTransitions` "plus one when the holder changes" (its ADR 0019, line 77), not
+  on each acquire.
+- tokio's `macros` is already asked, by the election; the loop still asks for `rt` and `signal`.
+
+Not verified:
+
+- nothing here ran against a cluster;
+- that a Lease deleted and installed again has a version none of the old one's had;
+- that the API server reads `"0"` as no precondition (read, not run);
+- the Role's behavior with `resourceNames`, which is kausa's measurement in kind;
+- that `KubeLease` gets a client built with kube's retry layer off: the part that builds the
+  client must test it.
