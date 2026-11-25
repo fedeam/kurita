@@ -38,7 +38,11 @@ kurita v0.1 only proposes, from kausa's Incidents: it needs kausa with its Incid
 ## Objects
 
 `<full name>` is the release name, followed by `-kurita` unless the release name already contains
-`kurita`, cut at 63 characters.
+`kurita`, cut at 55 characters (and a trailing `-` dropped), so that the metrics Service's name,
+`<full name>-metrics`, fits the 63 characters of a Service name. Helm takes release names of at
+most 53 characters, so only a release name of 49 or more without `kurita` is cut: `-kurita` is
+then cut short. The other suffixed names, `-leader` and `-remediation-reader`, name objects whose
+names may have 253 characters.
 
 | Object | Name | Notes |
 |---|---|---|

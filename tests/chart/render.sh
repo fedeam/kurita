@@ -537,6 +537,20 @@ RELEASE_NAME=prod one_field release-name "[.[] | .metadata.name] + [${ARGS_OF}[2
     \"prod-kurita-metrics\", \"prod-kurita-remediation-reader\",
     \"remediations.kurita.fedeam.com\"]"
 
+# The longest release name Helm takes (53): the full name is cut at 55, so the metrics Service's
+# name fits a Service's 63 characters, and every other name fits 253.
+R53=$(printf '%053d' 0 | tr 0 r)
+F55="$R53-k"
+RELEASE_NAME=$R53 one_field release-name-53 "{names: ([.[] | .metadata.name] | unique),
+  over: [.[] | select(if .kind == \"Service\" then (.metadata.name | length) > 63
+    else (.metadata.name | length) > 253 end) | .metadata.name]}" \
+  "{\"names\": [\"remediations.kurita.fedeam.com\", \"$F55\", \"$F55-leader\", \"$F55-metrics\",
+    \"$F55-remediation-reader\"], \"over\": []}"
+# A release name of 53 that holds kurita is the full name, and its Service's name is 61.
+K53="kurita-$(printf '%046d' 0 | tr 0 r)"
+RELEASE_NAME=$K53 one_field release-name-kurita-53 '[.[] | select(.kind == "Service")
+  | .metadata.name | length]' '[61]'
+
 # Numbers from a values file are float64: they render as whole numbers.
 since=$FAILURES
 printf '%s\n' 'rbac:' '  scope: cluster' 'replicaCount: 2' 'remediations:' '  days: 30' \

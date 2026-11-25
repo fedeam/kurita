@@ -2,11 +2,14 @@
 {{- .Chart.Name | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
+{{/* Cut at 55, not 63: the metrics Service is <full name>-metrics, and a Service's name is a DNS
+label of at most 63 characters. The other suffixed names (-leader, -remediation-reader) name
+objects whose limit is 253. */}}
 {{- define "kurita.fullname" -}}
 {{- if contains .Chart.Name .Release.Name }}
-{{- .Release.Name | trunc 63 | trimSuffix "-" }}
+{{- .Release.Name | trunc 55 | trimSuffix "-" }}
 {{- else }}
-{{- printf "%s-%s" .Release.Name .Chart.Name | trunc 63 | trimSuffix "-" }}
+{{- printf "%s-%s" .Release.Name .Chart.Name | trunc 55 | trimSuffix "-" }}
 {{- end }}
 {{- end }}
 
