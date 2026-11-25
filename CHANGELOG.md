@@ -59,4 +59,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are numbers, fixed words or validated names (`src/log.rs`)
   ([Metrics and logs](docs/reference/metrics-and-logs.md)). The binary does not change. kurita
   asks tokio for `net` and `io-util`, for the endpoint; no crate is added.
+- `clippy.toml`, which refuses `Box::leak`, `String::leak` and `Vec::leak`, the safe ways to turn
+  text made at run time into the `&'static str` of a log field's word.
+
+### Changed
+
 - ADR 0008 point 8 bounds `remediations.days` at 65,535, the most the ledger's count of days holds.

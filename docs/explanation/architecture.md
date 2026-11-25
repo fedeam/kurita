@@ -2,7 +2,8 @@
 
 What kurita is meant to be, what it will not be, and how it is meant to work with kausa. Status as
 of 2026-11-24: **none of this runs.** The binary prints its version and exits; a decision library,
-the live reads that feed it and the library of its record exist, which the binary does not
+the live reads that feed it, the library of its record, and those of the arguments of
+`kurita run`, the metrics with their endpoint and the log line exist, which the binary does not
 call, so nothing running reads a cluster. The scope and positioning are decided in [0001.
 Remediate kausa's incidents in a separate controller that proposes first, from a fixed
 table](../adr/0001-scope-and-positioning.md); where this page and an ADR differ, the ADR holds.

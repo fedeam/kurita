@@ -58,3 +58,42 @@ crate and no change to the binary.
   count each metric where it happens; it asks tokio for `rt`, `macros` and `signal` then.
 - The Incident parse registers its own reasons on `kurita_incidents_ignored_total`.
 - Not verified: the exposition against `promtool`, which waits for the chart's CI step.
+
+## Review and corrections
+
+A review of the branch found these, each corrected in its own commit:
+
+- **The endpoint's bounds were not pinned.** A test now pins `MAX_REQUEST_LINE` at 1,024 and
+  `IO_TIMEOUT` at 2 seconds, and another sends one byte every 200 ms with no line end: the
+  connection closes between one and two limits after it opens, so the limit is on the whole line,
+  not on each read. Moved onto each read, that test failed after about 10 seconds.
+- **The limit on writing the answer has no test.** It needs a client that stops reading while the
+  answer is being written; on loopback the kernel takes the whole answer, about 4 KiB, at once,
+  even with 1-byte socket buffers asked for (tried on macOS), and the answer is not grown for a
+  test. The tests module and the reference's "Not verified" say so.
+- **A repeated `--gitops-marker` was shown whole,** up to 317 characters, where every other
+  argument is cut to 64. Both repeated messages, the marker's and the namespace's, now go through
+  the same cut, with exact texts and the hostile test's bound on each.
+- **Only control characters were escaped.** An argument now keeps a character only if it is ASCII
+  graphic or the ASCII space; every other one, bidirectional overrides (U+202E, U+2066), U+200B
+  and any non-ASCII letter included, is written as its escape.
+- **A log field's word was closed only by convention:** a leaked `String` gives a
+  `&'static str`. `clippy.toml` now refuses the three leaks; `Field::word`'s doc and the rule in
+  `AGENTS.md` say what holds and that a `static` filled at run time is left to review.
+- **The HELP of `kurita_remediation_creates_total`** called `unknown` a timeout only; it now says a
+  timeout, a reset or any other answer, as the ledger does. The golden file was regenerated, and
+  its test says how.
+- **0008 point 12** said "each read and write within 2 seconds"; it now says the request line
+  within 2 seconds and the answer within 2 seconds. It and the reference cited point 3 for
+  `claimed-full`, which point 8's last paragraph states; they cite point 8 now.
+- **The status paragraphs** of the README, `CONTRIBUTING.md`, `AGENTS.md`, the architecture page
+  and the development how-to now name these libraries, and the how-to the loopback tests and the
+  golden file's regeneration. The changelog's bound on `remediations.days` moved to `Changed`.
+
+## Follow-ups from the review
+
+The part that serves the endpoint must bring:
+
+- a cap on the connections answered at once, as kausa's 8;
+- the threat model in `SECURITY.md` naming the endpoint, once the loop serves it;
+- a kind test that fills those slots and checks that `/healthz` still answers.

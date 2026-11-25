@@ -21,8 +21,9 @@ again on the live objects and **propose** a remediation from a closed list (v0.1
 `MIT OR Apache-2.0`. Maintainer: FedeAM (GitHub: `fedeam`).
 
 **Status as of 2026-11-24: a repository skeleton.** The binary prints its version or a short help
-and exits; a decision library, the live reads that feed it and the library of its record exist,
-which the binary does not call. Nothing running reads a cluster, nothing is proposed or applied,
+and exits; a decision library, the live reads that feed it, the library of its record, and those
+of the arguments of `kurita run`, the metrics with their endpoint and the log line exist, which the
+binary does not call. Nothing running reads a cluster, nothing is proposed or applied,
 there is no chart (only the Remediation's schema, which the chart will include), no image is
 published and no release exists. The scope and positioning are decided
 ([0001](docs/adr/0001-scope-and-positioning.md)), and so are the security model and action catalog
@@ -148,7 +149,10 @@ after each sync, is linux/arm64.
   Label values are constants of closed lists, named through the typed counters and gauges of
   `src/metrics/`; a log field is a number, a fixed word, or a namespace or name of the core's
   checked types (`src/log.rs`). A label or a kind of field that takes other text needs an ADR
-  ([0008](docs/adr/0008-contract-with-kausa.md) point 12).
+  ([0008](docs/adr/0008-contract-with-kausa.md) point 12). What holds a word fixed: it is a
+  `&'static str`, the crate forbids `unsafe`, and `clippy.toml` refuses `Box::leak`,
+  `String::leak` and `Vec::leak`. A `static` filled at run time (a `OnceLock<String>`) could still
+  lend run-time text as one; only review stops that, so refuse it in review.
 - **The design commitments** in the [Security policy](SECURITY.md) (no execution without opt-in,
   never on objects managed by GitOps, a closed list of actions, a fresh check on live objects
   before acting, write permission bounded on the server) hold for every change that adds code. A
