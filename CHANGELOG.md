@@ -99,12 +99,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The source of kausa's Incidents, as a library nothing runs before
   [ADR 0008](docs/adr/0008-contract-with-kausa.md) is accepted (`src/source/`): `list` and `watch`
   of `incidents` only, one stream across the cluster or one per listed namespace; the list in
-  pages of 10 read item by item, then a watch with bookmarks from its `resourceVersion`, renewed
-  at its timeout and restarted from the last one after a failure; every line or item under a cap
-  of 4 MiB, a longer one skipped without being kept and reported as `too-large`; `404` and `403`
-  retried after 60 s, `410` relisted; each Incident through the parse into a queue of 1,000, one
-  entry per name, whose overflow forces a relist at most once a minute; and one cancel-safe
-  `Source::next` that hands the loop closed events and spawns nothing
+  pages of 10 read item by item, at most 500 pages a list, then a watch with bookmarks from its
+  `resourceVersion`, renewed at its timeout or 330 s after its request and restarted from the last
+  one after a failure; every line or item under a cap of 4 MiB and 64 levels of nesting, a larger
+  or deeper one reported as `too-large` and the list or the watch going on; `404` and `403`
+  retried after 60 s and not counted as relists, `410` relisted; each Incident through the parse
+  into a queue of 1,000, one entry per name, after whose overflow every stream lists again from
+  its first page, once the queue is empty or within 300 s, at most once a minute; and one
+  cancel-safe `Source::next` that hands the loop closed events and spawns nothing
   ([The Incident source](docs/reference/incident-source.md)). It counts nothing and logs nothing.
   The binary does not change; no crate is added.
 - `kurita_incidents_ignored_total` gets the parse's six reasons and the source's `too-large`.
@@ -119,7 +121,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   list's order, since the sweep by age sees only the records read. It names as not verified that a
   delete answered `200` can leave a record with a finalizer, and that a page of five passes the
   page's cap, which rests on the datastore's limit on one object.
-- ADR 0008 point 1 says how kurita reads the Incidents (a paged list, a watch, a queue of 1,000
-  whose overflow a relist reads again) and that a line or item over 4 MiB is `too-large`; point
-  12 names the reasons the parse and the source add; "Not verified" gives the computed memory of
-  kurita's list and watch in place of "no figure".
+- ADR 0008 point 1 says how kurita reads the Incidents (a paged list of at most 500 pages, a
+  watch of at most 330 s, a queue of 1,000 whose dropped Incidents every stream's next list reads
+  again, within 300 s) and that a line or item over 4 MiB, over the heap budget of one JSON value
+  or nested past 64 levels is `too-large`; point 12 names the reasons the parse and the source
+  add; "Not verified" gives the computed memory of kurita's list and watch in place of "no
+  figure", and names `limit` and `continue` on a custom resource and a deeply nested Incident.
