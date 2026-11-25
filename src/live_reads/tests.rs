@@ -1,8 +1,9 @@
 //! Request-level tests of the live reads against a fake API server: a function behind the
 //! Kubernetes client, no network, no cluster. Every value is fake.
 //!
-//! - The plan: the exact requests of each detection, and that every request of every test is a
-//!   permitted one (`assert_permitted`).
+//! - The plan: the exact requests of each detection, and that every request any test sends to
+//!   the fake is a permitted one (`assert_permitted`, run when a test reads the requests and
+//!   when the fake is dropped).
 //! - The oracle: on thousands of generated clusters and incidents, with GitOps markers, owner
 //!   chains, malformed objects and whole resources that deny, fail or never answer, the decision
 //!   on the planned reads equals the decision on every read the core could use, and the walk's
@@ -132,19 +133,38 @@ async fn respond(mut reply: Reply) -> http::Response<FakeBody> {
 struct Fake {
     client: LiveClient,
     seen: Arc<Mutex<Vec<String>>>,
+    /// The namespace whose requests are permitted: the incident's, [`NS`] unless a test says
+    /// otherwise with [`Fake::in_namespace`].
+    namespace: &'static str,
 }
 
 impl Fake {
-    /// Every request, as `METHOD path?query`.
+    /// Every request, as `METHOD path?query`, each checked by [`assert_permitted`].
     fn seen(&self) -> Vec<String> {
-        self.seen.lock().unwrap().clone()
+        let seen = self.seen.lock().unwrap().clone();
+        assert_permitted(&seen, self.namespace);
+        seen
     }
 
     /// The requests in short: `get <plural>/<name>` or `list <plural>?<query>`.
     fn plan(&self) -> Vec<String> {
-        let seen = self.seen();
-        assert_permitted(&seen);
-        seen.iter().map(|line| short(line)).collect()
+        self.seen().iter().map(|line| short(line)).collect()
+    }
+
+    /// The same fake, for an incident in `namespace`.
+    fn in_namespace(mut self, namespace: &'static str) -> Self {
+        self.namespace = namespace;
+        self
+    }
+}
+
+impl Drop for Fake {
+    /// Every request a test sent, read back or not, is checked by [`assert_permitted`]. Not while
+    /// the test is already failing, where a second panic would abort the test binary.
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            assert_permitted(&self.seen.lock().unwrap(), self.namespace);
+        }
     }
 }
 
@@ -166,20 +186,22 @@ fn fake(handler: impl Fn(&str, Option<&str>) -> Reply + Send + Sync + 'static) -
         // The tests are inside the module, so they wrap their fake server's client directly.
         client: LiveClient(Client::new(service, "default")),
         seen,
+        namespace: NS,
     }
 }
 
 /// The permissions of 0006 §11 that the reads use: `get` on the six resources and `list` on
 /// `replicasets`, in the incident's namespace, and nothing else.
-fn assert_permitted(seen: &[String]) {
-    const GETS: [&str; 6] = [
-        "/api/v1/namespaces/shop/pods/",
-        "/apis/apps/v1/namespaces/shop/deployments/",
-        "/apis/apps/v1/namespaces/shop/replicasets/",
-        "/apis/batch/v1/namespaces/shop/jobs/",
-        "/api/v1/namespaces/shop/persistentvolumeclaims/",
-        "/apis/autoscaling/v2/namespaces/shop/horizontalpodautoscalers/",
+fn assert_permitted(seen: &[String], namespace: &str) {
+    let gets = [
+        format!("/api/v1/namespaces/{namespace}/pods/"),
+        format!("/apis/apps/v1/namespaces/{namespace}/deployments/"),
+        format!("/apis/apps/v1/namespaces/{namespace}/replicasets/"),
+        format!("/apis/batch/v1/namespaces/{namespace}/jobs/"),
+        format!("/api/v1/namespaces/{namespace}/persistentvolumeclaims/"),
+        format!("/apis/autoscaling/v2/namespaces/{namespace}/horizontalpodautoscalers/"),
     ];
+    let list = format!("/apis/apps/v1/namespaces/{namespace}/replicasets");
     for line in seen {
         let (method, rest) = line.split_once(' ').unwrap();
         assert_eq!(method, "GET", "{line}");
@@ -188,18 +210,18 @@ fn assert_permitted(seen: &[String]) {
             None => (rest, None),
         };
         let get = query.is_none()
-            && GETS.iter().any(|prefix| {
+            && gets.iter().any(|prefix| {
                 path.strip_prefix(prefix)
                     .is_some_and(|name| ObjectName::new(name).is_some())
             });
-        let list = path == "/apis/apps/v1/namespaces/shop/replicasets"
+        let is_list = path == list
             && query.is_some_and(|q| {
                 // The client writes `?&limit=10`: an empty pair, which the API server ignores.
                 q.split('&').all(|pair| {
                     pair.is_empty() || pair == "limit=10" || pair.starts_with("continue=")
                 }) && q.split('&').any(|pair| pair == "limit=10")
             });
-        assert!(get || list, "not permitted: {line}");
+        assert!(get || is_list, "not permitted: {line}");
     }
 }
 
@@ -2751,7 +2773,7 @@ async fn the_deadline_bounds_all_the_requests_of_an_incident() {
 #[tokio::test]
 async fn requests_stay_in_the_incident_namespace() {
     // The same names in another namespace are never asked for.
-    let fake = serve(world());
+    let fake = serve(world()).in_namespace("other");
     let mut elsewhere = incident(Detection::D001, ObjectKind::Deployment, Some(DEPLOY));
     elsewhere.namespace = Namespace::new("other").unwrap();
     read(&fake.client, &elsewhere, &names("web"), &[]).await;

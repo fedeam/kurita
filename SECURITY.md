@@ -65,8 +65,8 @@ The permissions of v0.1, in short (the exact rules are in 0006, point 11):
   namespace, each request with a timeout and a byte cap and sent once, and each JSON value built
   under a heap budget (`MAX_VALUE_BYTES`, 8 MiB). Sent once is enforced by the type: `read` takes
   a `LiveClient`, which outside the module only `live_reads::client` builds, with kube's retry
-  layer off ([Live reads](docs/reference/live-reads.md)). A test checks every request they can
-  send.
+  layer off ([Live reads](docs/reference/live-reads.md)). Every request any test makes them send
+  to a fake API server is checked against these permissions.
 - **Writes:** core Events (`create`), its own Lease, and its record, whose rules wait for `0008`,
   proposed and not accepted.
   No verb that changes a workload.

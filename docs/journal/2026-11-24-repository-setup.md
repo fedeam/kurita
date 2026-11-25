@@ -568,13 +568,13 @@ and the target's `managed_by`, with no change to the binary.
   so no outcome depends on it.
 - **Also decided here:** a `continue` token outside base64url or past 4 KiB fails the list, and so
   does an item of another namespace or with none.
-- **Tested:** the exact requests of each detection, and that every request of every test is
-  permitted; an oracle over thousands of generated clusters and incidents, where the decision on
-  the planned reads equals the decision on every read the core could use and `managed_by` follows
-  the page's rule; pagination, the caps, the timeouts, the deadline and each failure; a loopback
-  test that counts one request on `503` through the module's client, and more than one for a plain
-  `kube::Client`. The oracle shares the mapping layer and a reduced set of markers; those are
-  covered by the unit tests of `gitops.rs` and `map.rs`.
+- **Tested:** the exact requests of each detection, and that every request any test sends to the
+  fake API server is permitted; an oracle over thousands of generated clusters and incidents, where
+  the decision on the planned reads equals the decision on every read the core could use and
+  `managed_by` follows the page's rule; pagination, the caps, the timeouts, the deadline and each
+  failure; a loopback test that counts one request on `503` through the module's client, and more
+  than one for a plain `kube::Client`. The oracle shares the mapping layer and a reduced set of
+  markers; those are covered by the unit tests of `gitops.rs` and `map.rs`.
 - **Found in review and fixed:** values that expand 50 to 300 times their JSON (the heap budget);
   a walk that started from an owner the reads had not established; the release image, which no
   longer built once the manifest declared the memory test (the `build` stage now copies `tests/`);

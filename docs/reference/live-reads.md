@@ -37,8 +37,9 @@ and nothing else. The `list` on `pods` that §11 grants is never needed: the onl
 look for under the newest ReplicaSet is the sample Pod, and the core asks for R2 only when the
 sample Pod is still under the controller kausa saw and that controller is the newest ReplicaSet,
 so the sample Pod already read answers it. The test
-`requests_stay_in_the_incident_namespace`, and `assert_permitted` on every request of every test,
-check the verb, the resource, the namespace and the name of each request.
+`requests_stay_in_the_incident_namespace`, and `assert_permitted` on every request any test sends
+to the fake API server (when the test reads the requests and when the fake is dropped), check the
+verb, the resource, the namespace and the name of each request.
 
 ## The read plan
 
