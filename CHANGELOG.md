@@ -37,3 +37,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `live_reads::client`, the only way outside the module to build the `LiveClient` the live reads
   take: from a `kube::Config`, with kube's retry layer off, so that each request is sent once,
   enforced by the type.
+- The record of a decision, as a library nothing runs before
+  [ADR 0008](docs/adr/0008-contract-with-kausa.md) is accepted: the Remediation's hand-written
+  schema with its CEL rules (`charts/kurita/files/remediation-schema.json`), the mapping from a
+  decision to its create body with a Rust mirror of those rules, the budget ledger counted from
+  the listed Remediations with the cap of 500, and the sweep's selection
+  ([The Remediation resource](docs/reference/remediation-resource.md)). Its JSON values use
+  `serde_json`, already a dependency of the live reads; it adds none.
+- ADR 0008 point 8 states four rules the record's ledger follows, each with its cost: a complete
+  list of more than 2,000 Remediations gives no counts, so kurita decides nothing and deletes at
+  most 500 records older than 6 hours a pass, younger than `remediations.days` included; at most
+  500 names claimed by others are kept per term; kurita's own create counts at the later of its
+  `creationTimestamp` and kurita's clock within the term; and a create whose answer is not known,
+  or is a refusal, spends for the term.

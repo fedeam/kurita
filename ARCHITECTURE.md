@@ -6,19 +6,20 @@ invariants no change may break. What kurita is meant to be, and the starting des
 how to work in this repository is in [AGENTS.md](AGENTS.md).
 
 Status as of 2026-11-24: a repository skeleton. The binary prints its version or a short help and
-exits, and nothing reads a cluster, so there is no flow to draw. The library holds the decision
-core and the live reads that feed it: the core implements
-[ADR 0008](docs/adr/0008-contract-with-kausa.md) as merged, while 0008 is `proposed`, and the live
-reads make, for one incident, the `get` and `list` requests its row uses
-([Live reads](docs/reference/live-reads.md)). Nothing runs either: the binary does not call them,
-and no release wires them before 0008 is accepted.
+exits, and nothing running reads a cluster, so there is no flow to draw. The library holds the
+decision core, the live reads that feed it, and the record of the core's outcome (the
+Remediation's body, the budget ledger and the sweep's selection): the core and the record
+implement [ADR 0008](docs/adr/0008-contract-with-kausa.md) as merged, while 0008 is `proposed`,
+and the live reads make, for one incident, the `get` and `list` requests its row uses
+([Live reads](docs/reference/live-reads.md)). Nothing runs any of them: the binary does not call
+them, and no release wires them before 0008 is accepted.
 
 ## Codemap
 
 | File | What it does | Change it when |
 |---|---|---|
 | `src/main.rs` | The command line (no argument, `-V`/`--version`, `-h`/`--help`; anything else is a usage error, status `2`), the write to stdout that treats a closed pipe as success, and the unit tests, among them the one that keeps `LICENSES/` equal to the root license files | A command or option is added or changed ([Command line](docs/reference/command-line.md)) |
-| `src/lib.rs` | The library target that holds the decision core and the live reads. Nothing runs them: the binary does not call them, and no release wires them before ADR 0008 is accepted | A module is added to the library |
+| `src/lib.rs` | The library target that holds the decision core, the live reads and the record. Nothing runs them: the binary does not call them, and no release wires them before ADR 0008 is accepted | A module is added to the library |
 | `src/decision/mod.rs` | `decide`: one incident, its live observations and the guards to one `Decision`, in the order of ADR 0007 point 1 (live check, change since detection, budget, the row's candidates, `no-safe-action`), every rule as ADR 0008 (proposed) states it; the public re-exports. Its documentation says which rules of 0008 need a clock or a count and belong to the part that reads Incidents | The order of the guards or the dispatch of a detection changes (an ADR first) |
 | `src/decision/ids.rs` | The validated identifiers and numbers the core carries: UID, namespace, object and container names, revision, byte size | A new kind of identifier or bound is needed |
 | `src/decision/incident.rs` | The typed facts of one kausa incident: detection, owner, sample Pod, Deployment at detection, `regarding`, the missing-data flags. These types are what ADR 0008 point 1 (proposed) specifies, not what kausa sends today; the core was not measured (the numbers of [0007](docs/adr/0007-the-decider.md) are the prototype's) | 0008 changes the `Incident` spec |
@@ -35,11 +36,18 @@ and no release wires them before 0008 is accepted.
 | `src/live_reads/gitops.rs` | `managed_by` (ADR 0006 §6): the markers of the target and its owners, through ReplicaSets, Deployments and Jobs only, with a bounded walk | A marker or the walk changes (an ADR first) |
 | `src/live_reads/tests.rs` | The request-level tests against a fake API service (no network but one loopback test of kube's retry layer): the read plan of every detection, checked request by request and against the core with every read made, the permissions of every request, the pagination, the timeouts, the deadline and the failures | Any of the above changes |
 | `tests/memory.rs` | The memory bound of the live reads ([Live reads](docs/reference/live-reads.md), Memory): a counting global allocator caps the heap at the stated bound while the reads map the shapes that expand most, at the caps | A cap, the value budget or what the reads keep changes |
-| `Cargo.toml`, `Cargo.lock` | The crate: its dependencies, each with its reason (the Kubernetes client and what the live reads use of it), `publish = false`, `unsafe_code = "forbid"`, the release profile | A dependency is added (with its reason in the pull request) |
+| `src/remediation/mod.rs` | The record of a decision (ADR 0008 points 2, 3 and 8, proposed): the public re-exports and the writer's rules ([The Remediation resource](docs/reference/remediation-resource.md)) | A rule of the record changes (0008 first) |
+| `src/remediation/context.rs` | `RecordContext`: what the record needs and the `Decision` does not carry (the Incident's name, UID and fingerprint, the namespace, the target, `proposedAt`), each validated; the record's name derived from the Incident's; `Target::object_kind`, the library's one mapping from an `apiVersion` and `kind` to the core's `ObjectKind` | kausa's Incident or 0008 point 2 changes |
+| `src/remediation/record.rs` | The mapping, reached only through `Slot::decide`: a decision and its context to the create body, or a closed `Refused`; the CEL rules of the schema as `Rule`, with their texts and `check`, their Rust mirror | The schema or the vocabulary changes (an ADR first) |
+| `src/remediation/ledger.rs` | `ListReader`, which walks one list item by item so the wiring can read it page by page; `Ledger`: the budget's three counts from that list and kurita's own creates and deletes, the cap, the claimed names, the bounds and memory arithmetic, `reserve`/`Slot`/`Create` (one decision at a time, by borrowing; the slot runs the core's `decide` with its own counts), and the sweep's selection, from a ledger or from a list too long for one | A counting, cap or retention rule changes (0008 first) |
+| `src/remediation/time.rs` | `Time`: UTC `YYYY-MM-DDTHH:MM:SSZ` with `std` only, and the windows in seconds | Never, unless the format changes |
+| `src/remediation/tests.rs`, `src/remediation/tests/` | The ledger's cases of 0008 point 8, the schema read from its file and walked, the mapping against a hand-written allowed table in `src/remediation/tests/mapping.rs`, and randomized checks with an in-tree SplitMix64 | Any of the above changes; the allowed table only when an ADR changes the catalogue |
+| `charts/kurita/files/remediation-schema.json` | The Remediation's hand-written structural schema, with its CEL rules; the chart will include it | With `src/remediation/record.rs`, and the tests that pin both |
+| `Cargo.toml`, `Cargo.lock` | The crate: its dependencies, each with its reason (the Kubernetes client and what the live reads use of it; `serde_json` also for the record's JSON values), `publish = false`, `unsafe_code = "forbid"`, the release profile | A dependency is added (with its reason in the pull request) |
 | `rust-toolchain.toml` | The Rust release, with clippy and rustfmt; the `Dockerfile`'s `rust` image names the same release | Dependabot moves both together |
 | `deny.toml` | The dependency policy: licenses, advisories, bans, sources (crates.io only) | A dependency brings a new license or source (with its reason) |
 | `Dockerfile` | Target `ci`: every check, in the order of [Verification (same as CI)](AGENTS.md#verification-same-as-ci); target `build`: the static musl binary, with `musl-gcc` for the C and assembly of the dependencies; target `runtime`: the non-root distroless image | A check, a pinned tool or the image changes |
-| `.dockerignore` | The allowlist of what the build context carries, `.git` included for the secret scan | The build needs a new file |
+| `.dockerignore` | The allowlist of what the build context carries, `.git` included for the secret scan, and `charts/` for the schema the tests read | The build needs a new file |
 | `.github/workflows/` | `ci.yml` (the `ci` target and the image, per pull request), `pr-title.yml` (the Conventional Commits title), `scorecard.yml` (OpenSSF Scorecard, once public) | CI changes |
 | `.gitea/workflows/ci.yml` | The same `ci` target and the arm64 image on Gitea Actions, for `main` after each sync and weekly | CI changes |
 | `LICENSE-MIT`, `LICENSE-APACHE`, `LICENSES/` | The two licenses, and their copies under SPDX names | Never, except to fix a copy |
@@ -79,3 +87,6 @@ join this list as the code that keeps each one lands.
    tools by version and SHA-256, crates by version and checksum in `Cargo.lock`. Only the Debian
    packages of the images, the RustSec advisory database and the crates.io index are fetched
    live.
+9. **The record is pure and not called by the binary:** `src/remediation/` does no I/O, reads no
+   clock (`now` is a parameter) and puts no free text in any value or error; it never makes a
+   body that fails a CEL rule of the schema, and nothing runs it before ADR 0008 is accepted.

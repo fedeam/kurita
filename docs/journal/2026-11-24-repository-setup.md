@@ -586,3 +586,55 @@ and the target's `managed_by`, with no change to the binary.
   against a real API server.
 - **Follow-ups:** the change that wires the reads into the binary builds the client with
   `live_reads::client` and adds TLS; the measurements above, in kind or in the `Dockerfile`.
+
+## Later still: the Remediation record
+
+The request: write the record of a decision, the Remediation of 0008 point 2, with its schema,
+the mapping from a decision to its create body and the budget ledger of 0008 point 8, as a library
+nothing runs before 0008 is accepted, with no change to the binary.
+
+- **Done:** `src/remediation/`, in the library, called by nothing, pure: no I/O, no clock (`now` is
+  a parameter). The hand-written structural schema with its CEL rules is
+  `charts/kurita/files/remediation-schema.json`, which the chart will include, with a Rust mirror
+  of each rule; the mapping never makes a body that fails one. The ledger counts the listed
+  Remediations in the three windows of 0006 point 9, with the cap of 500, and selects what the
+  sweep deletes. Its JSON values use `serde_json`, already a dependency of the live reads; the
+  record adds none. The reference is
+  [The Remediation resource](../reference/remediation-resource.md).
+- **The types enforce one decision at a time:** `Ledger::reserve` borrows the ledger and gives a
+  `Slot`, and `Slot::decide` runs the core's `decide` with the slot's own counts. No method takes
+  a `Decision` made elsewhere, so a decision from counts read earlier cannot be recorded.
+- **A create counts from the moment it is decided,** as an unknown result at `now`, even if the
+  `Create` is dropped or forgotten; `commit` replaces that entry with the answer, and
+  `AlreadyExists` removes it and claims the name.
+- **The list is read item by item:** `ListReader` is fed one item at a time, so the wiring can read
+  the list page by page and drop each page. It gives the ledger or, from a complete list of more
+  than 2,000 items, the 500 oldest records older than 6 hours to delete. In that case the silence
+  lasts 6 hours plus ⌈(L − 2,000) / 500⌉ passes for a list of L records.
+- **Memory:** a peak of 3,808,000 bytes, about 3.6 MiB, while the ledger sweeps; computed from the
+  sizes of the types, not measured. A walk holds at most 2,000 entries and 500 candidates, and no
+  entries once the list has failed.
+- **Tested:** the ledger's cases of 0008 point 8, the schema read from its file and walked, the
+  mapping against a hand-written table of what is allowed, randomized checks, and a walk of 5,000
+  items that checks the walk's bound at every step. Mutants of the walk's bound (inserting after
+  the first failure, keeping the entries on failure) die. Every `pattern` of the schema is pinned
+  by its path and run, by hand-written strings, against the Rust validator that mirrors it.
+- **Found in review and fixed,** over three rounds with a judge and a security reader: a decision
+  that could be recorded with counts read outside its slot; no sweep from a list too long; a
+  create answered with a time before `now`, counted at that time; a create that did not count
+  until committed; a list read whole; an unreadable item left out of the list's length; and the
+  walk's bound, which no test held. In the code review of the PR: the Incident's kind, never
+  compared with the target's, now compared through `Target::object_kind`; the patterns, which a
+  mutation could loosen with no test failing; and tests for a `now` that goes back and for the
+  Pod lists of `delete-evicted-pods`.
+- **Readings written into 0008,** which is `proposed` and so was edited in place, at point 8 and in
+  its trust statement, costs, "Not verified" and consequences: a list over 2,000 gives no ledger
+  and its sweep deletes records younger than `remediations.days`; at most 500 names claimed by
+  others per term; kurita's own create counts at the later of `creationTimestamp` and its clock
+  within the term; a create whose answer is unknown, or a refusal, spends for the term.
+- **Merged with the live reads:** `main` brought `src/live_reads/` in; `Cargo.lock` is `main`'s,
+  with no dependency added and `serde_json` at the version both pinned.
+- **Not verified:** the CEL rules and the patterns on an API server, which wait for the chart's
+  test in kind; the memory bound on a running process; kausa's half, from its 0028, `proposed`.
+- **Follow-ups:** the CRD template with the chart; the wiring, which builds one ledger per term
+  after it holds the Lease and settles how often a pass lists while the list is over 2,000.

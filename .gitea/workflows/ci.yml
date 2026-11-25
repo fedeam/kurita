@@ -8,8 +8,8 @@ name: CI
 # pushed to Gitea too; on them the workflow runs only if the branch itself changes this file
 # (Gitea reads it from the pushed commit), which the maintainer reviews before pushing. Plain shell on purpose,
 # with no `uses:`: no action code is fetched at run time. What the build downloads is pinned in the
-# Dockerfile, except the Debian packages, the RustSec advisory database and the crates.io index,
-# which are fetched live (the same design as kausa's, its ADR 0003:
+# Dockerfile and, for the crates, in Cargo.lock, except the Debian packages, the RustSec advisory
+# database and the crates.io index, fetched live (the same design as kausa's, its ADR 0003:
 # https://github.com/fedeam/kausa/blob/main/docs/adr/0003-ci-in-one-pinned-container-build.md).
 # Every check lives in the Dockerfile's ci target; a second job builds the runtime target, the
 # arm64 image. Nothing is tagged or pushed.

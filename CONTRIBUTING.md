@@ -1,11 +1,11 @@
 # Contributing to kurita
 
 Thanks for your interest in kurita. Status as of 2026-11-24: the repository is private and holds
-only a skeleton; the binary prints its version and exits, a decision library and the live reads
-that feed it exist, which the binary does not call, so nothing running reads a cluster. This page
-describes how changes are made today and how contributions will work once the repository is
-public. Issues and ideas will be welcome then; for code, open an issue first so we agree on the
-approach before you spend time on it.
+only a skeleton; the binary prints its version and exits, a decision library, the live reads that
+feed it and the library of its record exist, which the binary does not call, so nothing running
+reads a cluster. This page describes how changes are made today and how contributions will work
+once the repository is public. Issues and ideas will be welcome then; for code, open an issue
+first so we agree on the approach before you spend time on it.
 
 ## Ground rules
 
@@ -43,7 +43,8 @@ scope, the next step is an ADR: a pull request that adds `docs/adr/NNNN-slug.md`
 `Status: proposed`, in the format of the existing ones (Context, Alternatives considered,
 Decision, Consequences). The code comes once the ADR is accepted, in a pull request of its own or
 together with it. The scope itself is decided in [0001. Remediate kausa's incidents in a
-separate controller that proposes first, from a fixed table](docs/adr/0001-scope-and-positioning.md).
+separate controller that proposes first, from a fixed
+table](docs/adr/0001-scope-and-positioning.md).
 
 ## How decisions are made
 

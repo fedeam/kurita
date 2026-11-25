@@ -357,7 +357,8 @@ incidents it missed; if the failure persists, kausa detects it again after its `
 and creates a new Incident, if its table of created Incidents has room (point 1).
 
 kurita does not send a create per old Incident after a relist or a restart. During a term it
-remembers the Incidents it decided; at the start of a term, the list of Remediations of point 8
+remembers the Incidents it decided, one whose create's answer is not known or is a refusal
+included (point 8); at the start of a term, the list of Remediations of point 8
 gives the Incidents already claimed, and kurita skips them without a create. What remains is
 deletion: for each Remediation that a principal deletes (the trust statement lists who can) while
 its Incident still exists and is younger than 6 hours, the next term decides that Incident once
@@ -513,6 +514,22 @@ previous holder had in flight, one if it decides one Incident at a time, provide
 create once its term has ended, which rests on the Lease's timings and is not verified ("Not
 verified").
 
+Within a term, kurita counts its own create from the moment it decides, before the answer. A
+record it created counts at the later of its `creationTimestamp` and kurita's clock at the
+decision; from the next term's list, at its `creationTimestamp`. An answer dated before kurita's
+clock, from a server whose clock is behind or one that lies, would otherwise leave the windows
+early and be swept young. The cost: within the term such a record counts longer than by the
+server's clock, by the difference, towards not proposing. A create whose answer is not known (a
+timeout, a reset) or is anything but a create or `AlreadyExists`, a refusal included (403, 404,
+422), counts as spent for the term: at kurita's clock at the decision, in the windows when its
+`action` is a proposal, and in the cap's count whatever its `action`; its Incident is decided for
+the term and not retried in it. The next term's list corrects it: the record counts at its
+`creationTimestamp` if it was created, and not at all if it was not. The cost: refused creates,
+from a missing permission, a record the schema refuses or a ResourceQuota on Remediations that a
+writer of them filled in the Incident's namespace (the trust statement; "Not verified"), spend the
+term's budget and fill its count towards the cap with no record written, until the next term's
+list.
+
 The part that lists the Remediations, written with the code, is tested on these rules: `none`
 and `needs-human` records, every reason, count in no window; an `inspect` record counts in all
 three; ten `needs-human{budget}` records in N leave N's count at 0; a `cooldown` record every hour
@@ -546,9 +563,33 @@ the cap for as long as they come, since the sweep deletes no record younger than
 records count from a term's list only: they silence kurita from each start of a term whose list
 holds 500 records younger than 6 hours until enough of them pass 6 hours for the sweep to free a
 slot, and the ones forged later in that term do not count before the next. A forged record cannot
-push a genuine one out. The resource is part of kurita's chart, so turning
+push a genuine one out of a window. The resource is part of kurita's chart, so turning
 it off or uninstalling deletes the records; the execution ADR revisits retention for that reason,
 since G3 would count from them.
+
+kurita holds at most 2,000 records of the list, four times the cap. A complete list of more than
+2,000 Remediations gives no counts: kurita decides nothing in that pass, and its sweep deletes
+the oldest records more than 6 hours old, at most 500, in whatever namespace they are and whatever
+`remediations.days` says; the next pass lists again. With the eviction at the cap above, it is
+the only delete of a record younger than `remediations.days`; neither deletes one 6 hours old or
+younger, so neither widens the budget. Whoever writes Remediations can cause it, in all
+namespaces together; kurita's own creates stop at the cap. The cost: kurita decides nothing
+across the cluster until the records pass 6 hours and then for ⌈(L − 2,000) / 500⌉ passes more,
+for a list of L records: 1 at 2,001, 6 at 5,000, 36 at 20,000; then the cap's case above
+applies. L has no bound but a ResourceQuota in each namespace, which the operator sets and
+kurita's chart does not. A writer that keeps more than 2,000 records younger than 6 hours, one
+every 21,600 / 2,000 = 10.8 seconds, holds it for as long as it goes on. How often a pass lists
+is the code's to settle ("Not verified"). kausa still notifies.
+
+Within a term kurita remembers each name it finds taken (`AlreadyExists`, point 3) until its
+Incident is 6 hours old, and at most 500 of them, as many Incidents as kausa creates in 6 hours
+(kausa's ADR 0028). With 500 remembered, it decides no other Incident in that term. Whoever
+creates first the Remediations of 500 Incidents kurita reaches in one term fills it: kausa alone
+creates that many in 6 hours, but this contract bounds no writer of Incidents, so a principal that
+writes Incidents and Remediations in a namespace fills it in minutes. The cost: kurita decides
+nothing across the cluster until the oldest of those Incidents is 6 hours old, which frees one
+name, or the term ends; the next term's list holds those 500 records, and the cap's case above
+applies. kausa still notifies.
 
 ### 9. Without kausa, and out of step
 
@@ -659,7 +700,18 @@ a new create, or a create with any valid `spec`.
     towards not proposing; a forged record does not push a genuine one out, since the sweep
     deletes no record younger than 6 hours. A ResourceQuota on
     `count/remediations.kurita.fedeam.com` in N would bound how many records N holds, kurita's
-    own creates there included, but not the cap, which counts every namespace (not verified);
+    own creates there included, but not the cap or the list's length, which count every
+    namespace (not verified);
+  - with the writers of other namespaces, or alone where no quota bounds N, keep more than 2,000
+    records in the list, which gives kurita no counts: it decides nothing in any namespace, and
+    each pass deletes the oldest records more than 6 hours old, at most 500, of any namespace and
+    younger than `remediations.days` included, for 6 hours and ⌈(L − 2,000) / 500⌉ passes more
+    for a list of L records (point 8); one record every 10.8 seconds holds it, again towards not
+    proposing;
+  - with Incidents to match, which a writer of Incidents makes, create first the records of 500
+    Incidents kurita reaches in one term, which fills kurita's memory of names others claimed:
+    kurita decides no other Incident in any namespace until the oldest of those Incidents is 6
+    hours old or the term ends, and the next term's list brings the cap (point 8);
   - delete Remediations: for each deleted record whose Incident still exists and is younger than 6
     hours, kurita's next term decides that Incident once more, and a later Incident of the same
     namespace and fingerprint inside the window is counted without the deleted record (point 3).
@@ -791,6 +843,12 @@ bar 2, 3 or 6 measures it.
   fingerprint per `--dedup-hours`) and its table (at most 500 creates in any 6 hours per process,
   point 1) bound, not kurita's budget: kurita records every outcome (point 2), a `needs-human`
   for the budget included. Writes to remediations by anyone else are not bounded by this ADR.
+- **kurita's silence, from the Remediations others write** (point 8): at the cap, until the
+  oldest of 500 records younger than 6 hours passes 6 hours, held across terms by one record
+  every 21,600 / 500 = 43.2 seconds; from a list of L records over 2,000, 6 hours and
+  ⌈(L − 2,000) / 500⌉ passes more: ⌈1 / 500⌉ = 1 at 2,001, 3,000 / 500 = 6 at 5,000 and
+  18,000 / 500 = 36 at 20,000, held by one record every 21,600 / 2,000 = 10.8 seconds; with 500
+  names claimed in a term, until the oldest of their Incidents is 6 hours old or the term ends.
 - **Write latency, for reference:** 7.7 to 21 ms a write, **computed** from Event totals, not
   measured for these resources: 1024 `Detected` Events took 7,906 to 21,487 ms in all on three
   Raspberry Pi 4 Model B (kausa's research for its ADR 0027), and 7,906 / 1024 = 7.7 ms and
@@ -910,6 +968,10 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   how many records a namespace holds, kurita's own creates there included, and not the cap. From
   the Kubernetes documentation's object count quota, not tested. Test: in kind, set the quota in
   one namespace and create records there as another principal and as kurita.
+- **How often kurita lists while the list is over 2,000** (point 8), and so how long its
+  ⌈(L − 2,000) / 500⌉ passes take: the code that lists settles it, and none is written. Test, with
+  that code: in kind, create 2,501 Remediations, and once they are 6 hours old, count the passes
+  and the time until kurita decides again; expect 2 passes.
 - **Not found:** a research note of kurita's on the rules table, which the design brief named;
   the data 0007 found missing was taken from 0007 point 7 instead.
 - **Nothing above is measured.** The Event latency is computed from measured totals.
@@ -945,7 +1007,11 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   them, until the oldest passes 6 hours (point 8); kausa still notifies. For records kurita
   creates itself, from Incidents written or caused by others, one more every 43.2 seconds holds
   the cap for as long as they come; forged Remediations count only from each term's list.
-  Retention never widens the budget.
+  Retention never widens the budget. More than 2,000 Remediations silence kurita for 6 hours and
+  a pass more per 500 records, or part of 500, past 2,000, and make its sweep delete records
+  younger than `remediations.days`; 500 names claimed first in one term silence it until the
+  oldest of their Incidents is 6 hours old or the term ends (point 8). A create whose answer is
+  not known, or is a refusal, spends for the term (point 8).
 - **The budget's numbers are defaults:** 1 proposal per namespace and fingerprint in 6 hours, 10
   per namespace and 60 per cluster in an hour, and a record counted while it is younger than the
   window, all from 0006 point 9, to be measured after v0.1 runs. The windows stay keyed by

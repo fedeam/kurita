@@ -135,8 +135,9 @@ COPY --chown=10001:10001 . .
 # first; nothing but the tests runs after clippy.
 #
 # The advisory checks download the RustSec database and cargo audit refreshes the crates.io
-# index; cargo downloads crates once there are dependencies. gitleaks scans every commit reachable
-# in .git; a shallow clone limits it to the commits it has.
+# index; cargo downloads the crates of Cargo.lock from crates.io and checks them against its
+# checksums. gitleaks scans every commit reachable in .git; a shallow clone limits it to the
+# commits it has.
 #
 # gitleaks exits 0 when it finds no repository to read ("0 commits scanned"), so the secret scan
 # would pass without scanning anything. Before it, this step fails unless the build context is the
