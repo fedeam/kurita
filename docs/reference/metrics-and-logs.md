@@ -102,3 +102,14 @@ with a fixed text. An argument appears in it cut to 64 characters, with every ch
 not ASCII graphic or the ASCII space written as its escape (`\n`, `\u{202e}`, `\u{e9}`). The
 bound of 32 namespaces is kausa's for its own `--namespace`; the bound of 16 marker keys is
 kurita's own, more than twice the six keys it knows by itself.
+
+## Not verified
+
+- **The limit on writing the answer has no test.** It needs a client that stops reading while the
+  answer is still being written. On loopback the kernel takes the whole answer, about 4 KiB, at
+  once, even with a send buffer of 1 byte asked for on the listening socket and a receive buffer
+  of 1 byte on the client's (tried on macOS), and the answer is not grown for a test. The limit
+  rests on reading `answer`. The read limit is tested: a client that sends one byte every 200 ms
+  is closed within one limit.
+- **The exposition against `promtool`,** which waits for the chart's CI step.
+- **The endpoint behind a kubelet probe or a scraper,** which waits for the part that serves it.
