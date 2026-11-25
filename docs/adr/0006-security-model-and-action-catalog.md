@@ -759,3 +759,8 @@ hour while the holder decides one Incident at a time (more by the creates in fli
 handover, 0008 point 8). In point 2, `inspect{node}` names the Pod whose node to look at, not a
 Node, which kurita never reads (point 11); its fixed command reads the Pod's UID and
 `spec.nodeName` in one `get` and describes the node only when the UID is the recorded one.
+
+Update 2026-11-25, proposed in 0008 (its point 3): in point 10, "every write carries the object's
+UID and `resourceVersion`" holds for kurita's deletes. A patch of the Lease carries its
+`resourceVersion` only, and a create carries neither. This also corrects the sentence "kurita's
+other writes still carry the UID and `resourceVersion`" of the update above about points 3 and 8.

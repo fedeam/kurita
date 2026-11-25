@@ -347,7 +347,13 @@ Remediation with the name of point 2. That create is the claim and the record in
 the server answers `AlreadyExists`, the Incident is already claimed and kurita writes nothing more
 for it, no Event included. This replaces 0006 point 10's claim "with a `resourceVersion`
 precondition": a create cannot carry one. kurita's deletes, for retention (point 8), carry the
-UID and `resourceVersion` preconditions.
+UID and `resourceVersion` preconditions. A patch of the Lease, by the election, carries
+`metadata.resourceVersion` only, the precondition the election needs: a merge patch with a stale
+version gets `409` (kausa's ADR 0019, checked in kind), so one writer wins each version, and the
+UID would refuse nothing more while the version of a Lease deleted and installed again differs
+from every one the old Lease had, which is not verified (below). A create carries neither: the
+Remediation's exclusion is the server's `AlreadyExists`, and the `Proposed` Event (point 10) is
+written only after that create succeeded.
 
 kurita decides an Incident only while it is younger than 6 hours, the longest window of 0006
 point 9, by the Incident's `metadata.creationTimestamp`, which the API server sets and no writer
@@ -977,6 +983,11 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   while it decides, let the other take the Lease and list the Remediations, resume the first, and
   count the creates it sends after that list; expect no more than it had in flight, one when it
   decides one Incident at a time.
+- **That a Lease deleted and installed again has a `resourceVersion` different from every one the
+  old Lease had** (point 3), on which a renewal's `409` rests once the Lease is recreated under a
+  leader: a hypothesis from the API server's versions coming from one counter for all objects.
+  Test: in kind, delete and reinstall the Lease under a leader, and expect its next renewal to get
+  `409`.
 - **That an OOM kill of a container with no memory limit produces a `SystemOOM` Event on the
   Node.** It matters only to whether `node` is the right `what` for `D003`. Test: in kind, cap a
   node's memory, run a container with no limit that exhausts it, and compare the Node's Events
