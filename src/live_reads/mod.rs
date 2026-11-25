@@ -30,7 +30,7 @@
 //!   its requests, [`MAX_PAGES`] pages of [`PAGE_SIZE`] objects in a list, [`MAX_WALK_READS`]
 //!   owner reads in the GitOps walk. The memory this bounds is in `docs/reference/live-reads.md`.
 
-mod api;
+pub(crate) mod api;
 mod gitops;
 mod map;
 mod template;

@@ -242,7 +242,7 @@ enum Response {
 /// Reads a body frame by frame, giving up as soon as it passes `cap` bytes. The buffer doubles as
 /// it fills but never past `cap`, so it holds at most `cap` bytes, and less than `2 × cap` while it
 /// grows (the old buffer and the new one).
-async fn read_capped(mut body: Body, cap: usize) -> Option<Vec<u8>> {
+pub(crate) async fn read_capped(mut body: Body, cap: usize) -> Option<Vec<u8>> {
     let announced = body.size_hint().lower();
     if announced > cap as u64 {
         return None;
