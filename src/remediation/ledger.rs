@@ -601,9 +601,12 @@ impl<'a> Slot<'a> {
     /// from this slot's ledger at its `now` and `managed_by`, and maps the decision to its create.
     /// This is the only way to a [`Create`]: a recorded decision always read the counts of the
     /// slot it is recorded through. On [`Refused`], nothing is written and nothing is claimed:
-    /// [`Refused::NamespaceDiffers`] when the Incident is in another namespace than the context,
-    /// [`Refused::TargetDiffers`] when its object has another UID than the context's target, and
-    /// the mapping's refusals.
+    /// [`Refused::NamespaceDiffers`] when the Incident's namespace is not the context's,
+    /// [`Refused::TargetDiffers`] when its `object.kind` is not the target's
+    /// [`Target::object_kind`](super::Target::object_kind) or its `object.uid` is not the
+    /// target's `uid` (two absent UIDs are equal), and the mapping's refusals. That is all it
+    /// compares: the core's [`Incident`] carries no name by design, so that the target's name is
+    /// the Incident's object's is the caller's to hold, when it builds the context.
     pub fn decide(
         self,
         incident: &Incident,
@@ -613,7 +616,8 @@ impl<'a> Slot<'a> {
         if incident.namespace != *self.context.namespace() {
             return Err(Refused::NamespaceDiffers);
         }
-        if incident.object.uid != self.context.target().uid {
+        let target = self.context.target();
+        if incident.object.kind != target.object_kind() || incident.object.uid != target.uid {
             return Err(Refused::TargetDiffers);
         }
         let guards = Guards {

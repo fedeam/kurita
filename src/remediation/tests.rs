@@ -292,15 +292,41 @@ pub(super) fn target(api_version: &str, kind: &str, object: &str, uid: Option<Ui
     }
 }
 
-/// The target that agrees with `incident`: the object [`World::new`] names, with the Incident's
-/// UID.
+/// Every kind of the core, each with an `apiVersion` and `kind` that [`Target::object_kind`] maps
+/// to it: for [`ObjectKind::Other`], a custom resource.
+pub(super) const KINDS: [(ObjectKind, &str, &str); 10] = [
+    (ObjectKind::Deployment, "apps/v1", "Deployment"),
+    (ObjectKind::ReplicaSet, "apps/v1", "ReplicaSet"),
+    (ObjectKind::StatefulSet, "apps/v1", "StatefulSet"),
+    (ObjectKind::DaemonSet, "apps/v1", "DaemonSet"),
+    (ObjectKind::Job, "batch/v1", "Job"),
+    (ObjectKind::CronJob, "batch/v1", "CronJob"),
+    (ObjectKind::Pod, "v1", "Pod"),
+    (
+        ObjectKind::PersistentVolumeClaim,
+        "v1",
+        "PersistentVolumeClaim",
+    ),
+    (
+        ObjectKind::HorizontalPodAutoscaler,
+        "autoscaling/v2",
+        "HorizontalPodAutoscaler",
+    ),
+    (ObjectKind::Other, "example.com/v1", "Widget"),
+];
+
+/// The target that agrees with `incident`: an object of its kind, the one [`World::new`] names
+/// where it names one, with the Incident's UID.
 pub(super) fn consistent_target(incident: &Incident) -> Target {
-    let (api_version, kind, object) = match incident.object.kind {
-        ObjectKind::Job => ("batch/v1", "Job", "backup"),
-        ObjectKind::PersistentVolumeClaim => ("v1", "PersistentVolumeClaim", "data"),
-        ObjectKind::HorizontalPodAutoscaler => ("autoscaling/v2", "HorizontalPodAutoscaler", "web"),
-        _ => ("apps/v1", "Deployment", "web"),
+    let object = match incident.object.kind {
+        ObjectKind::Job => "backup",
+        ObjectKind::PersistentVolumeClaim => "data",
+        _ => "web",
     };
+    let (_, api_version, kind) = KINDS
+        .into_iter()
+        .find(|(k, _, _)| *k == incident.object.kind)
+        .expect("every kind is listed");
     target(api_version, kind, object, incident.object.uid)
 }
 

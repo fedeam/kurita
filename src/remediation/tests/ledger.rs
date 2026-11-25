@@ -454,6 +454,155 @@ fn a_refused_mapping_writes_and_claims_nothing() {
 }
 
 #[test]
+fn the_targets_kind_is_read_from_its_pair() {
+    for (kind, api_version, name) in KINDS {
+        assert_eq!(target(api_version, name, "web", None).object_kind(), kind);
+    }
+    // A known kind of another group or version, or a known version of another kind, is Other.
+    for (api_version, name) in [
+        ("apps/v1beta1", "Deployment"),
+        ("extensions/v1beta1", "Deployment"),
+        ("example.com/v1", "Deployment"),
+        ("v1", "Deployment"),
+        ("apps/v1", "Pod"),
+        ("batch/v1beta1", "CronJob"),
+        ("batch/v1", "Deployment"),
+        ("autoscaling/v1", "HorizontalPodAutoscaler"),
+        ("apps/v1", "Job"),
+        ("v1", "ReplicaSet"),
+    ] {
+        let other = target(api_version, name, "web", None);
+        assert_eq!(
+            other.object_kind(),
+            ObjectKind::Other,
+            "{api_version} {name}"
+        );
+    }
+}
+
+/// The Incident's `object.kind` against the target's, with UIDs on both sides and on neither:
+/// a context whose target is of another kind is refused, nothing written or claimed, and one of
+/// the same kind is decided.
+#[test]
+fn decide_refuses_a_target_of_another_kind() {
+    let now = at(T0 + 3 * HOUR);
+    for uid in [Some(DEPLOYMENT), None] {
+        for (incident_kind, _, _) in KINDS {
+            for (target_kind, api_version, name) in KINDS {
+                let mut world = World::new(Detection::D001);
+                world.incident.object.kind = incident_kind;
+                world.incident.object.uid = uid;
+                let mut ledger = ledger_of(&[], now);
+                let context = context_with(ns(SHOP), target(api_version, name, "web", uid), 1, now);
+                let slot = ledger.reserve(&context, now, now).expect("a slot");
+                let decided = decide(slot, &world).map(|_| ());
+                if target_kind == incident_kind {
+                    assert_eq!(decided, Ok(()), "{incident_kind:?} {uid:?}");
+                    assert_eq!(ledger.count(), 1);
+                } else {
+                    assert_eq!(
+                        decided,
+                        Err(Refused::TargetDiffers),
+                        "{incident_kind:?} {target_kind:?} {uid:?}"
+                    );
+                    assert_eq!(ledger.count(), 0);
+                    assert!(!ledger.is_claimed(&ns(SHOP), context.record_name()));
+                }
+            }
+        }
+    }
+    // A Deployment of another group: the UIDs agree, the pair does not.
+    let world = World::new(Detection::D001);
+    let mut ledger = ledger_of(&[], now);
+    let beta = target(
+        "apps/v1beta1",
+        "Deployment",
+        "web",
+        world.incident.object.uid,
+    );
+    let context = context_with(ns(SHOP), beta, 1, now);
+    let slot = ledger.reserve(&context, now, now).expect("a slot");
+    assert_eq!(
+        decide(slot, &world).map(|_| ()),
+        Err(Refused::TargetDiffers)
+    );
+    assert_eq!(ledger.count(), 0);
+}
+
+/// A `now` that goes back, before the list's and before an earlier slot's, lowers no count and
+/// frees no claimed name: a record dated after `now` counts in every window, and a name claimed
+/// by another writer is kept while its Incident is decidable, which it is at an earlier `now`.
+#[test]
+fn a_now_that_goes_back_lowers_no_count_and_frees_no_name() {
+    let listed_at = at(T0 + 8 * HOUR);
+    let before = |time: Time, seconds: u64| at(time.unix() - seconds);
+    let items = [
+        item(SHOP, 1, "inspect", before(listed_at, 20 * 60)),
+        item(SHOP, 2, "rollout-undo", before(listed_at, 2 * HOUR)),
+        item("other", 1, "inspect", before(listed_at, 5 * HOUR)),
+        item(SHOP, 3, "none", before(listed_at, 10 * 60)),
+        // Dated after the list's `now`.
+        item(SHOP, 4, "inspect", at(listed_at.unix() + 10 * 60)),
+    ];
+    let mut ledger = ledger_of(&items, listed_at);
+    let all = |ledger: &Ledger, now: Time| -> Vec<BudgetUse> {
+        [SHOP, "other"]
+            .into_iter()
+            .flat_map(|namespace| (1..=6).map(move |fp| (namespace, fp)))
+            .map(|(namespace, fp)| budget(ledger, namespace, fp, now))
+            .collect()
+    };
+    let not_lower = |earlier: &[BudgetUse], later: &[BudgetUse]| {
+        earlier.iter().zip(later).all(|(e, l)| {
+            e.fingerprint_last_6h >= l.fingerprint_last_6h
+                && e.namespace_last_hour >= l.namespace_last_hour
+                && e.cluster_last_hour >= l.cluster_last_hour
+        })
+    };
+    let backs = [1, 60, HOUR, 3 * HOUR, 7 * HOUR, DAY];
+    let at_list = all(&ledger, listed_at);
+    assert_eq!(budget(&ledger, SHOP, 4, listed_at), use_of(1, 2, 2));
+    for back in backs {
+        assert!(
+            not_lower(&all(&ledger, before(listed_at, back)), &at_list),
+            "{back}"
+        );
+    }
+
+    // At a later slot, kurita creates one record and finds another claimed by another writer.
+    let slot_now = at(listed_at.unix() + 30 * 60);
+    let world = World::new(Detection::D001);
+    let mine = consistent(&world.incident, 5, slot_now);
+    let slot = ledger.reserve(&mine, slot_now, slot_now).expect("a slot");
+    let create = decide(slot, &world).expect("a body");
+    assert!(create.decision().outcome().spends_budget());
+    let object = created(create.body(), slot_now, Uid::from_bytes([5; 16]));
+    create.commit(CreateResult::Created(&object));
+    let theirs = consistent(&world.incident, 6, slot_now);
+    let slot = ledger.reserve(&theirs, slot_now, slot_now).expect("a slot");
+    let create = decide(slot, &world).expect("a body");
+    create.commit(CreateResult::AlreadyExists);
+    let at_slot = all(&ledger, slot_now);
+    for back in backs.into_iter().chain([30 * 60 + 1, 2 * HOUR]) {
+        let now = before(slot_now, back);
+        assert!(not_lower(&all(&ledger, now), &at_slot), "{back}");
+        for context in [&mine, &theirs] {
+            let incident_created = before(now, SIX_HOURS - 1);
+            assert_eq!(
+                ledger.reserve(context, incident_created, now).map(|_| ()),
+                Err(Skip::Claimed),
+                "{back}"
+            );
+        }
+    }
+    // Back at the slot's `now`, the claimed name is still claimed.
+    assert_eq!(
+        ledger.reserve(&theirs, slot_now, slot_now).map(|_| ()),
+        Err(Skip::Claimed)
+    );
+}
+
+#[test]
 fn an_incident_six_hours_old_is_not_decided() {
     let world = World::new(Detection::D008);
     let now = at(T0 + 6 * HOUR);

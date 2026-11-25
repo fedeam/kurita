@@ -114,8 +114,8 @@ fn the_bounds_are_the_ones_0008_and_0028_state() {
         (&["spec", "incident", "name"][..], 33),
         (&["spec", "incident", "uid"], 36),
         (&["spec", "incident", "fingerprint"], 16),
-        (&["spec", "target", "apiVersion"], MAX_API_VERSION as u64),
-        (&["spec", "target", "kind"], MAX_KIND as u64),
+        (&["spec", "target", "apiVersion"], 253),
+        (&["spec", "target", "kind"], 63),
         (&["spec", "target", "name"], 253),
         (&["spec", "target", "uid"], 36),
         (&["spec", "proposedAt"], 20),
@@ -128,10 +128,7 @@ fn the_bounds_are_the_ones_0008_and_0028_state() {
     }
     for (path, max) in [
         (&["spec", "rolloutUndo", "differs"][..], 7),
-        (
-            &["spec", "deleteEvictedPods", "pods"],
-            crate::decision::MAX_EVICTED_PODS as u64,
-        ),
+        (&["spec", "deleteEvictedPods", "pods"], 20),
         (&["spec", "preconditions"], 12),
     ] {
         assert_eq!(at_path(&schema, path)["maxItems"], max, "{path:?}");
@@ -153,6 +150,274 @@ fn the_bounds_are_the_ones_0008_and_0028_state() {
     );
     let differs = at_path(&schema, &["spec", "rolloutUndo", "differs"]);
     assert_eq!(differs["x-kubernetes-list-type"], "set");
+}
+
+/// One `pattern` of the schema: the paths that carry it, the text, the Rust validator that
+/// mirrors it, and strings written by hand from the pattern that it admits and refuses.
+struct Pattern {
+    paths: &'static [&'static str],
+    text: &'static str,
+    validator: fn(&str) -> bool,
+    admits: &'static [&'static str],
+    refuses: &'static [&'static str],
+    /// Admitted by the pattern and refused by the validator, which is the stricter: never the
+    /// other way.
+    stricter: &'static [&'static str],
+}
+
+const NAME: &str = r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$";
+const UID: &str = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
+
+const PATTERNS: [Pattern; 8] = [
+    Pattern {
+        paths: &["$.spec.incident.name"],
+        text: r"^kausa\.[0-9a-f]{16}\.[0-9]{1,10}$",
+        validator: |t| IncidentName::parse(t).is_some(),
+        admits: &[
+            "kausa.0123456789abcdef.0",
+            "kausa.ffffffffffffffff.9999999999",
+            "kausa.0000000000000000.1795478400",
+        ],
+        refuses: &[
+            "",
+            "kausa.0123456789abcde.1",
+            "kausa.0123456789abcdef0.1",
+            "kausa.0123456789ABCDEF.1",
+            "kausa.0123456789abcdeg.1",
+            "kausa.0123456789abcdef.",
+            "kausa.0123456789abcdef.12345678901",
+            "kausa.0123456789abcdef.1a",
+            "kausa.0123456789abcdef.-1",
+            "kausa.0123456789abcdef1",
+            "kausa0123456789abcdef.1",
+            "kurita.0123456789abcdef.1",
+            "Kausa.0123456789abcdef.1",
+            "xkausa.0123456789abcdef.1",
+            "kausa.0123456789abcdef.1\n",
+        ],
+        stricter: &[],
+    },
+    Pattern {
+        paths: &[
+            "$.spec.incident.uid",
+            "$.spec.target.uid",
+            "$.spec.inspect.object.uid",
+            "$.spec.deleteEvictedPods.owner.uid",
+            "$.spec.deleteEvictedPods.pods[].uid",
+        ],
+        text: UID,
+        validator: |t| Uid::parse(t).is_some(),
+        admits: &[
+            "01234567-89ab-cdef-0123-456789abcdef",
+            "00000000-0000-0000-0000-000000000000",
+        ],
+        refuses: &[
+            "",
+            "01234567-89AB-cdef-0123-456789abcdef",
+            "01234567-89ab-cdef-0123-456789abcde",
+            "01234567-89ab-cdef-0123-456789abcdef0",
+            "0123456-789ab-cdef-0123-456789abcdef",
+            "01234567089ab-cdef-0123-456789abcdef",
+            "0123456789abcdef0123456789abcdef",
+            "01234567-89ab-cdef-0123-456789abcdeg",
+            "{01234567-89ab-cdef-0123-456789abcdef}",
+        ],
+        stricter: &[],
+    },
+    Pattern {
+        paths: &["$.spec.incident.fingerprint"],
+        text: r"^[0-9a-f]{16}$",
+        validator: |t| Fingerprint::parse(t).is_some(),
+        admits: &["0123456789abcdef", "0000000000000000", "ffffffffffffffff"],
+        refuses: &[
+            "",
+            "0123456789abcde",
+            "0123456789abcdef0",
+            "0123456789ABCDEF",
+            "0123456789abcdeg",
+            "+123456789abcdef",
+            " 123456789abcdef",
+        ],
+        stricter: &[],
+    },
+    Pattern {
+        paths: &["$.spec.target.apiVersion"],
+        text: concat!(
+            r"^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?",
+            r"[a-z]([-a-z0-9]*[a-z0-9])?$"
+        ),
+        validator: |t| ApiVersion::parse(t).is_some(),
+        admits: &[
+            "v",
+            "v1",
+            "apps/v1",
+            "batch/v1",
+            "autoscaling/v2",
+            "example.com/v1alpha1",
+            "0/v1",
+            "a-b.c-d/v-1",
+            "x.k8s.io/v1beta2",
+        ],
+        refuses: &[
+            "", "1", "V1", "/v1", "apps/", "apps//v1", "apps/1", "apps/-v1", "apps/v1-", "Apps/v1",
+            "apps./v1", ".apps/v1", "a..b/v1", "-a/v1", "a-/v1", "a/b/c", "apps/v_1", "apps/v1 ",
+        ],
+        stricter: &[],
+    },
+    Pattern {
+        paths: &["$.spec.target.kind"],
+        text: r"^[A-Z][A-Za-z0-9]*$",
+        validator: |t| Kind::parse(t).is_some(),
+        admits: &["A", "Deployment", "X1", "HorizontalPodAutoscaler", "CRD2b"],
+        refuses: &[
+            "",
+            "deployment",
+            "1A",
+            "A-B",
+            "A_B",
+            "A b",
+            "A.B",
+            "\u{c4}b",
+        ],
+        stricter: &[],
+    },
+    Pattern {
+        paths: &[
+            "$.spec.target.name",
+            "$.spec.inspect.object.name",
+            "$.spec.deleteEvictedPods.owner.name",
+            "$.spec.deleteEvictedPods.pods[].name",
+        ],
+        text: NAME,
+        validator: |t| ObjectName::new(t).is_some(),
+        admits: &[
+            "a",
+            "0",
+            "web",
+            "a-b",
+            "a--b",
+            "a.b",
+            "1.2.3",
+            "web-7d4b9c-x2x9z",
+            "kurita.0123456789abcdef.1",
+            // A label past 63 characters: the pattern does not cap labels, nor does the type.
+            "a234567890123456789012345678901234567890123456789012345678901234.b",
+        ],
+        refuses: &[
+            "", "-a", "a-", ".a", "a.", "a..b", "a.-b", "a-.b", "A", "aB", "a_b", "a b", "a/b",
+        ],
+        stricter: &[],
+    },
+    Pattern {
+        paths: &["$.spec.proposedAt"],
+        text: r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$",
+        validator: |t| Time::parse(t).is_some(),
+        admits: &[
+            "1970-01-01T00:00:00Z",
+            "2026-11-24T12:34:56Z",
+            "2028-02-29T23:59:59Z",
+            "9999-12-31T23:59:59Z",
+        ],
+        refuses: &[
+            "",
+            "2026-11-24T12:34:56",
+            "2026-11-24 12:34:56Z",
+            "2026-11-24t12:34:56Z",
+            "2026-11-24T12:34:56z",
+            "2026-11-24T12:34:56.5Z",
+            "2026-11-24T12:34:56+00:00",
+            "26-11-24T12:34:56Z",
+            "2026-1-24T12:34:56Z",
+            "2026-11-24T1:34:56Z",
+            "02026-11-24T12:34:56Z",
+            "2026/11/24T12:34:56Z",
+        ],
+        // Real dates from 1970 only: the pattern reads digits, not a calendar.
+        stricter: &[
+            "2026-13-01T00:00:00Z",
+            "2026-00-10T00:00:00Z",
+            "2026-02-29T00:00:00Z",
+            "2026-11-31T00:00:00Z",
+            "2026-11-24T24:00:00Z",
+            "2026-11-24T23:60:00Z",
+            "2026-11-24T23:59:60Z",
+            "1969-12-31T23:59:59Z",
+        ],
+    },
+    Pattern {
+        paths: &[
+            "$.spec.raiseMemoryLimit.container",
+            "$.spec.setImagePullPolicy.container",
+        ],
+        text: r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+        validator: |t| ContainerName::new(t).is_some(),
+        admits: &["a", "0", "app", "a-1", "a--b", "1a"],
+        refuses: &["", "-a", "a-", "a.b", "A", "aB", "a_b", "a b"],
+        stricter: &[],
+    },
+];
+
+/// Every `pattern` of the file is one of [`PATTERNS`], at the paths it lists, and the Rust
+/// validator that mirrors it agrees with it on its table both ways.
+#[test]
+fn the_patterns_are_pinned_and_mirrored() {
+    let schema = schema();
+    let mut found: Vec<(String, String)> = nodes(&schema)
+        .into_iter()
+        .filter_map(|(path, node)| {
+            let pattern = node.get("pattern")?.as_str().expect("a string");
+            Some((path, pattern.to_owned()))
+        })
+        .collect();
+    let mut listed: Vec<(String, String)> = PATTERNS
+        .iter()
+        .flat_map(|p| {
+            p.paths
+                .iter()
+                .map(|path| (path.to_string(), p.text.to_owned()))
+        })
+        .collect();
+    found.sort();
+    listed.sort();
+    assert_eq!(found, listed);
+    assert_eq!(listed.len(), 16);
+    for pattern in &PATTERNS {
+        let max = at_path_of(&schema, pattern.paths[0])["maxLength"]
+            .as_u64()
+            .expect("a maxLength") as usize;
+        for text in pattern.admits.iter().chain(pattern.stricter) {
+            assert!(text.len() <= max, "{text:?} is past {max}");
+        }
+        for text in pattern.admits {
+            assert!(
+                (pattern.validator)(text),
+                "{} refuses {text:?}",
+                pattern.text
+            );
+        }
+        for text in pattern.refuses.iter().chain(pattern.stricter) {
+            assert!(
+                !(pattern.validator)(text),
+                "{} admits {text:?}",
+                pattern.text
+            );
+        }
+    }
+}
+
+/// The node at a path of the walk's form: `$.spec.a.b`, with `[]` for an array's items.
+fn at_path_of<'s>(schema: &'s Value, path: &str) -> &'s Value {
+    let path = path
+        .strip_prefix("$.")
+        .expect("a path from the root")
+        .replace("[]", ".[]");
+    path.split('.').fold(schema, |node, key| {
+        if key == "[]" {
+            &node["items"]
+        } else {
+            &node["properties"][key]
+        }
+    })
 }
 
 #[test]

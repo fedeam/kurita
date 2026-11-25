@@ -1,11 +1,11 @@
 //! Randomized checks with a seeded SplitMix64, in tree: the same inputs on every run.
 
-use super::mapping::assert_only_allowed_keys;
+use super::mapping::{assert_only_allowed_keys, decision};
 use super::schema::{fits, schema};
 use super::*;
 use crate::decision::{
-    ManagedBy, NeedsHumanReason, Outcome, PER_CLUSTER_PER_HOUR, PER_FINGERPRINT_PER_6H,
-    PER_NAMESPACE_PER_HOUR,
+    DeleteEvictedPods, MAX_EVICTED_PODS, ManagedBy, NeedsHumanReason, ObjectRef, Outcome,
+    PER_CLUSTER_PER_HOUR, PER_FINGERPRINT_PER_6H, PER_NAMESPACE_PER_HOUR, PodRef, TargetKind,
 };
 
 /// SplitMix64 (Steele, Lea and Flood, 2014).
@@ -178,7 +178,8 @@ fn every_decision_with_a_consistent_context_maps() {
         assert_eq!(body["metadata"]["name"], context.record_name().as_str());
         actions.insert(Action::of(decision.outcome()).id());
     }
-    // The walk reached every id `decide` returns; no row returns `delete-evicted-pods`.
+    // The walk reached every id `decide` returns; no row returns `delete-evicted-pods`, which
+    // `delete_evicted_pods_lists_agree` walks by hand.
     assert_eq!(
         actions.into_iter().collect::<Vec<_>>(),
         [
@@ -190,6 +191,131 @@ fn every_decision_with_a_consistent_context_maps() {
             "set-image-pull-policy"
         ]
     );
+}
+
+/// A valid object name of `length` characters: lowercase letters and digits, with `-` and `.`
+/// at random where the subdomain grammar allows them.
+fn object_name(rng: &mut Rng, length: usize) -> ObjectName {
+    const ALNUM: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+    let mut text = String::with_capacity(length);
+    let mut previous = 'a';
+    for i in 0..length {
+        let inner = i > 0 && i + 1 < length;
+        let c = match rng.below(12) {
+            0 if inner && previous != '.' => '-',
+            1 if inner && previous.is_ascii_alphanumeric() => '.',
+            _ => char::from(rng.pick(ALNUM)),
+        };
+        text.push(c);
+        previous = c;
+    }
+    ObjectName::new(&text).unwrap_or_else(|| panic!("{text}"))
+}
+
+/// A name's length: at the bounds, 1, 63, 64, 252 and 253, or any between.
+fn name_length(rng: &mut Rng) -> usize {
+    match rng.below(3) {
+        0 => rng.pick(&[1, 63, 64, 252, 253]),
+        _ => 1 + rng.below(253) as usize,
+    }
+}
+
+fn random_uid(rng: &mut Rng) -> Uid {
+    let mut bytes = [0u8; 16];
+    bytes[..8].copy_from_slice(&rng.next().to_be_bytes());
+    bytes[8..].copy_from_slice(&rng.next().to_be_bytes());
+    Uid::from_bytes(bytes)
+}
+
+/// `delete-evicted-pods`, which no row of the table returns, built by hand: lists of 0 to 21
+/// Pods, names at the bounds, any detection. The mapping, the mirror and the schema agree on
+/// every one: the mirror refuses each `spec` because no detection may record the action, the
+/// schema admits the `spec` up to 20 Pods and refuses 21, and the mapping refuses all, with the
+/// mirror's rule up to 20 Pods and as past a bound at 21.
+#[test]
+fn delete_evicted_pods_lists_agree() {
+    let schema = schema();
+    let spec_schema = &schema["properties"]["spec"];
+    let mut rng = Rng(0x6b75_7269_7461_0007);
+    let mut sizes = std::collections::BTreeSet::new();
+    for _ in 0..3_000 {
+        let count = rng.below(MAX_EVICTED_PODS as u64 + 2) as usize;
+        let pods: Vec<PodRef> = (0..count)
+            .map(|_| {
+                let length = name_length(&mut rng);
+                PodRef {
+                    name: object_name(&mut rng, length),
+                    uid: random_uid(&mut rng),
+                }
+            })
+            .collect();
+        let length = name_length(&mut rng);
+        let owner = ObjectRef {
+            kind: TargetKind::ReplicaSet,
+            namespace: ns("shop"),
+            name: object_name(&mut rng, length),
+            uid: random_uid(&mut rng),
+        };
+        let outcome = Outcome::DeleteEvictedPods(DeleteEvictedPods {
+            owner,
+            pods: pods.clone(),
+        });
+        let decision = decision(rng.pick(&Detection::ALL), outcome);
+        let length = name_length(&mut rng);
+        let target = Target {
+            name: object_name(&mut rng, length),
+            ..target("apps/v1", "Deployment", "web", Some(random_uid(&mut rng)))
+        };
+        let context = context_with(ns("shop"), target, rng.next(), at(T0 + rng.below(DAY)));
+
+        let spec = super::record::spec(&decision, &context);
+        let block = &spec["deleteEvictedPods"];
+        let written: Vec<(&str, &str)> = block["pods"]
+            .as_array()
+            .expect("an array")
+            .iter()
+            .map(|p| {
+                (
+                    p["name"].as_str().expect("a name"),
+                    p["uid"].as_str().expect("a UID"),
+                )
+            })
+            .collect();
+        let expected: Vec<(&str, String)> = pods
+            .iter()
+            .map(|p| (p.name.as_str(), p.uid.to_string()))
+            .collect();
+        assert_eq!(written.len(), count);
+        for ((name, uid), (want_name, want_uid)) in written.iter().zip(&expected) {
+            assert_eq!(name, want_name);
+            assert_eq!(uid, want_uid);
+            // The patterns' mirrors, which `fits` does not read.
+            assert!(ObjectName::new(name).is_some() && Uid::parse(uid).is_some());
+        }
+
+        let mapped = record(&decision, &context);
+        let mirror = check(&spec);
+        let shape = fits(&spec, spec_schema, "spec");
+        assert_eq!(mirror, Err(Rule::NoDeleteEvictedPods), "{count}");
+        if count <= MAX_EVICTED_PODS {
+            assert_eq!(shape, Ok(()), "{count}");
+            assert_eq!(
+                mapped,
+                Err(Refused::Rule(Rule::NoDeleteEvictedPods)),
+                "{count}"
+            );
+        } else {
+            assert_eq!(
+                shape,
+                Err(String::from("spec.deleteEvictedPods.pods: too many items"))
+            );
+            assert_eq!(mapped, Err(Refused::OutOfBounds));
+        }
+        // No body where the mirror or the schema refuses one, and a body only where both admit.
+        assert_eq!(mapped.is_ok(), mirror.is_ok() && shape.is_ok());
+        sizes.insert(count);
+    }
+    assert_eq!(sizes.len(), MAX_EVICTED_PODS + 2);
 }
 
 /// One past the largest time a record carries, 9999-12-31T23:59:59Z.

@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 
 use crate::decision::{
     Decider, Decision, Detection, InspectWhat, MAX_EVICTED_PODS, ManagedBy, Mode, NeedsHumanReason,
-    NoneReason, ObjectRef, Outcome, PreconditionId, PullPolicyFrom, TargetKind,
+    NoneReason, ObjectKind, ObjectRef, Outcome, PreconditionId, PullPolicyFrom, TargetKind,
 };
 
 use super::context::{RecordContext, Target};
@@ -239,9 +239,6 @@ pub fn managed_by_id(managed_by: ManagedBy) -> &'static str {
         ManagedBy::Unknown => "unknown",
     }
 }
-
-/// The `apiVersion` and `kind` of the Deployment an acting id is about.
-const DEPLOYMENT: (&str, &str) = ("apps/v1", "Deployment");
 
 /// The CEL rules of the schema's `spec`, in the schema's order (0008 point 2). [`Rule::cel`] is
 /// the text the schema carries, and [`Rule::holds`] its Rust mirror on a `spec`.
@@ -477,8 +474,9 @@ pub fn check(spec: &Value) -> Result<(), Rule> {
 pub enum Refused {
     /// The Incident, or an object the outcome names, is in another namespace than the record's.
     NamespaceDiffers,
-    /// The Incident's object has another UID than the target, the outcome names the target with
-    /// another UID or name, or an acting id is about an object that is not the target Deployment.
+    /// The Incident's object has another kind or UID than the target, the outcome names the
+    /// target with another UID or name, or an acting id is about an object that is not the
+    /// target Deployment.
     TargetDiffers,
     /// An acting id for a target with no UID (0008 point 2).
     TargetWithoutUid,
@@ -502,7 +500,7 @@ fn acting_target(target: &Target) -> Result<(), Refused> {
     if target.uid.is_none() {
         return Err(Refused::TargetWithoutUid);
     }
-    if (target.api_version.as_str(), target.kind.as_str()) != DEPLOYMENT {
+    if target.object_kind() != ObjectKind::Deployment {
         return Err(Refused::TargetDiffers);
     }
     Ok(())
@@ -544,7 +542,9 @@ fn agree(outcome: &Outcome, context: &RecordContext) -> Result<(), Refused> {
 }
 
 /// The record's `spec`, before the mirror.
-fn spec(decision: &Decision, context: &RecordContext) -> Value {
+/// The `spec` of the record of `decision`, before any check: [`record`] maps it only when the
+/// decision and the context agree, and creates it only when it passes [`check`].
+pub(super) fn spec(decision: &Decision, context: &RecordContext) -> Value {
     let outcome = decision.outcome();
     let target = context.target();
     let mut target_json = Map::new();

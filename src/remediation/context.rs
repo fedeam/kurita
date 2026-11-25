@@ -4,7 +4,7 @@
 
 use std::fmt;
 
-use crate::decision::{Namespace, ObjectName, Uid};
+use crate::decision::{Namespace, ObjectKind, ObjectName, Uid};
 
 use super::time::Time;
 
@@ -103,8 +103,10 @@ pub const MAX_KIND: usize = 63;
 
 /// An object's `apiVersion`: an optional DNS-1123 subdomain group and `/`, then a version that
 /// is a DNS-1035 label, at most [`MAX_API_VERSION`] characters. kausa's ADR 0028 says "a
-/// group/version pattern" without writing one; this is kurita's, the schema's
-/// `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[a-z]([-a-z0-9]*[a-z0-9])?$`.
+/// group/version pattern" without writing one; this is kurita's, the schema's pattern, in two
+/// parts: the optional group and `/`,
+/// `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?`, then the version,
+/// `[a-z]([-a-z0-9]*[a-z0-9])?$`.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct ApiVersion(String);
 
@@ -171,6 +173,28 @@ pub struct Target {
     pub name: ObjectName,
     /// Its UID, when the Incident carries one: an Event incident's owner may have none.
     pub uid: Option<Uid>,
+}
+
+impl Target {
+    /// The core's kind of the target, from its `apiVersion` and `kind` together: `apps/v1`
+    /// Deployment, ReplicaSet, StatefulSet and DaemonSet; `batch/v1` Job and CronJob; `v1` Pod
+    /// and PersistentVolumeClaim; `autoscaling/v2` HorizontalPodAutoscaler; any other pair,
+    /// a kind of another group or version among them, is [`ObjectKind::Other`]. This is the
+    /// library's one mapping from the pair to [`ObjectKind`].
+    pub fn object_kind(&self) -> ObjectKind {
+        match (self.api_version.as_str(), self.kind.as_str()) {
+            ("apps/v1", "Deployment") => ObjectKind::Deployment,
+            ("apps/v1", "ReplicaSet") => ObjectKind::ReplicaSet,
+            ("apps/v1", "StatefulSet") => ObjectKind::StatefulSet,
+            ("apps/v1", "DaemonSet") => ObjectKind::DaemonSet,
+            ("batch/v1", "Job") => ObjectKind::Job,
+            ("batch/v1", "CronJob") => ObjectKind::CronJob,
+            ("v1", "Pod") => ObjectKind::Pod,
+            ("v1", "PersistentVolumeClaim") => ObjectKind::PersistentVolumeClaim,
+            ("autoscaling/v2", "HorizontalPodAutoscaler") => ObjectKind::HorizontalPodAutoscaler,
+            _ => ObjectKind::Other,
+        }
+    }
 }
 
 /// Why a [`RecordContext`] cannot be made.
