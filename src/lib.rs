@@ -24,5 +24,6 @@
 pub mod cli;
 pub mod decision;
 pub mod live_reads;
+pub mod log;
 pub mod metrics;
 pub mod remediation;
