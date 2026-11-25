@@ -58,10 +58,8 @@ pub(super) fn rule(line: &str) -> (&'static str, &'static str, &'static str) {
                 .iter()
                 .filter_map(|pair| pair.strip_prefix("resourceVersion="))
                 .collect();
-            assert!(
-                matches!(versions[..], [rv] if !rv.is_empty() && rv.bytes().all(|b| b.is_ascii_digit())),
-                "{line}"
-            );
+            let digits = |rv: &str| !rv.is_empty() && rv.bytes().all(|b| b.is_ascii_digit());
+            assert!(matches!(versions[..], [rv] if digits(rv)), "{line}");
             "watch"
         }
         "GET" => {

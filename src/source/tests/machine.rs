@@ -270,17 +270,37 @@ fn a_page_that_is_not_the_list_asked_for_fails_the_list() {
     let eleven: Vec<Value> = (0..11).map(|n| incident(SHOP, n, n, 1)).collect();
     let bodies: Vec<Vec<u8>> = vec![
         b"[]".to_vec(),
-        br#"{"apiVersion":"v1","kind":"IncidentList","metadata":{"resourceVersion":"1"},"items":[]}"#
-            .to_vec(),
-        br#"{"apiVersion":"kausa.fedeam.com/v1alpha1","kind":"PodList","metadata":{"resourceVersion":"1"}}"#
-            .to_vec(),
-        br#"{"apiVersion":"kausa.fedeam.com/v1alpha1","metadata":{"resourceVersion":"1"}}"#.to_vec(),
+        concat!(
+            r#"{"apiVersion":"v1","kind":"IncidentList","#,
+            r#""metadata":{"resourceVersion":"1"},"items":[]}"#
+        )
+        .into(),
+        concat!(
+            r#"{"apiVersion":"kausa.fedeam.com/v1alpha1","kind":"PodList","#,
+            r#""metadata":{"resourceVersion":"1"}}"#
+        )
+        .into(),
+        concat!(
+            r#"{"apiVersion":"kausa.fedeam.com/v1alpha1","#,
+            r#""metadata":{"resourceVersion":"1"}}"#
+        )
+        .into(),
         page(&[], None, None),
-        br#"{"apiVersion":"kausa.fedeam.com/v1alpha1","kind":"IncidentList","metadata":{"resourceVersion":"1x"}}"#
-            .to_vec(),
-        br#"{"apiVersion":"kausa.fedeam.com/v1alpha1","kind":"IncidentList","metadata":{"continue":"a b"}}"#
-            .to_vec(),
-        br#"{"apiVersion":"kausa.fedeam.com/v1alpha1","kind":"IncidentList","items":[{"a":}]}"#.to_vec(),
+        concat!(
+            r#"{"apiVersion":"kausa.fedeam.com/v1alpha1","kind":"IncidentList","#,
+            r#""metadata":{"resourceVersion":"1x"}}"#
+        )
+        .into(),
+        concat!(
+            r#"{"apiVersion":"kausa.fedeam.com/v1alpha1","kind":"IncidentList","#,
+            r#""metadata":{"continue":"a b"}}"#
+        )
+        .into(),
+        concat!(
+            r#"{"apiVersion":"kausa.fedeam.com/v1alpha1","kind":"IncidentList","#,
+            r#""items":[{"a":}]}"#
+        )
+        .into(),
         page(&eleven, None, Some(1)),
         page(&[other], None, Some(1)),
     ];
