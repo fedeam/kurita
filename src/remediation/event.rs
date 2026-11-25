@@ -284,6 +284,9 @@ pub(super) fn event_body(record: &Value, time: Time) -> Option<Value> {
     values.push(("common", common));
     let template = NOTES.into_iter().find(|(a, _)| *a == action)?.1;
     let note = fill(template, &values)?;
+    // Not reachable: the longest note of each action, at the schema's largest values, is below
+    // the bound (`the_longest_note_of_each_action_fits`). Kept so that a longer text added later
+    // gives no Event rather than a note past the bound.
     if note.len() > NOTE_BYTES {
         return None;
     }
@@ -322,7 +325,8 @@ fn action_values(
     namespace: &Namespace,
     target: &Target,
 ) -> Option<Vec<(&'static str, String)>> {
-    // An acting id is about the target Deployment, with its UID (0008 points 2 and 5).
+    // An acting id is about the target Deployment, with its UID (0008 points 2 and 5), as
+    // `record` requires: a target of another kind, or one without a UID, gets no Event.
     let deployment = target.api_version.as_str() == "apps/v1"
         && target.kind.as_str() == "Deployment"
         && target.uid.is_some();

@@ -64,8 +64,8 @@ fn web_event(message: &str) -> Value {
     })
 }
 
-#[test]
-fn the_body_of_an_inspect() {
+/// The record of the reference page's body: an `inspect{node}` of the Pod `web-1`, for `D003`.
+fn inspect_example() -> Value {
     let d = decision(
         Detection::D003,
         Outcome::Inspect(Inspect {
@@ -73,7 +73,12 @@ fn the_body_of_an_inspect() {
             target: object(TargetKind::Pod, "shop", "web-1", POD),
         }),
     );
-    let body = record(&d, &web_context()).expect("a record");
+    record(&d, &web_context()).expect("a record")
+}
+
+#[test]
+fn the_body_of_an_inspect() {
+    let body = inspect_example();
     assert_eq!(
         event_of(&body),
         json!({
@@ -108,8 +113,8 @@ fn the_body_of_an_inspect() {
     );
 }
 
-#[test]
-fn the_body_of_a_rollout_undo() {
+/// The record of the reference page's example of `rollout-undo`.
+fn rollout_undo_example() -> Value {
     let mut d = decision(
         Detection::D001,
         Outcome::RolloutUndo(RolloutUndo {
@@ -133,7 +138,12 @@ fn the_body_of_a_rollout_undo() {
     }
     d.preconditions.record(PreconditionId::R5, false);
     d.managed_by = Some(ManagedBy::Argocd);
-    let body = record(&d, &web_context()).expect("a record");
+    record(&d, &web_context()).expect("a record")
+}
+
+#[test]
+fn the_body_of_a_rollout_undo() {
+    let body = rollout_undo_example();
     assert_eq!(
         event_of(&body),
         web_event(
@@ -146,11 +156,9 @@ fn the_body_of_a_rollout_undo() {
     );
 }
 
-/// The schema refuses `delete-evicted-pods` for every detection, so `record` makes no such body
-/// and `proposed_event` gives no Event for one; the note is shown on the `spec` `record` would
-/// write, through the body without the mirror.
-#[test]
-fn the_body_of_a_delete_evicted_pods() {
+/// The decision of the reference page's example of `delete-evicted-pods`, and the body `record`
+/// would make of it were the schema to allow the action: the `spec` before the mirror.
+fn delete_evicted_pods_example() -> (Decision, Value) {
     let mut d = decision(
         Detection::D009,
         Outcome::DeleteEvictedPods(DeleteEvictedPods {
@@ -177,16 +185,25 @@ fn the_body_of_a_delete_evicted_pods() {
     }
     d.managed_by = Some(ManagedBy::Flux);
     let context = web_context();
-    assert_eq!(
-        record(&d, &context),
-        Err(Refused::Rule(Rule::NoDeleteEvictedPods))
-    );
     let body = json!({
         "apiVersion": API_VERSION,
         "kind": KIND,
         "metadata": {"name": context.record_name().as_str(), "namespace": "shop"},
         "spec": super::record::spec(&d, &context),
     });
+    (d, body)
+}
+
+/// The schema refuses `delete-evicted-pods` for every detection, so `record` makes no such body
+/// and `proposed_event` gives no Event for one; the note is shown on the `spec` `record` would
+/// write, through the body without the mirror.
+#[test]
+fn the_body_of_a_delete_evicted_pods() {
+    let (d, body) = delete_evicted_pods_example();
+    assert_eq!(
+        record(&d, &web_context()),
+        Err(Refused::Rule(Rule::NoDeleteEvictedPods))
+    );
     assert_eq!(proposed_event(&body, event_time()), None);
     assert_eq!(
         event_body(&body, event_time()),
@@ -201,8 +218,8 @@ fn the_body_of_a_delete_evicted_pods() {
     );
 }
 
-#[test]
-fn the_body_of_a_raise_memory_limit() {
+/// The record of the reference page's example of `raise-memory-limit`.
+fn raise_memory_limit_example() -> Value {
     let mut d = decision(
         Detection::D003,
         Outcome::RaiseMemoryLimit(RaiseMemoryLimit {
@@ -211,7 +228,12 @@ fn the_body_of_a_raise_memory_limit() {
         }),
     );
     d.managed_by = Some(ManagedBy::Unknown);
-    let body = record(&d, &web_context()).expect("a record");
+    record(&d, &web_context()).expect("a record")
+}
+
+#[test]
+fn the_body_of_a_raise_memory_limit() {
+    let body = raise_memory_limit_example();
     assert_eq!(
         event_of(&body),
         web_event(
@@ -224,8 +246,8 @@ fn the_body_of_a_raise_memory_limit() {
     );
 }
 
-#[test]
-fn the_body_of_a_set_image_pull_policy() {
+/// The record of the reference page's example of `set-image-pull-policy`.
+fn set_image_pull_policy_example() -> Value {
     let d = decision(
         Detection::D002,
         Outcome::SetImagePullPolicy(SetImagePullPolicy {
@@ -233,7 +255,12 @@ fn the_body_of_a_set_image_pull_policy() {
             from: PullPolicyFrom::Never,
         }),
     );
-    let body = record(&d, &web_context()).expect("a record");
+    record(&d, &web_context()).expect("a record")
+}
+
+#[test]
+fn the_body_of_a_set_image_pull_policy() {
+    let body = set_image_pull_policy_example();
     assert_eq!(
         event_of(&body),
         web_event(
@@ -450,11 +477,14 @@ const EMPTY_TEXT: &str = "none";
 const NO_MARKER_TEXT: &str = "no marker found";
 
 /// Every record the decision core's random worlds produce gives an Event exactly when its action
-/// spends the budget, and every Event passes [`assert_event`].
+/// spends the budget, and every Event passes [`assert_event`]. The core's `inspect` pairs are
+/// exactly those of [`INSPECT_COMMANDS`]: a pair added to a row without its command has a record
+/// and no Event, and one whose command no row reaches fails the count of pairs.
 #[test]
 fn every_random_world_gives_an_event_or_none() {
     let mut rng = Rng(0x6b75_7269_7461_0011);
     let mut seen = std::collections::BTreeSet::new();
+    let mut pairs = std::collections::BTreeSet::new();
     for _ in 0..20_000 {
         let world = random_world(&mut rng);
         let decision = world.decide();
@@ -468,6 +498,12 @@ fn every_random_world_gives_an_event_or_none() {
         let event = proposed_event(&body, time);
         let action = Action::of(decision.outcome());
         assert_eq!(event.is_some(), action.spends_budget(), "{body}");
+        if let Outcome::Inspect(inspect) = decision.outcome() {
+            pairs.insert((
+                super::record::inspect_what_id(inspect.what),
+                super::record::target_kind_id(inspect.target.kind),
+            ));
+        }
         if let Some(event) = event {
             assert_event(&event, &body);
             assert_eq!(event["firstTimestamp"], time.to_string());
@@ -484,6 +520,16 @@ fn every_random_world_gives_an_event_or_none() {
             "set-image-pull-policy"
         ]
     );
+    let commands: std::collections::BTreeSet<(&str, &str)> = INSPECT_COMMANDS
+        .iter()
+        .map(|(w, k, _)| {
+            (
+                super::record::inspect_what_id(*w),
+                super::record::target_kind_id(*k),
+            )
+        })
+        .collect();
+    assert_eq!(pairs, commands);
 }
 
 /// A namespace of `length` characters, a DNS label.
@@ -734,13 +780,12 @@ fn event_names_are_one_per_record() {
     }
 }
 
-/// The longest note of each action, at the schema's longest values: a 63-character namespace,
-/// 253-character names, a 63-character container, revisions and sizes of 2^53, every `differs`
-/// id, 20 Pods, all 12 preconditions on either side, the longest `managed-by` text, and every
-/// detection the mirror allows with the action, the longest name among them. The lengths are
-/// the reference page's.
-#[test]
-fn the_longest_note_of_each_action_fits() {
+/// The length of the longest note of each action, by action id, at the schema's longest values:
+/// a 63-character namespace, 253-character names, a 63-character container, revisions and sizes
+/// of 2^53, every `differs` id, 20 Pods, all 12 preconditions on either side, the longest
+/// `managed-by` text, and every detection the mirror allows with the action, the longest name
+/// among them. Each Event on the way passes [`assert_event`].
+fn longest_notes() -> Vec<(&'static str, usize)> {
     let namespace = "n".repeat(63);
     let long = |c: &str| c.repeat(253);
     let uid = "ffffffff-ffff-ffff-ffff-ffffffffffff";
@@ -860,8 +905,19 @@ fn the_longest_note_of_each_action_fits() {
             }
         }
     }
+    longest.into_iter().collect()
+}
+
+/// The longest note of each action fits [`NOTE_BYTES`]; the lengths are the reference page's
+/// (`the_reference_page_shows_the_same_text`).
+#[test]
+fn the_longest_note_of_each_action_fits() {
+    let longest = longest_notes();
+    for (action, length) in &longest {
+        assert!(*length <= NOTE_BYTES, "{action}");
+    }
     assert_eq!(
-        longest.into_iter().collect::<Vec<_>>(),
+        longest,
         [
             ("delete-evicted-pods", 725),
             ("inspect", 873),
@@ -1031,6 +1087,63 @@ fn the_reference_page_shows_the_same_text() {
     assert!(joined.contains(NOTE_COMMON), "{NOTE_COMMON}");
     assert!(joined.contains(&format!("`{NOTE_BYTES}`")));
     assert!(joined.contains(&format!("`{MAX_EVENT_NAME}`")));
+
+    // The body is the Event of the page's `inspect` record, its note cut where the page shows
+    // `...`.
+    let event = event_of(&inspect_example());
+    let body = joined
+        .split_once("## The body\n")
+        .and_then(|(_, rest)| rest.split_once("```json\n"))
+        .and_then(|(_, rest)| rest.split_once("```"))
+        .expect("the body's block")
+        .0;
+    let mut shown: Value = serde_json::from_str(body).expect("the body is JSON");
+    let message = shown["message"].as_str().expect("a note").to_owned();
+    let start = message.strip_suffix("...").expect("a cut note");
+    let note = event["message"].as_str().expect("a note");
+    assert!(note.starts_with(start), "{message}");
+    shown["message"] = event["message"].clone();
+    assert_eq!(shown, event);
+
+    // Each action's section gives the length of its longest note as the code computes it, and,
+    // as its example, the note of the record built here.
+    let (_, delete) = delete_evicted_pods_example();
+    let examples = [
+        ("inspect", event),
+        ("rollout-undo", event_of(&rollout_undo_example())),
+        (
+            "delete-evicted-pods",
+            event_body(&delete, event_time()).expect("an Event"),
+        ),
+        (
+            "raise-memory-limit",
+            event_of(&raise_memory_limit_example()),
+        ),
+        (
+            "set-image-pull-policy",
+            event_of(&set_image_pull_policy_example()),
+        ),
+    ];
+    let longest = longest_notes();
+    assert_eq!(longest.len(), examples.len());
+    for (action, event) in examples {
+        let heading = format!("### `{action}`\n");
+        let (_, section) = joined.split_once(&heading).expect("a section per action");
+        let section = section.split("\n#").next().expect("a section");
+        let note = event["message"].as_str().expect("a note");
+        assert!(section.contains(note), "{action}: {note}");
+        let length = longest
+            .iter()
+            .find(|(a, _)| *a == action)
+            .expect("a length per action")
+            .1;
+        let flat = section.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert_eq!(flat.matches("Longest:").count(), 1, "{action}");
+        assert!(
+            flat.contains(&format!("Longest: {length} bytes")),
+            "{action}: {length}"
+        );
+    }
 }
 
 /// Every placeholder of every template has a value, and a template with an unknown one gives no
@@ -1323,4 +1436,182 @@ fn an_inspect_of_the_target_with_another_uid_gives_no_event() {
         let body = changed(&forged, |b| b["spec"]["target"][key] = json!(value));
         assert!(proposed_event(&body, event_time()).is_some(), "{key}");
     }
+}
+
+/// An acting id is about the target Deployment with its UID, as `record` requires: a target of
+/// another kind, or a Deployment without a UID, gives no Event for any of the four acting ids.
+#[test]
+fn an_acting_id_about_another_object_gives_no_event() {
+    let (_, delete) = delete_evicted_pods_example();
+    let bodies = [
+        ("rollout-undo", rollout_undo_example()),
+        ("delete-evicted-pods", delete),
+        ("raise-memory-limit", raise_memory_limit_example()),
+        ("set-image-pull-policy", set_image_pull_policy_example()),
+    ];
+    let pod = json!({
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "web",
+        "uid": POD.to_string(),
+    });
+    let stateful_set = json!({
+        "apiVersion": "apps/v1",
+        "kind": "StatefulSet",
+        "name": "web",
+        "uid": DEPLOYMENT.to_string(),
+    });
+    let old_group = json!({
+        "apiVersion": "extensions/v1beta1",
+        "kind": "Deployment",
+        "name": "web",
+        "uid": DEPLOYMENT.to_string(),
+    });
+    let without_uid = json!({"apiVersion": "apps/v1", "kind": "Deployment", "name": "web"});
+    for (action, body) in bodies {
+        assert!(event_body(&body, event_time()).is_some(), "{action}");
+        for (what, target) in [
+            ("a Pod", &pod),
+            ("a StatefulSet", &stateful_set),
+            ("another group", &old_group),
+            ("no UID", &without_uid),
+        ] {
+            let body = changed(&body, |b| b["spec"]["target"] = target.clone());
+            let what = format!("{action}, {what}");
+            assert_mirror_allows(&body, &what);
+            assert_no_event(&body, &what);
+        }
+    }
+}
+
+/// `differs` lists each id once, in the record's order.
+#[test]
+fn differs_out_of_order_or_twice_gives_no_event() {
+    let body = rollout_undo_example();
+    for differs in [
+        json!(["env", "image"]),
+        json!(["image", "image"]),
+        json!(["image", "env", "env"]),
+        json!(["other", "volumes"]),
+    ] {
+        let what = differs.to_string();
+        let body = changed(&body, |b| b["spec"]["rolloutUndo"]["differs"] = differs);
+        assert_mirror_allows(&body, &what);
+        assert_no_event(&body, &what);
+    }
+}
+
+/// At most [`MAX_EVICTED_PODS`] Pods, each a valid name and UID with no other key.
+#[test]
+fn too_many_pods_or_a_bad_pod_gives_no_event() {
+    let (_, body) = delete_evicted_pods_example();
+    let pod = |i: usize| json!({"name": format!("web-6d4f-{i}"), "uid": POD.to_string()});
+    let at_the_cap: Vec<Value> = (0..MAX_EVICTED_PODS).map(pod).collect();
+    let at_the_cap = changed(&body, |b| {
+        b["spec"]["deleteEvictedPods"]["pods"] = json!(at_the_cap)
+    });
+    assert!(event_body(&at_the_cap, event_time()).is_some());
+    let past: Vec<Value> = (0..=MAX_EVICTED_PODS).map(pod).collect();
+    let past = changed(&body, |b| {
+        b["spec"]["deleteEvictedPods"]["pods"] = json!(past)
+    });
+    assert_no_event(&past, "past the cap");
+    for (what, bad) in [
+        (
+            "a line break",
+            json!({"name": "web\n1", "uid": POD.to_string()}),
+        ),
+        ("a quote", json!({"name": "web'1", "uid": POD.to_string()})),
+        ("a bad UID", json!({"name": "web-1", "uid": "x"})),
+        ("no UID", json!({"name": "web-1"})),
+        (
+            "another key",
+            json!({"name": "web-1", "uid": POD.to_string(), "node": "n"}),
+        ),
+    ] {
+        let body = changed(&body, |b| b["spec"]["deleteEvictedPods"]["pods"][1] = bad);
+        assert_mirror_allows(&body, what);
+        assert_no_event(&body, what);
+    }
+}
+
+/// A name the mirror lets through but the schema's pattern refuses never reaches the note: the
+/// container's and the owner's, with a line break or a quote.
+#[test]
+fn a_name_past_its_pattern_gives_no_event() {
+    let (_, delete) = delete_evicted_pods_example();
+    let cases: [(&str, Value, &[&str]); 3] = [
+        (
+            "raise-memory-limit",
+            raise_memory_limit_example(),
+            &["raiseMemoryLimit", "container"],
+        ),
+        (
+            "set-image-pull-policy",
+            set_image_pull_policy_example(),
+            &["setImagePullPolicy", "container"],
+        ),
+        (
+            "delete-evicted-pods",
+            delete,
+            &["deleteEvictedPods", "owner"],
+        ),
+    ];
+    for (action, body, path) in cases {
+        for bad in ["app\n1", "app'1", "app\n"] {
+            let body = changed(&body, |b| {
+                let mut place = &mut b["spec"];
+                for key in path {
+                    place = &mut place[*key];
+                }
+                if path[1] == "owner" {
+                    place = &mut place["name"];
+                }
+                *place = json!(bad);
+            });
+            let what = format!("{action}, {bad:?}");
+            assert_mirror_allows(&body, &what);
+            assert_no_event(&body, &what);
+        }
+    }
+}
+
+/// `setImagePullPolicy.from` is only ever `Never`.
+#[test]
+fn a_pull_policy_from_other_than_never_gives_no_event() {
+    let body = set_image_pull_policy_example();
+    for from in ["IfNotPresent", "Always", "never"] {
+        let body = changed(&body, |b| {
+            b["spec"]["setImagePullPolicy"]["from"] = json!(from)
+        });
+        assert_mirror_allows(&body, from);
+        assert_no_event(&body, from);
+    }
+}
+
+/// `proposedAt` and `incident.uid` parse back, though the note shows neither.
+#[test]
+fn a_bad_proposed_at_or_incident_uid_gives_no_event() {
+    let body = inspect_example();
+    for at in ["2026-11-24", "2026-13-01T00:00:00Z", "yesterday"] {
+        let body = changed(&body, |b| b["spec"]["proposedAt"] = json!(at));
+        assert_mirror_allows(&body, at);
+        assert_no_event(&body, at);
+    }
+    for uid in ["x", "0a0a0a0a", "0A0A0A0A-0A0A-0A0A-0A0A-0A0A0A0A0A0A\n"] {
+        let body = changed(&body, |b| b["spec"]["incident"]["uid"] = json!(uid));
+        assert_mirror_allows(&body, uid);
+        assert_no_event(&body, uid);
+    }
+}
+
+/// A `reason` belongs to `none` and `needs-human` only: a proposal with one gives no Event, even
+/// without the mirror.
+#[test]
+fn a_proposal_with_a_reason_gives_no_event() {
+    let body = changed(&inspect_example(), |b| {
+        b["spec"]["reason"] = json!("not-reproduced");
+    });
+    assert_eq!(check(&body["spec"]), Err(Rule::ReasonOnlyWithoutProposal));
+    assert_no_event(&body, "reason");
 }
