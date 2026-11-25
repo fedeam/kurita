@@ -430,6 +430,35 @@ async fn a_conflict_on_acquire_stays_standby() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_conflict_on_acquire_marks_the_standby_ready_by_itself() {
+    // Every read after the conflict fails, and a failed read never marks the replica ready: only
+    // the conflict can.
+    let s = Setup::new(Scripted::new(
+        |n| match n {
+            0 => held("10", None),
+            _ => Answer::Error(LeaseError::Other(Some(500))),
+        },
+        |n| match n {
+            0 => Answer::Error(LeaseError::Conflict),
+            _ => panic!("another replica won the Lease"),
+        },
+    ));
+    let term = Term::closed();
+    let waited = timeout(secs(28), s.election().standby(&term)).await;
+    assert!(waited.is_err());
+    assert_eq!(s.api.gets(), 6);
+    assert_eq!(s.counter(GET_ERRORS), 5, "every read after the first failed");
+    assert_eq!(s.api.patches().len(), 1);
+    assert!(
+        s.metrics.is_ready(),
+        "the conflict on acquire left a ready standby"
+    );
+    assert!(!s.metrics.is_leading());
+    assert!(!term.holds());
+    assert_eq!(s.log.with("standby").len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_refused_read_is_counted_every_time_and_never_makes_the_replica_ready() {
     let s = Setup::new(Scripted::new(
         |_| Answer::Error(LeaseError::Forbidden),
@@ -631,6 +660,70 @@ async fn a_term_counts_from_when_a_renewal_was_sent() {
     assert!(held.is_err());
     // Sent at 5 s, answered at 7 s: the term ends 20 s after 5 s.
     assert_eq!(term.end.get(), start + secs(5) + RENEW_DEADLINE);
+}
+
+#[tokio::test(start_paused = true)]
+async fn hold_counts_from_when_the_acquire_was_sent() {
+    // The acquire was sent 3 s before `hold` starts, as when it answered late.
+    let start = Instant::now();
+    sleep(secs(3)).await;
+    let s = Setup::new(Scripted::new(no_get, |_| Answer::Hang));
+    let term = Term::closed();
+    let acquired = Acquired {
+        version: "30".into(),
+        sent: start,
+    };
+    let election = s.election();
+    let mut holding = pin!(election.hold(acquired, &term));
+    assert!(timeout(Duration::ZERO, holding.as_mut()).await.is_err());
+    assert_eq!(
+        term.end.get(),
+        start + RENEW_DEADLINE,
+        "the term ends the renew deadline after the acquire was sent"
+    );
+    assert_eq!(holding.await.unwrap(), Lost::NotRenewed);
+    assert_eq!(Instant::now(), start + RENEW_DEADLINE);
+    let times: Vec<Duration> = s
+        .api
+        .patches()
+        .iter()
+        .map(|(at, _)| at.duration_since(start))
+        .collect();
+    // The first renewal is due the retry period after the acquire was sent, not after `hold`
+    // started.
+    assert_eq!(times, [RETRY_PERIOD, secs(10), secs(15)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_renewal_after_a_conflict_counts_from_when_it_was_sent() {
+    let start = Instant::now();
+    let s = Setup::new(Scripted::new(
+        |n| match n {
+            // The read after the conflict takes 1 s.
+            0 => Answer::After(secs(1), Box::new(held("40", Some(ME)))),
+            _ => panic!("one read after the conflict"),
+        },
+        |n| match n {
+            0 => Answer::Error(LeaseError::Conflict),
+            // The renewal with the version read is sent at 6 s and answers at 8 s.
+            1 => Answer::After(secs(2), Box::new(held("41", Some(ME)))),
+            _ => Answer::Hang,
+        },
+    ));
+    let term = Term::closed();
+    let held = timeout(secs(9), s.election().hold(acquired("30"), &term)).await;
+    assert!(held.is_err());
+    let times: Vec<Duration> = s
+        .api
+        .patches()
+        .iter()
+        .map(|(at, _)| at.duration_since(start))
+        .collect();
+    assert_eq!(times, [secs(5), secs(6)]);
+    assert_eq!(s.api.versions(), ["30", "40"]);
+    // Sent at 6 s, answered at 8 s: the term ends 20 s after 6 s.
+    assert_eq!(term.end.get(), start + secs(6) + RENEW_DEADLINE);
+    assert_eq!(term.version().as_deref(), Some("41"));
 }
 
 #[tokio::test(start_paused = true)]
