@@ -429,6 +429,15 @@ fn the_missing_bounds() {
         ]))),
         schema()
     );
+    // Two codes and a third, unknown: the length is checked before the codes.
+    assert_eq!(
+        reason(&set(json!([
+            "owner-lookup-failed",
+            "revision-lookup-failed",
+            "other"
+        ]))),
+        schema()
+    );
     assert_eq!(
         reason(&set(json!(["revision-lookup-failed", "other"]))),
         vocabulary()
