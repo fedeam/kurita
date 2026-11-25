@@ -224,7 +224,8 @@ impl Ignored {
     pub const TOO_OLD: Ignored = Ignored("too-old");
     /// `at-cap`: kurita's count of Remediations is 500 or more (ADR 0008 point 8).
     pub const AT_CAP: Ignored = Ignored("at-cap");
-    /// `too-large`: a watch line longer than the source's cap, skipped without being parsed.
+    /// `too-large`: an Incident, a watch line or a list item, over the source's cap, skipped
+    /// without being parsed.
     pub const TOO_LARGE: Ignored = Ignored("too-large");
 
     /// The reason of the parse's [`Reason`]: its label (ADR 0008 point 1).

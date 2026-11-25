@@ -270,12 +270,12 @@ pub(crate) async fn read_capped(mut body: Body, cap: usize) -> Option<Vec<u8>> {
 }
 
 /// The heap a JSON value may still take, in bytes.
-struct Budget {
+pub(crate) struct Budget {
     left: usize,
 }
 
 impl Budget {
-    fn new(bytes: usize) -> Self {
+    pub(crate) fn new(bytes: usize) -> Self {
         Budget { left: bytes }
     }
 
@@ -312,7 +312,7 @@ const ENTRY_BYTES: usize = NODE_BYTES.div_ceil(5);
 /// buffer it holds (the old one and the new one while it grows), an object its B-tree nodes
 /// ([`NODE_BYTES`], [`ENTRY_BYTES`]). Numbers, booleans and `null` live in the value itself. Past
 /// the budget, the deserialization fails and what was built is dropped.
-struct Budgeted<'b>(&'b mut Budget);
+pub(crate) struct Budgeted<'b>(pub(crate) &'b mut Budget);
 
 impl<'de> DeserializeSeed<'de> for Budgeted<'_> {
     type Value = Value;
@@ -639,7 +639,7 @@ impl<'de> Visitor<'de> for ListMeta {
 }
 
 /// A continue token: `null` or empty is none; checked before it is copied.
-struct Token;
+pub(crate) struct Token;
 
 impl<'de> DeserializeSeed<'de> for Token {
     type Value = Option<String>;
