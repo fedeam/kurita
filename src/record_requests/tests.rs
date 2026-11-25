@@ -867,6 +867,22 @@ async fn an_item_of_another_namespace_ends_a_namespaced_list_incomplete() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_item_with_no_namespace_ends_a_namespaced_list_incomplete() {
+    let now = at(T0 + DAY);
+    let mut items = records(SHOP, 1, 2, now);
+    let mut bare = item(SHOP, 3, at(now.unix() - DAY));
+    bare["metadata"]
+        .as_object_mut()
+        .unwrap()
+        .remove("namespace");
+    items.push(bare);
+    let f = once(chunks(200, &[&page(&items, None)]));
+    let scope = Namespaces::Listed(vec![ns(SHOP)]);
+    let end = f.client.list(&scope, ListReader::new(now), |_| {}).await;
+    assert!(is_incomplete(&end), "{end:?}");
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_page_bound_ends_the_list_incomplete_with_no_further_request() {
     // A server that always has more: the list stops at the bound, in either scope.
     for (scope, last) in [
@@ -1060,6 +1076,9 @@ fn the_projection_gives_the_ledger_what_the_object_gives() {
             r#"{{"metadata":{{{meta},"name":"kurita.0000000000000003.{T0}"}},"spec":{{{spec}}}}}"#
         ),
         format!(r#"{{"metadata":{{{meta},"uid":5,"resourceVersion":null}},"spec":{{{spec}}}}}"#),
+        // A number and a bool whose text would be valid: still nothing.
+        format!(r#"{{"metadata":{{{meta},"resourceVersion":5}},"spec":{{{spec}}}}}"#),
+        format!(r#"{{"metadata":{{{meta},"resourceVersion":true}},"spec":{{{spec}}}}}"#),
         format!(r#"{{"metadata":{{{meta},"creationTimestamp":{{"a":1}}}},"spec":{{{spec}}}}}"#),
         format!(r#"{{"metadata":{{{meta},"namespace":["shop"]}},"spec":{{{spec}}}}}"#),
         format!(
