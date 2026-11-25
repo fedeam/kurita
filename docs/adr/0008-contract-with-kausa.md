@@ -540,7 +540,8 @@ another namespace does not count; a record exactly 1 or 6 hours old drops out; a
 `needs-human` records leaves the counts unchanged.
 
 The records are kept by age, `remediations.days` days (default 7, at least 1, since the budget's
-windows are 6 hours and less and G3's is a day), and capped at 500. The cap is on what kurita
+windows are 6 hours and less and G3's is a day, and at most 65,535, the most the ledger's count of
+days holds), and capped at 500. The cap is on what kurita
 creates: while its count of Remediations is 500 or more, kurita creates none, so it claims and
 decides nothing new; the Incident is skipped and counted in point 1's counter with its own reason,
 and is decided later only if a slot frees while it is still younger than 6 hours. kurita keeps
@@ -649,6 +650,41 @@ it (0006 point 8).
 **`other` in `differs`** is every field of `spec.template` outside `image`, `env`, `resources`,
 `probes`, `command` and `volumes`, with the `pod-template-hash` label excepted. It appears only as
 that enum value.
+
+### 12. What kurita exposes about itself
+
+kurita serves `/metrics` (the Prometheus text format), `/healthz` (`ok`) and `/readyz` (`ready`
+while it holds the Lease, `standby` while it does not, `503 starting` before it is ready) on one
+address, by `GET` only, one request line of at most 1,024 bytes, each read and write within 2
+seconds. The reference page "Metrics and logs" fixes the names below with the code:
+
+- `kurita_incidents_ignored_total{reason}`: point 1's counter, with point 3's `too-old` and point
+  8's `at-cap`; the parse adds its own reasons.
+- `kurita_incidents_skipped_total{reason}`: no create because the name is `claimed`, or
+  `claimed-full` (point 3).
+- `kurita_decisions_total{action}`: the decisions, by the record's action id.
+- `kurita_remediation_creates_total{result}`: `created`, `exists` or `unknown` (points 3 and 8).
+- `kurita_remediations_deleted_total{reason}`: the sweep's deletes, by the selection that chose
+  them, `retention-or-cap` from the whole list, `retention` from a partial one, `too-long` from a
+  list over 2,000 (point 8).
+- `kurita_events_created_total{result}`: the `Proposed` Events, `created`, `exists` or `failed`
+  (point 10).
+- `kurita_leader`, `kurita_leadership_changes_total{to}`, `kurita_lease_errors_total{call}`: the
+  Lease, as kausa's.
+- `kurita_watch_relists_total`, `kurita_watch_restarts_total`: bar 4's relists and restarts.
+- `kurita_incident_source_ready` (point 9), `kurita_ledger_ready` (the term's list gave a ledger,
+  point 8), `kurita_remediations_listed` (the cap's count) and `kurita_remediations_future`
+  (records dated after the list, point 8).
+
+No label takes a value from the cluster: every label value is from a fixed list. The log is one
+JSON object per line, as kausa's, whose message is a fixed text and whose fields are numbers,
+fixed words, or a namespace or name the API server validated; no other value read from the
+cluster is logged.
+
+`kurita run` takes `--leader-lease <NAMESPACE>/<NAME>`, required, with `POD_NAME` as the
+identity (0006 point 10); `--namespace`, repeatable, none for every namespace (0006 point 11);
+`--remediation-days`, `remediations.days` (point 8); `--gitops-marker`, repeatable, the extra
+marker keys (0006 point 6); and `--metrics-address`, this point's address, `[::]:9090` by default.
 
 ### Trust statement
 
