@@ -843,6 +843,10 @@ one_field marker-bounds "$ARGS_OF | [.[] | select(startswith(\"--\") | not)] | .
 
 # The image.
 refuse image-null 'image.repository is required' "${CLUSTER[@]}" --set image=null
+IMAGE_MAP='image must be a map with repository, tag, digest and pullPolicy'
+refuse image-string "$IMAGE_MAP" "${CLUSTER[@]}" --set image=a
+printf '%s\n' 'image: [a]' >"$WORK/image-list.yaml"
+refuse image-list "$IMAGE_MAP" "${CLUSTER[@]}" -f "$WORK/image-list.yaml"
 refuse image-no-repository 'image.repository is required' "${CLUSTER[@]}" --set image.repository=
 refuse digest "image.digest must be sha256: and 64 lowercase hexadecimal digits, not 'sha256:abc'" \
   "${CLUSTER[@]}" --set image.digest=sha256:abc
@@ -886,6 +890,10 @@ one_field service-account-quoted '[.[] | select(.kind == "ServiceAccount" or .ki
   or .kind == "RoleBinding" or .kind == "ClusterRoleBinding") | if .kind == "ServiceAccount" then
   .metadata.name elif .kind == "Deployment" then .spec.template.spec.serviceAccountName else
   .subjects[0].name end] | unique' '["123"]' --set-string serviceAccount.name=123
+SA_MAP='serviceAccount must be a map with name and annotations'
+refuse service-account-string "$SA_MAP" "${CLUSTER[@]}" --set serviceAccount=a
+printf '%s\n' 'serviceAccount: [a]' >"$WORK/service-account-list.yaml"
+refuse service-account-list "$SA_MAP" "${CLUSTER[@]}" -f "$WORK/service-account-list.yaml"
 refuse service-account-annotations 'serviceAccount.annotations must be a map' "${CLUSTER[@]}" \
   --set serviceAccount.annotations=a
 
