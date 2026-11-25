@@ -67,6 +67,8 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   incident, with which permissions and bounds.
 - [The Remediation resource](reference/remediation-resource.md): the record kurita writes for
   every outcome, its schema and CEL rules, and how the proposal budget is counted from it.
+- [The `Proposed` Event](reference/proposed-event.md): the Event that shows a proposal to a
+  person, its fields and their sources, its name, each note, and the fixed `inspect` commands.
 - [Why kurita is a separate project](explanation/why-a-separate-project.md): why remediation does
   not live inside kausa.
 - [Security policy](../SECURITY.md): reporting, the threat model today, and the design

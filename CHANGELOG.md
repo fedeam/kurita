@@ -65,3 +65,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says why `metadata.uid` and `metadata.creationTimestamp` are required, that kausa creates no
   `D014` Incident without the generation and that kausa's refusals have three reasons; points 4 and
   11 agree that `deployment` is present exactly for `D014`.
+- The `Proposed` Event, as a library nothing runs before
+  [ADR 0008](docs/adr/0008-contract-with-kausa.md) is accepted: from a Remediation's create body,
+  the body of one core `v1` Event about the target, only for a proposal (`inspect` or an acting
+  id), with a name derived from the record's, a fixed note per action within 1024 bytes and, for
+  `inspect`, a fixed read-only command with every value single-quoted
+  ([The `Proposed` Event](docs/reference/proposed-event.md)). It adds no dependency.

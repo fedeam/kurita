@@ -403,5 +403,5 @@ count every namespace, so it bounds neither by itself (0008's trust statement; n
 - **The `ci` image.** The `.dockerignore` line that brings `charts/` into the build context was
   not checked by building the `ci` target.
 
-Not in this page yet: the fixed command of each `inspect.what`, which 0008 point 2 places here.
-No code writes or runs one; it comes with the code that shows a proposal to a person.
+The fixed command of each `inspect.what`, which 0008 point 2 places in the reference, is in
+[The `Proposed` Event](proposed-event.md#the-commands), with the Event that shows it to a person.

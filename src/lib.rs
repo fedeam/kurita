@@ -14,8 +14,9 @@
 //!   `list` requests the incident's row in the core uses, in the incident's namespace, each mapped
 //!   to the core's types at the boundary, and the GitOps markers of the target's owners.
 //! - [`remediation`], the record of the core's outcome: the Remediation's create body, the budget
-//!   ledger counted from the listed Remediations, and the sweep's selection. It is pure like the
-//!   core: no I/O, no clock.
+//!   ledger counted from the listed Remediations, the sweep's selection, and the body of the
+//!   `Proposed` Event that shows a proposal to a person. It is pure like the core: no I/O, no
+//!   clock.
 //!
 //! Nothing runs any of them: the binary does not call them, and no release wires them before
 //! [0008](https://github.com/fedeam/kurita/blob/main/docs/adr/0008-contract-with-kausa.md) is
