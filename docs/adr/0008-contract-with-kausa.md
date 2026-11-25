@@ -655,8 +655,8 @@ that enum value.
 
 kurita serves `/metrics` (the Prometheus text format), `/healthz` (`ok`) and `/readyz` (`ready`
 while it holds the Lease, `standby` while it does not, `503 starting` before it is ready) on one
-address, by `GET` only, one request line of at most 1,024 bytes, each read and write within 2
-seconds. The reference page "Metrics and logs" fixes the names below with the code:
+address, by `GET` only: the request line, of at most 1,024 bytes, within 2 seconds, and the
+answer within 2 seconds. The reference page "Metrics and logs" fixes the names below with the code:
 
 - `kurita_incidents_ignored_total{reason}`: point 1's counter, with point 3's `too-old` and point
   8's `at-cap`; the parse adds its own reasons.
