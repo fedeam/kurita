@@ -83,12 +83,14 @@ const _: () = assert!((PAGE_LIMIT + 1) * MAX_RECORD_BYTES > MAX_PAGE_BYTES);
 pub const PAGE_TIMEOUT: Duration = REQUEST_TIMEOUT;
 
 /// The records one list is read to the end for: 0008 point 8's longest worked example, a list of
-/// 20,000, which `sweep_too_long` brings under `MAX_LISTED` in 36 passes.
+/// 20,000, which `sweep_too_long` brings under `MAX_LISTED` in 36 passes. The list counts the
+/// items it hands on: once the page it reads takes it past this bound, it stops after that page,
+/// with no further request, and is incomplete: no ledger, and no sweep from it but by age.
 pub const MAX_LIST_RECORDS: usize = 20_000;
 
 /// The pages of one list, every namespace of it together: [`MAX_LIST_RECORDS`] in full pages,
-/// and one page more per namespace for the last one of each, 4,032. At the bound the list stops,
-/// with no further request, and is incomplete: no ledger, and no sweep from it but by age.
+/// and one page more per namespace for the last one of each, 4,032. The backstop against short
+/// pages: at the bound the list stops, with no further request, and is incomplete.
 pub const MAX_LIST_PAGES: usize = MAX_LIST_RECORDS / PAGE_LIMIT + MAX_NAMESPACES;
 
 const _: () = assert!(MAX_LIST_RECORDS > MAX_LISTED);
@@ -115,7 +117,7 @@ impl fmt::Debug for RecordClient {
 pub enum ListEnd {
     /// Read to its end: what [`ListReader::complete`] gives.
     Complete(Result<Ledger, Unledgered>),
-    /// Cut short, by a page that failed or by [`MAX_LIST_PAGES`]: what
+    /// Cut short, by a page that failed, by [`MAX_LIST_RECORDS`] or by [`MAX_LIST_PAGES`]: what
     /// [`ListReader::incomplete`] gives.
     Incomplete(NoLedger),
 }
@@ -194,7 +196,8 @@ impl RecordClient {
     /// A page that fails, takes longer than [`PAGE_TIMEOUT`], is over [`MAX_PAGE_BYTES`], is not
     /// the list asked for, holds more than [`PAGE_LIMIT`] items or, in a listed namespace, an item
     /// of another, or whose `continue` is refused (`410`, or any other status), ends the list
-    /// incomplete, with no further request; so does [`MAX_LIST_PAGES`]. The items of the pages
+    /// incomplete, with no further request; so does a page that takes the items handed on past
+    /// [`MAX_LIST_RECORDS`], after it is read, and [`MAX_LIST_PAGES`]. The items of the pages
     /// before, and of the failed page before it failed, have reached `reader` and `also`.
     pub async fn list(
         &self,
@@ -206,7 +209,7 @@ impl RecordClient {
             Namespaces::All => vec![None],
             Namespaces::Listed(listed) => listed.iter().map(Some).collect(),
         };
-        let mut pages = 0;
+        let (mut pages, mut handed) = (0, 0);
         for namespace in namespaces {
             let mut token: Option<String> = None;
             loop {
@@ -215,13 +218,19 @@ impl RecordClient {
                 }
                 pages += 1;
                 let mut item = |value: &Value| {
+                    handed += 1;
                     reader.read(value);
                     also(value);
                 };
-                match self.page(namespace, token.as_deref(), &mut item).await {
-                    Some(Some(next)) => token = Some(next),
-                    Some(None) => break,
-                    None => return ListEnd::Incomplete(reader.incomplete()),
+                let Some(next) = self.page(namespace, token.as_deref(), &mut item).await else {
+                    return ListEnd::Incomplete(reader.incomplete());
+                };
+                if handed > MAX_LIST_RECORDS {
+                    return ListEnd::Incomplete(reader.incomplete());
+                }
+                match next {
+                    Some(next) => token = Some(next),
+                    None => break,
                 }
             }
         }

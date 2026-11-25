@@ -891,6 +891,69 @@ async fn a_list_of_exactly_the_page_bound_is_complete() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_list_of_exactly_the_record_bound_is_complete() {
+    let now = at(T0 + DAY);
+    let half = MAX_LIST_RECORDS as u64 / 2;
+    let (shop, cart) = (
+        records(SHOP, 1, half, now),
+        records(CART, half + 1, half, now),
+    );
+    let all = [shop.clone(), cart.clone()].concat();
+    for (scope, served) in [
+        (Namespaces::All, pages(&all, "t")),
+        (
+            Namespaces::Listed(vec![ns(SHOP), ns(CART)]),
+            [pages(&shop, "s"), pages(&cart, "c")].concat(),
+        ),
+    ] {
+        let f = serving(served);
+        let mut handed = 0;
+        let end = f
+            .client
+            .list(&scope, ListReader::new(now), |_| handed += 1)
+            .await;
+        assert_eq!(handed, MAX_LIST_RECORDS);
+        assert_eq!(complete(end).unwrap_err(), whole(&all, now).unwrap_err());
+        assert_eq!(f.seen().len(), MAX_LIST_RECORDS / PAGE_LIMIT);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_list_past_the_record_bound_is_incomplete_with_no_further_request() {
+    let now = at(T0 + DAY);
+    let bound = MAX_LIST_RECORDS as u64;
+    // The cluster scope: one record past the bound in the last page, or a server with more.
+    for extra in [1, 10] {
+        let f = serving(pages(&records(SHOP, 1, bound + extra, now), "t"));
+        let mut handed = 0;
+        let end = f
+            .client
+            .list(&Namespaces::All, ListReader::new(now), |_| handed += 1)
+            .await;
+        assert!(is_incomplete(&end), "{extra}: {end:?}");
+        // The full pages, then the page that passed the bound, read whole; nothing after it.
+        assert_eq!(f.seen().len(), MAX_LIST_RECORDS / PAGE_LIMIT + 1, "{extra}");
+        assert_eq!(handed, MAX_LIST_RECORDS + (extra as usize).min(PAGE_LIMIT));
+    }
+    // The listed scope: the bound counts across namespaces, and the third is never asked for.
+    let half = bound / 2;
+    let shop = records(SHOP, 1, half, now);
+    let cart = records(CART, half + 1, half + 1, now);
+    let f = serving([pages(&shop, "s"), pages(&cart, "c")].concat());
+    let scope = Namespaces::Listed(vec![ns(SHOP), ns(CART), ns(TOOLS)]);
+    let mut handed = 0;
+    let end = f
+        .client
+        .list(&scope, ListReader::new(now), |_| handed += 1)
+        .await;
+    assert!(is_incomplete(&end), "{end:?}");
+    assert_eq!(handed, MAX_LIST_RECORDS + 1);
+    let lines = f.lines();
+    assert_eq!(lines.len(), MAX_LIST_RECORDS / PAGE_LIMIT + 1);
+    assert!(!lines.iter().any(|line| line.contains(TOOLS)));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_list_longer_than_the_ledger_reads_is_read_to_its_end_page_by_page() {
     let now = at(T0 + 2 * DAY);
     let items = records(SHOP, 1, MAX_LISTED as u64 + 5, now);
