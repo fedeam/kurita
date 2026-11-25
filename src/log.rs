@@ -5,8 +5,9 @@
 //! kausa's. The message is a fixed text (`&'static str`). A field's value is a number, a closed
 //! word (`&'static str`), a namespace or a name that the API server validated, carried by the
 //! core's checked types, or the Lease of `--leader-lease`, as its flag was checked: [`Field`] has
-//! no constructor that takes a string read from an object at run time. The writer and the time are parameters: nothing here reads the clock or opens
-//! standard output, and the binary does not call it yet.
+//! no constructor that takes a string read from an object at run time. The writer and the time
+//! are parameters: nothing here reads the clock or opens standard output, and the binary does not
+//! call it yet.
 
 use std::io::{self, Write};
 
