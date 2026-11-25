@@ -48,11 +48,11 @@ and the supply chain:
   them, each with its reason in the file) and no known advisory; `cargo audit` checks the RustSec
   database. The build downloads them from crates.io, checked against the checksums in
   `Cargo.lock`.
-- **Build tools:** the CI image pins its base image by digest and checks cargo-deny, cargo-audit
-  and gitleaks against SHA-256 checksums; GitHub Actions are pinned by commit SHA. The `CI` and
-  `PR title` workflows get a read-only token or none; the Scorecard job also gets
-  `security-events: write` and `id-token: write`, to upload its results to code scanning and
-  publish them.
+- **Build tools:** the CI image pins its base image by digest and checks cargo-deny, cargo-audit,
+  gitleaks and helm against SHA-256 checksums (jq comes from Debian's signed packages); GitHub
+  Actions are pinned by commit SHA. The `CI` and `PR title` workflows get a read-only token or
+  none; the Scorecard job also gets `security-events: write` and `id-token: write`, to upload its
+  results to code scanning and publish them.
 - **Secrets in the repository:** gitleaks scans the full history in CI.
 
 The threat model of the controller is decided for v0.1, which only proposes, in [0006. Propose

@@ -5,9 +5,11 @@ controller that detects failing workloads: it is meant to take the incidents kau
 them again on the live objects, and propose one remediation from a closed list (v0.1), and later
 apply two of them, off by default and only for workloads that opt in (v0.2).
 
-Status as of 2026-11-24: **in development, not released.** The repository holds a skeleton: a binary
+Status as of 2026-11-25: **in development, not released.** The repository holds a skeleton: a binary
 that prints its version, a decision library, the live reads that feed it and the library of its
-record, which the binary does not call (nothing running reads a cluster), the CI checks, the
+record, which the binary does not call (nothing running reads a cluster), a Helm chart that CI
+lints and renders but that cannot be installed until the binary has a `run` command, the CI
+checks, the
 community files and the first ADRs (scope, language and license, English, the name, the
 publication checklist, the security model, the
 decider). The scope and positioning are decided ([0001](adr/0001-scope-and-positioning.md)), after a
@@ -40,8 +42,9 @@ work.
   linux/amd64 (linux/arm64 too once the repository is public); Gitea Actions (linux/arm64) checks
   `main` after each sync and once a week.
 - **Dependency updates:** Dependabot on GitHub, weekly, for Cargo, GitHub Actions, and the `rust`
-  image together with `rust-toolchain.toml`. By hand: the three tools pinned by `ARG` in the
-  `Dockerfile` and the digest of the distroless image of its `runtime` target.
+  image together with `rust-toolchain.toml`. By hand: the four tools pinned by `ARG` in the
+  `Dockerfile` (cargo-deny, cargo-audit, gitleaks and helm) and the digest of the distroless
+  image of its `runtime` target.
 - **Changelog:** [`CHANGELOG.md`](../CHANGELOG.md), in the Keep a Changelog format.
 - **Deploy:** none from this repository.
 - **Secrets:** none needed to build or test. CI uses the automatic job token.
