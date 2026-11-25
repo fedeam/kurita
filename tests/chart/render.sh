@@ -104,8 +104,8 @@ READER_RULES='[{"apiGroups": ["kurita.fedeam.com"], "resources": ["remediations"
 
 # The "Never" list, over every rule bound to kurita's ServiceAccount (stdin: the documents). Each
 # output line is a broken rule.
-# shellcheck disable=SC2016 # a jq program, not shell
-NEVER='
+NEVER=$(
+  cat <<'JQ'
   def workloads: ["pods", "deployments", "replicasets", "jobs", "statefulsets", "daemonsets",
     "cronjobs", "replicationcontrollers", "persistentvolumeclaims", "horizontalpodautoscalers"];
   def writes: ["create", "update", "patch", "delete", "deletecollection"];
@@ -131,7 +131,9 @@ NEVER='
       then "a Lease rule without exactly one resourceNames" else empty end),
     (if ($r.resources | index("leases")) and ($r.verbs | any(. != "get" and . != "patch"))
       then "a verb on the Lease other than get and patch" else empty end)
-  | "\($role): \(.)"'
+  | "\($role): \(.)"
+JQ
+)
 
 # expected_objects SCOPE REPLICAS NP FULLNAME NAMESPACE...: Kind|namespace|name of every object,
 # sorted.
@@ -200,10 +202,9 @@ check_render() {
   local name=$1 scope=$2 replicas=$3 np=$4 markers=$5 list=$6
   local out="$WORK/render-$name" since=$FAILURES ns
   local values=(--set "rbac.scope=$scope")
-  local IFS=,
-  # shellcheck disable=SC2206 # split on commas on purpose
-  local namespaces=($list) marker_list=($markers)
-  unset IFS
+  local namespaces=() marker_list=()
+  IFS=, read -r -a namespaces <<<"$list"
+  IFS=, read -r -a marker_list <<<"$markers"
   if [ "$scope" = namespaced ]; then values+=(--set "rbac.namespaces={$list}"); fi
   if [ "$replicas" = 2 ]; then values+=(--set replicaCount=2); fi
   if [ "$np" = on ]; then values+=("${NP_ON[@]}"); fi
@@ -385,17 +386,17 @@ check_render() {
 
 # --- Lint ---------------------------------------------------------------------------------------
 
-LINT_FULL="--set rbac.scope=cluster --set replicaCount=2 --set networkPolicy.enabled=true"
-LINT_FULL="$LINT_FULL --set networkPolicy.apiServer.cidrs={192.0.2.1/32}"
-for values in "--set rbac.scope=cluster" \
-  "--set rbac.scope=namespaced --set rbac.namespaces={team-a}" "$LINT_FULL"; do
-  # shellcheck disable=SC2086 # split on spaces on purpose
-  if "$HELM" lint --strict "$CHART" $values >"$WORK/lint" 2>&1; then
-    ok "helm lint --strict $values"
+# lint ARGS...: helm lint --strict of the chart with ARGS.
+lint() {
+  if "$HELM" lint --strict "$CHART" "$@" >"$WORK/lint" 2>&1; then
+    ok "helm lint --strict $*"
   else
-    fail "helm lint --strict $values: $(cat "$WORK/lint")"
+    fail "helm lint --strict $*: $(cat "$WORK/lint")"
   fi
-done
+}
+lint --set rbac.scope=cluster
+lint --set rbac.scope=namespaced --set 'rbac.namespaces={team-a}'
+lint --set rbac.scope=cluster --set replicaCount=2 "${NP_ON[@]}"
 # A bare helm lint is not checked: lint renders in lint mode, where fail is logged as [INFO] and
 # does not fail the lint (Helm 3.16.1). helm template refuses (below).
 
