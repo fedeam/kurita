@@ -142,20 +142,33 @@ and the claimed names, and returns a `Slot` that borrows the ledger mutably.
 gives a `Create`: no method takes a `Decision` made elsewhere, and the mapping is not exported. So
 a decision made from counts read earlier (`Ledger::budget_for`, which stays for reading) or under
 another slot cannot be recorded, and no second decision reads the counts while a create is in
-flight. `Ledger` is not `Clone`, so one ledger gives one slot at a time. A `Create` dropped
-without a result counts as an unknown result.
+flight. `Ledger` is not `Clone`, so one ledger gives one slot at a time.
+
+The record counts from the moment `Slot::decide` returns its `Create`: the ledger holds it as an
+unknown result at the slot's `now`, and `commit` replaces that entry with what the answer says
+(below). Whatever the caller does with the `Create`, commit, drop or `std::mem::forget`, which
+runs no code, the room is spent. A `Create` never committed costs, when its decision spends, a
+slot of the namespace's and the cluster's hour and of the fingerprint's 6 hours, and, whatever
+its decision, an entry in the cap's count until the next term's list, which counts the record by
+its `creationTimestamp` if it was created and not at all if it was not.
 
 `Slot::decide` also refuses, with `NamespaceDiffers` or `TargetDiffers`, an Incident whose
 namespace is not the context's or whose object's UID is not the target's.
 
-What the types do not enforce: `Ledger::from_list` called twice on the same list gives two
-independent ledgers, each with its own slot, as a clone would. The wiring builds one ledger per
+What the types do not enforce: two walks of the same list (`ListReader` or `Ledger::from_list`)
+give two independent ledgers, each with its own slot, as a clone would. The wiring builds one ledger per
 term, after it holds the Lease, and decides only through it.
 
 ## The ledger
 
-`Ledger::from_list` reads one complete list of Remediations, made at the start of the holder's
-term, into compact entries: the namespace, name and `creationTimestamp`, which the API server
+A `ListReader` walks one list of Remediations, made at the start of the holder's term, one item
+at a time (`read`), so the wiring can read the list page by page and drop each page once read;
+the pages come from the network, so the walk is fed, not an iterator over the whole list. When
+the last page is read, `complete` gives the `Ledger` or, without one, `Unledgered`: why
+(`NoLedger`) and the sweep's selection from a list too long (below). When a page fails or the
+wiring stops early, `incomplete` gives `NoLedger::Incomplete`. `Ledger::from_list` and
+`sweep_too_long` are the same walk over a list held whole. The walk reads items into compact
+entries: the namespace, name and `creationTimestamp`, which the API server
 sets, are required; the action, fingerprint, UID and `resourceVersion` are read leniently. During
 the term the ledger adds kurita's own creates and removes its own deletes.
 
@@ -185,8 +198,8 @@ is 500 or more, `reserve` returns `AtCap` and nothing is created.
 | Result | The ledger |
 |---|---|
 | Created | An entry at the later of the server's `creationTimestamp` and the slot's `now`, with the UID and `resourceVersion` it returned |
-| `AlreadyExists` | The name is claimed and the record is not counted this term |
-| Unknown (a timeout, a reset) | An entry at `now`, counted when the decision spends; the Incident is decided for the term, and the next term's list corrects the count |
+| `AlreadyExists` | The entry is removed, the name is claimed, and the record is not counted this term |
+| Unknown (a timeout, a reset), or no commit | The entry counted since `Slot::decide`, at `now`, which spends when the decision spends; the Incident is decided for the term, and the next term's list corrects the count |
 
 An answer dated before `now` (a server whose clock is behind kurita's, or one that lies) would
 otherwise free the budget early and let the sweep take the record young; at the later of the two,
@@ -201,28 +214,45 @@ the record spends at least as long as by the server's clock. After a restart the
 | Names claimed by others, per term | 500 (`MAX_CLAIMED`) | kausa's bound on Incidents, below |
 | One entry | 1,024 bytes (`ENTRY_BYTES`) | The sizes of the types, below |
 | Deletes from a list too long for a ledger, per pass | 500 (`SWEEP_BATCH`) | The cap's size: passes bring the count back under it |
+| One delete a sweep returns | 576 bytes (`DELETION_BYTES`) | The sizes of the types, below |
 
 - `MAX_CLAIMED`: kausa creates at most 500 Incidents in any 6 hours per process, and a claimed
   name is kept until its Incident is 6 hours old. Past it, `reserve` returns `ClaimedFull`.
 - `ENTRY_BYTES`: three times the key and value (a node of the map is at least 5 of 11 full, and
   the internal nodes add less than half a leaf), plus a namespace of 63 bytes, a name of 253 and a
-  `resourceVersion` of 64, rounded up. A candidate of `sweep_too_long` holds the same strings and
-  fits the same bound.
+  `resourceVersion` of 64, rounded up. A candidate of the long list's selection holds the same
+  strings and fits the same bound.
+- `DELETION_BYTES`: twice a `Deletion`'s inline size of 88 bytes (a `Vec` grown by doubling
+  holds at most twice what it uses), plus the same strings, rounded up.
 
 The entries never number more than 2,000: a longer list gives no ledger, and while the count is
-500 or more nothing is created. To them come the 500 claimed names, counted at an entry's size
-though smaller, so the ledger holds at most (2,000 + 500) × 1,024 = 2,560,000 bytes.
-`sweep_too_long` keeps at most 500 candidates of the same size while it walks a list, 512,000
-bytes. Counted together, though no ledger exists while it runs: 3,072,000 bytes, about 2.9 MiB,
-0.14% of 2 GiB. The bound is computed, not measured; a test pins one entry's and one candidate's
-size against `ENTRY_BYTES`. The list the wiring reads is not counted here (see "Not verified").
+500 or more nothing is created, a create counted from `Slot::decide` included. So:
+
+| Part | At most | Bytes |
+|---|---|---|
+| The walk (`ListReader`) | 2,000 entries and 500 candidates | 2,560,000 |
+| The ledger | 2,000 entries and 500 claimed names, counted at an entry's size though smaller | 2,560,000 |
+| What `Ledger::sweep` returns | 2,000 deletes, one per entry | 1,152,000 |
+| `Ledger::sweep`'s sorted candidates, borrowed | 2,000 of 48 bytes | 96,000 |
+| What a list that gives no ledger returns | 500 from `sweep_too_long` and 2,000 from `sweep_by_age` | 1,440,000 |
+
+The walk's entries move to the ledger and its candidates go when it ends, and one ledger lives at
+a time. The peak is the ledger while it sweeps: 2,560,000 + 1,152,000 + 96,000 = 3,808,000 bytes,
+about 3.6 MiB, 0.18% of 2 GiB. A walk that also gathers `sweep_by_age`'s selection page by page,
+for a list that turns out to give no ledger, holds at most 2,560,000 + 1,152,000 = 3,712,000, and
+a list that gave none at most 512,000 + 1,440,000. The bound is computed, not measured; a test
+pins one entry's, one candidate's and one delete's size against `ENTRY_BYTES` and
+`DELETION_BYTES`, and the totals. One page of the list the wiring reads is not counted here (see
+"Not verified").
 
 ### When there is no ledger
 
 A list that is incomplete, longer than 2,000 items, or with an item that lacks its namespace,
 name or `creationTimestamp`, or two items of the same name, gives no ledger (`NoLedger`): nothing
 is decided in that pass. A complete list longer than 2,000 items still gives the sweep's
-selection (`sweep_too_long`, below), so that passes bring the count back under the cap.
+selection (`Unledgered::sweep`, or `sweep_too_long`, below), so that passes bring the count back
+under the cap. The next pass lists again and builds the term's ledger from that list: one ledger
+per term means one at a time, not one attempt per term.
 
 ## The sweep
 
@@ -236,8 +266,8 @@ It never selects a record younger than 6 hours, one exactly 6 hours old, or one 
 `now`, and only records whose UID and `resourceVersion` are known. Ties of age are broken by
 namespace and name, so the selection does not depend on the list's order.
 
-`sweep_too_long(listing, now)` is the sweep from a complete list of more than 2,000 items, which
-gives no ledger: the oldest records more than 6 hours old, at most 500 (`SWEEP_BATCH`), by the
+`sweep_too_long(listing, now)`, the same as a `ListReader`'s `Unledgered::sweep`, is the sweep
+from a complete list of more than 2,000 items, which gives no ledger: the oldest records more than 6 hours old, at most 500 (`SWEEP_BATCH`), by the
 same guards and the same order. It selects nothing from an incomplete list, which is not the
 whole view, or from a list of 2,000 items or fewer, whose ledger sweeps. It counts an item it
 cannot read in the list's length and never selects it.
@@ -245,7 +275,9 @@ cannot read in the list's length and never selects it.
 `sweep_by_age(items, days, now)` is the sweep from any list that gave no ledger: only the items
 `remediations.days` old or more that carry their namespace, name, `creationTimestamp`, UID and
 `resourceVersion`, at most 2,000. Never "the oldest", which needs the whole view. From a list too
-long, it and `sweep_too_long` can select the same record; the second delete finds it gone.
+long, it and `sweep_too_long` can select the same record; the second delete finds it gone. It
+looks at each item alone, so the wiring can call it on each page and stop at 2,000 in all; a test
+checks that page by page it selects what it selects from the whole list.
 
 ## What a writer of Remediations can stop
 
@@ -264,12 +296,18 @@ make kurita stop deciding, in every namespace, in three ways. kausa still notifi
   terms for as long as the writer goes on.
 - **A list over 2,000:** until its records pass 6 hours, and then for the passes that
   `sweep_too_long` needs to bring the list to 2,000 or fewer, 500 a pass, after which the cap's
-  case applies. A writer that keeps more than 2,000 records younger than 6 hours, one every 10.8
-  seconds, holds it for as long as it goes on. How often a pass lists is the wiring's.
+  case applies. A list of N items needs ⌈(N − 2,000) / 500⌉ passes before a ledger exists: 1 at
+  2,001, 6 at 5,000, 36 at 20,000. So the silence is 6 hours plus those passes times the interval
+  between passes, and N has no bound but a ResourceQuota (below). This is this page's reading:
+  0008 says "until enough of them pass 6 hours for the sweep to free a slot" and does not speak of
+  lists over 2,000. A writer that keeps more than 2,000 records younger than 6 hours, one every
+  10.8 seconds, holds it for as long as it goes on. How often a pass lists is the wiring's.
 - **500 claimed names:** the create of each of those Incidents answers `AlreadyExists`, so kurita
   proposes nothing for them; past 500, `reserve` returns `ClaimedFull` until the oldest claimed
   Incident is 6 hours old, which frees its name, or the term ends: the next term's list holds those
-  records as listed. It needs 500 Incidents in a term, as many as kausa creates in 6 hours.
+  records as listed. It needs 500 Incidents in a term, as many as kausa creates in 6 hours; but
+  0008 bounds no writer of Incidents, so a principal that writes Incidents and Remediations in a
+  namespace fills the 500 claimed names in minutes.
 
 A ResourceQuota on `count/remediations.kurita.fedeam.com` in N, an option of the operator's that
 kurita does not install, bounds how many records N holds, kurita's own creates there included. So
@@ -288,8 +326,9 @@ count every namespace, so it bounds neither by itself (0008's trust statement; n
   `creationTimestamp`, gives no ledger: nothing is decided this term. A record dated after `now`
   (clock skew) counts in every window and is never swept.
 - A list longer than 2,000 items gives no ledger and no decisions in that pass; from such a view,
-  if complete, the sweep selects the oldest records older than 6 hours, at most 500 a pass, so
-  the silence lasts until they pass 6 hours, as 0008 says of the cap.
+  if complete, the sweep selects the oldest records older than 6 hours, at most 500 a pass. So the
+  silence lasts until they pass 6 hours and then ⌈(N − 2,000) / 500⌉ passes more, longer than
+  0008 says of the cap ("What a writer of Remediations can stop", above).
 - kurita's own create counts at the later of the answer's `creationTimestamp` and the slot's
   `now`, within the term; the next term's list counts it by `creationTimestamp`.
 - `proposedAt` is kurita's clock, not clamped.
@@ -320,10 +359,15 @@ count every namespace, so it bounds neither by itself (0008's trust statement; n
   in every window and is never swept until `now` passes it. kurita's own creates within a term
   are on the safe side either way (above). The library takes `now` as an argument: where it comes
   from, and whether the skew against the API server is checked, is the wiring's to settle.
-- **The list the wiring holds.** `from_list` and the sweeps take `&Value`s, so the caller holds
-  the whole list, and `metadata` has no bound (annotations up to 256 KiB, an object up to about
-  1.5 MiB): a writer of Remediations can make that list hundreds of MiB. The memory above
-  excludes it. The wiring must page with `limit`, stop at a count, or bound the bytes.
+- **The page the wiring holds.** A `ListReader` takes one item at a time and the wiring drops
+  each page once read, so what the wiring holds is one page; but `metadata` has no bound
+  (annotations up to 256 KiB, an object up to about 1.5 MiB), so a writer of Remediations can make
+  one page large. The memory above excludes it. The wiring must still bound the size of one page:
+  its `limit`, and the bytes of a response. Stopping the walk early gives `Incomplete`, from which
+  nothing is swept but by age.
+- **A list over 2,000 in 0008.** 0008's text does not cover the silence of a list over 2,000
+  (above) and is to be amended in a change of its own; the interval between passes while the
+  list is too long is the wiring's to settle.
 - **The context of a decision that names no object.** For `none`, `needs-human`,
   `raise-memory-limit` and `set-image-pull-policy` the `Decision` carries neither namespace nor
   object, so the mapping cannot tell a context built for another Incident; it asks only for an
