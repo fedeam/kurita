@@ -31,10 +31,12 @@ date with you. There is no bug bounty and no guaranteed time to a fix.
 **Status as of 2026-11-25: nothing runs yet.** The binary prints its version or a short help and
 exits; it reads no file, no environment variable and no cluster, opens no connection and writes
 nothing but that text. The library holds the strict parse of one of kausa's Incidents
-([Reading incidents](docs/reference/reading-incidents.md)), the code that reads one incident's
-objects from a cluster ([Live reads](docs/reference/live-reads.md)) and the record of a decision
-([The Remediation resource](docs/reference/remediation-resource.md)), but the binary calls none
-of them. There is no chart, no image is published and no permission is requested. The attack
+([Reading incidents](docs/reference/reading-incidents.md)), the source that lists and watches
+them ([The Incident source](docs/reference/incident-source.md)), the code that reads one
+incident's objects from a cluster ([Live reads](docs/reference/live-reads.md)), the record of a
+decision and the requests about it ([The Remediation
+resource](docs/reference/remediation-resource.md)), and the leader election on one Lease
+([Leader election](docs/reference/leader-election.md)), but the binary calls none of them. There is no chart, no image is published and no permission is requested. The attack
 surface today is the build and the supply chain:
 
 - **Dependencies:** the Kubernetes client `kube` (only its `client` feature, which also compiles
@@ -67,9 +69,10 @@ The permissions of v0.1, in short (the exact rules are in 0006, point 11):
   proposed and not accepted, adds `list` and `watch` on kausa's incidents, never on a workload.
   The live reads use `get` on all six and `list` on ReplicaSets only, in the incident's
   namespace, each request with a timeout and a byte cap and sent once, and each JSON value built
-  under a heap budget (`MAX_VALUE_BYTES`, 8 MiB). Sent once is enforced by the type: `read`, and
-  `RecordClient::new` for the requests about the record, take a `LiveClient`, which outside
-  `src/live_reads/` only `live_reads::client` builds, with kube's retry layer off
+  under a heap budget (`MAX_VALUE_BYTES`, 8 MiB). Sent once is enforced by the type: `read`,
+  `RecordClient::new` for the requests about the record, and `Source::new` for the list and the
+  watch of the Incidents take a `LiveClient`, which outside `src/live_reads/` only
+  `live_reads::client` builds, with kube's retry layer off
   ([Live reads](docs/reference/live-reads.md)). Every request any test makes them send to a fake
   API server is checked against these permissions.
 - **Writes:** core Events (`create`), its own Lease, patched only by the leader election
