@@ -67,7 +67,8 @@ pub struct Family {
 
 /// The reasons of `kurita_incidents_ignored_total`: an Incident set aside with no decision. The
 /// ledger's two (ADR 0008 points 3 and 8), the parse's six in [`Reason::ALL`]'s order (point 1),
-/// and the source's `too-large`, a watch line over its cap that is never parsed.
+/// and the source's `too-large`, a watch line or a list item over 4 MiB, over the heap budget of
+/// one JSON value, or nested past the source's `MAX_DEPTH`.
 pub const IGNORED_REASONS: &[&str] = &[
     "too-old",
     "at-cap",
