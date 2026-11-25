@@ -28,13 +28,15 @@ date with you. There is no bug bounty and no guaranteed time to a fix.
 
 ## Threat model
 
-**Status as of 2026-11-24: nothing runs yet.** The binary prints its version or a short help and
+**Status as of 2026-11-25: nothing runs yet.** The binary prints its version or a short help and
 exits; it reads no file, no environment variable and no cluster, opens no connection and writes
 nothing but that text. The library holds the code that reads one incident's objects from a
 cluster ([Live reads](docs/reference/live-reads.md)) and the record of a decision
 ([The Remediation resource](docs/reference/remediation-resource.md)), but the binary calls
-neither. There is no chart, no image is published and no permission is requested. The attack
-surface today is the build and the supply chain:
+neither. No image is published. The chart in `charts/kurita` states the permissions v0.1 would
+request ([Helm chart](docs/reference/helm-chart.md#permissions)), but it is not installable: its
+Deployment runs a `run` command the binary does not have. The attack surface today is the build
+and the supply chain:
 
 - **Dependencies:** the Kubernetes client `kube` (only its `client` feature, which also compiles
   in kube-client's kubeconfig reader with its exec-plugin authentication and tokio's runtime,

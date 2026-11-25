@@ -20,15 +20,16 @@ again on the live objects and **propose** a remediation from a closed list (v0.1
 **apply** two of them, off by default and only for workloads that opt in (v0.2). Open source,
 `MIT OR Apache-2.0`. Maintainer: FedeAM (GitHub: `fedeam`).
 
-**Status as of 2026-11-24: a repository skeleton.** The binary prints its version or a short help
+**Status as of 2026-11-25: a repository skeleton.** The binary prints its version or a short help
 and exits; a decision library, the live reads that feed it and the library of its record exist,
 which the binary does not call. Nothing running reads a cluster, nothing is proposed or applied,
-there is no chart (only the Remediation's schema, which the chart will include), no image is
-published and no release exists. The scope and positioning are decided
-([0001](docs/adr/0001-scope-and-positioning.md)), and so are the security model and action catalog
-of v0.1, which only proposes ([0006](docs/adr/0006-security-model-and-action-catalog.md)), and
-the decider, the rules table alone with no model and no action marked for execution
-([0007](docs/adr/0007-the-decider.md)); execution is not decided, and the contract with kausa in
+the chart in `charts/kurita` renders but is not installable (its Deployment runs a `run` command
+the binary lacks), no image is published and no release exists. The scope and positioning are
+decided ([0001](docs/adr/0001-scope-and-positioning.md)), and so are the security model and
+action catalog of v0.1, which only proposes
+([0006](docs/adr/0006-security-model-and-action-catalog.md)), and the decider, the rules table
+alone with no model and no action marked for execution ([0007](docs/adr/0007-the-decider.md));
+execution is not decided, and the contract with kausa in
 [Architecture](docs/explanation/architecture.md) has no accepted ADR yet: it is proposed in
 [0008](docs/adr/0008-contract-with-kausa.md), not accepted. The other accepted ADRs
 are about the language, the license, the language of the docs, the name and the publication
@@ -96,7 +97,8 @@ does not call yet), each with its unit tests: the core's are in `src/decision/te
 `src/decision/tests/`, the live reads' in `src/live_reads/tests.rs`, and their memory bound in
 `tests/memory.rs`, and the record's in `src/remediation/tests.rs` and `src/remediation/tests/`,
 which read the schema in `charts/kurita/files/`. `tests/cases/` holds the frozen measurement cases
-of [0007](docs/adr/0007-the-decider.md), which the build does not read.
+of [0007](docs/adr/0007-the-decider.md), which the build does not read. The chart is
+`charts/kurita`, checked by `tests/chart/render.sh` ([Helm chart](docs/reference/helm-chart.md)).
 
 ## Verification (same as CI)
 
@@ -108,14 +110,19 @@ gitleaks git --redact .
 cargo fmt --all -- --check
 cargo deny --locked check
 cargo audit
+helm lint --strict charts/kurita --set rbac.scope=cluster
+helm lint --strict charts/kurita --set rbac.scope=namespaced --set 'rbac.namespaces={team-a}'
+tests/chart/render.sh
 cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked --all-features
 docker build --target ci .
 ```
 
-**Difference from kausa:** there is no `helm lint` and no `promtool` step, because kurita has no
-chart, no alerting rules and no metrics yet. They come back with the v0.1 chart, in the same change
-that adds it. The image is `docker build --target runtime .`; it only runs `kurita --version`.
+**Difference from kausa:** there is no `promtool` step, because kurita has no alerting rules and
+no metrics yet; it comes back with them. The chart's checks are `helm lint --strict` in each scope
+and `tests/chart/render.sh` (helm and jq, no cluster); a bare `helm lint` passes a chart whose
+`fail` refuses the values, so the script renders with `helm template` instead. There is no kind
+test. The image is `docker build --target runtime .`; it only runs `kurita --version`.
 
 The checks that run no code from the crate or its dependencies come first: clippy and the tests
 compile and run build scripts, procedural macros and tests, which could tamper with whatever runs

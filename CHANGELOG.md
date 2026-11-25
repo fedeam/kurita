@@ -50,3 +50,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   500 names claimed by others are kept per term; kurita's own create counts at the later of its
   `creationTimestamp` and kurita's clock within the term; and a create whose answer is not known,
   or is a refusal, spends for the term.
+- The Helm chart of v0.1 in `charts/kurita`, not installable until the binary has a `run`
+  command: the Remediation CustomResourceDefinition with its schema file and its reader
+  ClusterRole aggregated to `view`, the Lease and its Role, the permissions of ADR 0006 point 11
+  and ADR 0008 point 7 in a required `rbac.scope` (`cluster` or `namespaced`), the Deployment, a
+  metrics Service, a PodDisruptionBudget with two replicas and an optional NetworkPolicy, with
+  every value checked when it renders ([Helm chart](docs/reference/helm-chart.md)).
+  `tests/chart/render.sh` checks the render, and the `ci` target installs helm and jq and runs
+  `helm lint --strict` in both scopes and that script.

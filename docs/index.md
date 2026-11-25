@@ -25,8 +25,9 @@ work.
 ## Key facts
 
 - **What it is:** a Rust project, one static binary for linux/amd64 and linux/arm64. The
-  `Dockerfile` builds a minimal non-root image of it; no image is published. No chart yet: only
-  the Remediation's schema, which the chart will include.
+  `Dockerfile` builds a minimal non-root image of it; no image is published. A Helm chart in
+  `charts/kurita`, checked in CI but not installable until the binary has a `run` command
+  ([Helm chart](reference/helm-chart.md)).
 - **URL:** none: kurita is meant to run in its users' clusters.
 - **Repository:** [`fedeam/kurita`](https://github.com/fedeam/kurita) on GitHub, private as of
   2026-11-24. A private copy on the maintainer's Gitea instance runs the arm64 CI.
@@ -65,6 +66,8 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   incident, with which permissions and bounds.
 - [The Remediation resource](reference/remediation-resource.md): the record kurita writes for
   every outcome, its schema and CEL rules, and how the proposal budget is counted from it.
+- [Helm chart](reference/helm-chart.md): the chart's values, objects and permissions, what an
+  uninstall deletes, and why it is not installable yet.
 - [Why kurita is a separate project](explanation/why-a-separate-project.md): why remediation does
   not live inside kausa.
 - [Security policy](../SECURITY.md): reporting, the threat model today, and the design
@@ -89,3 +92,5 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   cases](research/2026-11-24-decider-measurement.md).
 - [2026-11-24 — Repository setup](journal/2026-11-24-repository-setup.md): what was set up first
   and what is pending.
+- [2026-11-25 — The Helm chart](journal/2026-11-25-helm-chart.md): the chart of v0.1 and its
+  render test.
