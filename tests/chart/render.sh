@@ -632,15 +632,25 @@ has_line() {
   for line in "$@"; do grep -qxF -- "$line" "$file" || fail "$name: lacks the line '$line'"; done
 }
 
+# The lines over 100 characters, built in pieces.
+SCOPE_CLUSTER="Scope: cluster (rbac.scope=cluster). kurita reads kausa's Incidents,"
+SCOPE_CLUSTER+=" the workloads they name,"
+NO_RUN="The binary has no run command yet, which this Deployment runs:"
+NO_RUN+=" until a release of kurita adds it,"
+SCOPE_NAMESPACED="Scope: namespaced (rbac.scope=namespaced). kurita reads kausa's Incidents,"
+SCOPE_NAMESPACED+=" the workloads they"
+STANDBY="$NAMESPACE/kurita-leader proposes. The other is a standby that takes over if it stops."
+STANDBY+=" See the holder with:"
+
 since=$FAILURES
 notes "$WORK/notes-cluster" --set rbac.scope=cluster
 has_line notes/cluster "$WORK/notes-cluster" \
-  'Scope: cluster (rbac.scope=cluster). kurita reads kausa'"'"'s Incidents, the workloads they name,' \
+  "$SCOPE_CLUSTER" \
   '  kubectl get remediations -A' \
   "  kubectl -n $NAMESPACE get lease kurita-leader -o jsonpath='{.spec.holderIdentity}'" \
   "$NAMESPACE/kurita-leader proposes. See the holder with:" \
   '7 days old or more (remediations.days):' \
-  'The binary has no run command yet, which this Deployment runs: until a release of kurita adds it,'
+  "$NO_RUN"
 grep -q 'standby' "$WORK/notes-cluster" && fail "notes/cluster: names a standby with one replica"
 grep -q -- '-n team' "$WORK/notes-cluster" && fail "notes/cluster: names a namespace"
 check_text notes/cluster "$WORK/notes-cluster"
@@ -650,11 +660,11 @@ since=$FAILURES
 notes "$WORK/notes-namespaced" --set rbac.scope=namespaced --set "rbac.namespaces={$NAMESPACES}" \
   --set replicaCount=2 --set remediations.days=1
 has_line notes/namespaced "$WORK/notes-namespaced" \
-  'Scope: namespaced (rbac.scope=namespaced). kurita reads kausa'"'"'s Incidents, the workloads they' \
+  "$SCOPE_NAMESPACED" \
   '  team-a' '  team-b' '  team-c' \
   '  kubectl get remediations -n team-a' '  kubectl get remediations -n team-b' \
   '  kubectl get remediations -n team-c' \
-  "$NAMESPACE/kurita-leader proposes. The other is a standby that takes over if it stops. See the holder with:" \
+  "$STANDBY" \
   '1 day old or more (remediations.days):'
 grep -q -- 'remediations -A' "$WORK/notes-namespaced" &&
   fail "notes/namespaced: names every namespace"
