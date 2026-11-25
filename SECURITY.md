@@ -30,10 +30,11 @@ date with you. There is no bug bounty and no guaranteed time to a fix.
 
 **Status as of 2026-11-24: nothing runs yet.** The binary prints its version or a short help and
 exits; it reads no file, no environment variable and no cluster, opens no connection and writes
-nothing but that text. The library holds the code that reads one incident's objects from a
-cluster ([Live reads](docs/reference/live-reads.md)) and the record of a decision
-([The Remediation resource](docs/reference/remediation-resource.md)), but the binary calls
-neither. There is no chart, no image is published and no permission is requested. The attack
+nothing but that text. The library holds the strict parse of one of kausa's Incidents
+([Reading incidents](docs/reference/reading-incidents.md)), the code that reads one incident's
+objects from a cluster ([Live reads](docs/reference/live-reads.md)) and the record of a decision
+([The Remediation resource](docs/reference/remediation-resource.md)), but the binary calls none
+of them. There is no chart, no image is published and no permission is requested. The attack
 surface today is the build and the supply chain:
 
 - **Dependencies:** the Kubernetes client `kube` (only its `client` feature, which also compiles
@@ -77,9 +78,10 @@ The permissions of v0.1, in short (the exact rules are in 0006, point 11):
 
 ## Design commitments
 
-These are commitments of the design, not properties of code: a decision library, the live reads
-that feed it and the library of its record exist, which the binary does not call, so nothing
-running reads a cluster. They are fixed: they come from invariants the maintainer approved with
+These are commitments of the design, not properties of code: a decision library, the parse of
+kausa's Incidents and the live reads that feed it, and the library of its record exist, which the
+binary does not call, so nothing running reads a cluster. They are fixed: they come from
+invariants the maintainer approved with
 the plan that created the repository. For v0.1, which only proposes, the mechanisms are decided in
 [0006](docs/adr/0006-security-model-and-action-catalog.md) and, for the decider and what it
 receives, in [0007](docs/adr/0007-the-decider.md), except the record that carries what kurita

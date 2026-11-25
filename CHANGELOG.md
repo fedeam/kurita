@@ -50,3 +50,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   500 names claimed by others are kept per term; kurita's own create counts at the later of its
   `creationTimestamp` and kurita's clock within the term; and a create whose answer is not known,
   or is a refusal, spends for the term.
+- The reading of kausa's Incidents, as a library nothing runs before
+  [ADR 0008](docs/adr/0008-contract-with-kausa.md) is accepted: a strict parse of one Incident
+  into the decision core's incident, the names the live reads need and the record's context, or a
+  reason from a closed list to ignore it, with every bound and vocabulary of kausa's ADR 0028
+  copied and pinned, the name rule, the rules across fields and the count of unknown fields; and
+  the rate of one log line a minute per reason ([Reading
+  incidents](docs/reference/reading-incidents.md)). It adds no dependency.
+- ADR 0008 point 1 states the exact form of the Incident's times, that `deployment` is present
+  exactly for `D014` with its bounds, and that a `firstSeen` at or after 2286-11-20T17:46:40Z
+  gives no name.
