@@ -1615,3 +1615,33 @@ fn a_proposal_with_a_reason_gives_no_event() {
     assert_eq!(check(&body["spec"]), Err(Rule::ReasonOnlyWithoutProposal));
     assert_no_event(&body, "reason");
 }
+
+/// The input is the body kurita sent: the same Remediation read back from the API server, with
+/// the fields the server adds, gives no Event, so the caller passes the body it sent.
+#[test]
+fn a_remediation_read_back_from_the_api_server_gives_no_event() {
+    let sent = inspect_example();
+    assert!(proposed_event(&sent, event_time()).is_some());
+    let server: [(&str, Tamper); 6] = [
+        ("uid", |b| {
+            b["metadata"]["uid"] = json!("0b0b0b0b-0b0b-0b0b-0b0b-0b0b0b0b0b0b");
+        }),
+        ("resourceVersion", |b| {
+            b["metadata"]["resourceVersion"] = json!("12345")
+        }),
+        ("generation", |b| b["metadata"]["generation"] = json!(1)),
+        ("creationTimestamp", |b| {
+            b["metadata"]["creationTimestamp"] = json!("2026-11-24T00:00:05Z");
+        }),
+        ("managedFields", |b| {
+            b["metadata"]["managedFields"] = json!([{"manager": "kurita", "operation": "Update"}]);
+        }),
+        ("status", |b| b["status"] = json!({})),
+    ];
+    let mut read_back = sent.clone();
+    for (what, add) in server {
+        add(&mut read_back);
+        assert_no_event(&changed(&sent, add), what);
+    }
+    assert_no_event(&read_back, "every field");
+}

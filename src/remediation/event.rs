@@ -193,6 +193,11 @@ pub fn event_name(incident: &IncidentName) -> String {
 /// whose `what` and `inspect.object.kind` are not a pair of [`INSPECT_COMMANDS`] gets none
 /// either: the schema admits any kind with every `what` but `node`, and the decision core makes
 /// only those pairs, so no command was written for the others.
+///
+/// The input is the body kurita sent, which the caller still holds when the create answers, not
+/// the object the API server stores: the root must hold exactly `apiVersion`, `kind`, `metadata`
+/// and `spec`, and `metadata` exactly `name` and `namespace`. So a Remediation read back from the
+/// API server, with its `uid`, `resourceVersion`, `managedFields` or `status`, gets no Event.
 pub fn proposed_event(record: &Value, time: Time) -> Option<Value> {
     check(record.get("spec")?).ok()?;
     event_body(record, time)

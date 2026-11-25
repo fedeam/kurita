@@ -17,7 +17,9 @@ answer, come with the wiring, which no release has before 0008 is accepted.
 - `remediation::proposed_event(record, time)`: from the JSON body that `record` returns for a
   Remediation's create, and the `Time` the caller passes, the JSON body of the Event's create, or
   `None`. It reads no clock: `time` is the caller's, the time of the Remediation's successful
-  create in the wiring.
+  create in the wiring. The input is the body kurita sent, which the caller still holds when the
+  create answers, not the object the API server stores: a Remediation read back from the API
+  server, with its `uid`, `resourceVersion`, `managedFields` or `status`, gets no Event.
 - `remediation::event_name(incident)`: the Event's name for the record of an Incident (below).
 
 The function parses the record again, strictly, rather than trusting it: the keys at each level
