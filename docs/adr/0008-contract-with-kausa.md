@@ -1052,9 +1052,9 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   each plus the frame being read (not measured; "The Incident source"). The pages rest on `limit`
   and `continue` on a list of a custom resource, which were never seen against an API server
   here: the tests fake the server. Nor was it seen whether an API server stores and serves back
-  an Incident nested deeper than 64 levels, which kurita ignores as `too-large` (the tests nest it in
-  `metadata.managedFields[0].fieldsV1`). Test: in kind, list more than 10 Incidents and count the
-  list requests; create a page of Incidents with about 1.5 MiB of `metadata` each, force a
+  an Incident nested deeper than 64 levels, which kurita ignores as `too-large` (the tests nest it
+  in `metadata.managedFields[0].fieldsV1`). Test: in kind, list more than 10 Incidents and count
+  the list requests; create a page of Incidents with about 1.5 MiB of `metadata` each, force a
   relist, and read kurita's peak memory; create an Incident nested 65 levels deep in
   `metadata.managedFields[0].fieldsV1` and read it back.
 - **That a `/status` write cannot change `metadata` or `spec`, and that root CEL rules run on
