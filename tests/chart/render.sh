@@ -478,6 +478,18 @@ one_field() {
   passed "$since" "$name"
 }
 ARGS_OF='.[] | select(.kind == "Deployment") | .spec.template.spec.containers[0].args'
+
+# Namespaces YAML would read as a number or a boolean stay strings in the arguments and in the
+# namespace of each Role and RoleBinding, in order and with their type.
+one_field ambiguous-namespaces "{args: [$ARGS_OF | . as \$a | range(length)
+  | select(\$a[.] == \"--namespace\") | \$a[. + 1] | [., type]], objects: [.[]
+  | select((.kind == \"Role\" or .kind == \"RoleBinding\") and .metadata.name == \"kurita\")
+  | [.kind, .metadata.namespace, (.metadata.namespace | type)]]}" \
+  '{"args": [["123", "string"], ["true", "string"], ["on", "string"]], "objects": [
+  ["Role", "123", "string"], ["Role", "true", "string"], ["Role", "on", "string"],
+  ["RoleBinding", "123", "string"], ["RoleBinding", "true", "string"],
+  ["RoleBinding", "on", "string"]]}' --set rbac.scope=namespaced \
+  --set-string 'rbac.namespaces={123,true,on}'
 IMAGE_OF='.[] | select(.kind == "Deployment") | .spec.template.spec.containers[0].image'
 DIGEST="sha256:$(printf '%064d' 0 | tr 0 a)"
 one_field days-1 "$ARGS_OF" "[\"run\", \"--leader-lease\", \"$NAMESPACE/kurita-leader\",
