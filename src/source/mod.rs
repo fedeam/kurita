@@ -140,8 +140,8 @@ pub enum Event {
         /// Its namespace and name, when the parse read both. Never for [`Ignore::TooLarge`].
         at: Option<(Namespace, ObjectName)>,
     },
-    /// A stream lists again from its first page: after `410`, a failed restart, a failure, a
-    /// retry, or an overflow. Not the first list of a stream.
+    /// A stream lists again from its first page: after `410`, a failed restart, a failed list, or
+    /// an overflow. Not a stream's first list, nor the list after a wait for `404` or `403`.
     Relisted,
     /// A stream's watch restarts from its last `resourceVersion`, after one that failed.
     Restarted,

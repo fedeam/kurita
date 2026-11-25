@@ -629,7 +629,6 @@ async fn not_installed_sends_nothing_for_the_retry_interval_then_one_list() {
         outcome.events,
         events(vec![
             (0, Event::State(State::NotInstalled)),
-            (60, Event::Relisted),
             (60, Event::State(State::Ready)),
         ])
     );
@@ -653,7 +652,6 @@ async fn forbidden_an_error_a_reset_and_a_timeout_each_wait_the_retry_interval()
         outcome.events,
         events(vec![
             (0, Event::State(State::Forbidden)),
-            (60, Event::Relisted),
             (60, Event::State(State::Failing)),
             (120, Event::Relisted),
             (180, Event::Relisted),

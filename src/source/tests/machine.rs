@@ -152,7 +152,7 @@ fn not_installed_waits_the_retry_interval_and_lists_again() {
     assert_eq!(run.ask(), None, "nothing sent before the interval");
     run.after(S);
     assert_eq!(run.ask(), list());
-    assert_eq!(run.notices(), [Event::Relisted]);
+    assert_eq!(run.notices(), [], "the list after a 404 is not a relist");
 }
 
 #[test]
@@ -165,6 +165,7 @@ fn forbidden_is_its_own_state_with_the_same_wait() {
     assert_eq!(run.ask(), None);
     run.after(S);
     assert_eq!(run.ask(), list());
+    assert_eq!(run.notices(), [], "the list after a 403 is not a relist");
 }
 
 #[test]
@@ -661,23 +662,11 @@ fn a_watch_silent_past_the_idle_limit_restarts() {
 #[test]
 fn the_watch_s_answer() {
     let cases = [
-        (
-            404,
-            Some(State::NotInstalled),
-            RETRY_INTERVAL,
-            list(),
-            Event::Relisted,
-        ),
-        (
-            403,
-            Some(State::Forbidden),
-            RETRY_INTERVAL,
-            list(),
-            Event::Relisted,
-        ),
-        (410, None, RESTART_WAIT, list(), Event::Relisted),
-        (500, None, RESTART_WAIT, watch(10), Event::Restarted),
-        (429, None, RESTART_WAIT, watch(10), Event::Restarted),
+        (404, Some(State::NotInstalled), RETRY_INTERVAL, list(), None),
+        (403, Some(State::Forbidden), RETRY_INTERVAL, list(), None),
+        (410, None, RESTART_WAIT, list(), Some(Event::Relisted)),
+        (500, None, RESTART_WAIT, watch(10), Some(Event::Restarted)),
+        (429, None, RESTART_WAIT, watch(10), Some(Event::Restarted)),
     ];
     for (status, state, wait, then, event) in cases {
         let mut run = Run::all();
@@ -695,7 +684,11 @@ fn the_watch_s_answer() {
         assert_eq!(run.ask(), None, "{status}");
         run.after(S);
         assert_eq!(run.ask(), then, "{status}");
-        assert_eq!(run.notices(), [event], "{status}");
+        assert_eq!(
+            run.notices(),
+            event.into_iter().collect::<Vec<_>>(),
+            "{status}"
+        );
     }
 }
 
@@ -715,10 +708,7 @@ fn not_installed_is_reached_from_any_state() {
     run.after(RETRY_INTERVAL);
     run.ask();
     run.answer(404);
-    assert_eq!(
-        run.notices(),
-        [Event::Relisted, Event::State(State::NotInstalled)]
-    );
+    assert_eq!(run.notices(), [Event::State(State::NotInstalled)]);
 }
 
 #[test]
@@ -952,11 +942,7 @@ fn the_state_of_every_stream_together() {
     }
     assert_eq!(
         run.notices(),
-        [
-            Event::Relisted,
-            Event::State(State::Forbidden),
-            Event::Relisted,
-            Event::State(State::Ready)
-        ]
+        [Event::State(State::Forbidden), Event::State(State::Ready)],
+        "the lists after a 404 and a 403 are not relists"
     );
 }

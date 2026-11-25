@@ -92,8 +92,11 @@ pub(crate) struct Stream {
     phase: Phase,
     serial: u64,
     state: StreamState,
-    /// Lists begun from their first page: every one after the first is a relist.
+    /// Lists begun from their first page: every one after the first is a relist, but the one
+    /// after a wait for `404` or `403`.
     lists: u64,
+    /// The stream waits for its list after `404` or `403`.
+    refusal: bool,
     /// The last `resourceVersion` read: the list's, an object's or a bookmark's.
     resource_version: Option<String>,
     /// The watch in flight, or the one to send, restarts one that failed.
@@ -209,6 +212,7 @@ impl Stream {
             serial: 0,
             state: StreamState::Starting,
             lists: 0,
+            refusal: false,
             resource_version: None,
             restarting: false,
             lines: Lines::new(MAX_LINE_BYTES),
@@ -236,7 +240,7 @@ impl Stream {
             }
             (Then::Page(token), _) => Request::List { token: Some(token) },
             (Then::List | Then::Watch { .. }, _) => {
-                if self.lists > 0 {
+                if self.lists > 0 && !self.refusal {
                     out.notices.push_back(Event::Relisted);
                 }
                 self.lists += 1;
@@ -251,6 +255,7 @@ impl Stream {
             Request::List { .. } => now + PAGE_TIMEOUT,
             Request::Watch { .. } => now + HEAD_TIMEOUT,
         };
+        self.refusal = false;
         self.serial += 1;
         self.phase = Phase::Asked {
             deadline,
@@ -264,6 +269,7 @@ impl Stream {
 
     /// The resource is gone (404), or kurita may not read it (403): the same wait, then a list.
     fn refused(&mut self, state: State, now: Instant) {
+        self.refusal = matches!(state, State::NotInstalled | State::Forbidden);
         self.state = StreamState::Is(state);
         self.restarting = false;
         self.wait(Some(now + RETRY_INTERVAL), Then::List);
