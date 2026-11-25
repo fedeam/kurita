@@ -610,23 +610,31 @@ nothing runs before 0008 is accepted, with no change to the binary.
 - **The list is read item by item:** `ListReader` is fed one item at a time, so the wiring can read
   the list page by page and drop each page. It gives the ledger or, from a complete list of more
   than 2,000 items, the 500 oldest records older than 6 hours to delete. In that case the silence
-  lasts 6 hours plus ⌈(N − 2,000) / 500⌉ passes, a reading of this page that 0008 does not cover
-  and that goes to a separate amendment.
+  lasts 6 hours plus ⌈(L − 2,000) / 500⌉ passes for a list of L records.
 - **Memory:** a peak of 3,808,000 bytes, about 3.6 MiB, while the ledger sweeps; computed from the
   sizes of the types, not measured. A walk holds at most 2,000 entries and 500 candidates, and no
   entries once the list has failed.
 - **Tested:** the ledger's cases of 0008 point 8, the schema read from its file and walked, the
   mapping against a hand-written table of what is allowed, randomized checks, and a walk of 5,000
   items that checks the walk's bound at every step. Mutants of the walk's bound (inserting after
-  the first failure, keeping the entries on failure) die.
+  the first failure, keeping the entries on failure) die. Every `pattern` of the schema is pinned
+  by its path and run, by hand-written strings, against the Rust validator that mirrors it.
 - **Found in review and fixed,** over three rounds with a judge and a security reader: a decision
   that could be recorded with counts read outside its slot; no sweep from a list too long; a
   create answered with a time before `now`, counted at that time; a create that did not count
   until committed; a list read whole; an unreadable item left out of the list's length; and the
-  walk's bound, which no test held.
+  walk's bound, which no test held. In the code review of the PR: the Incident's kind, never
+  compared with the target's, now compared through `Target::object_kind`; the patterns, which a
+  mutation could loosen with no test failing; and tests for a `now` that goes back and for the
+  Pod lists of `delete-evicted-pods`.
+- **Readings written into 0008,** which is `proposed` and so was edited in place, at point 8 and in
+  its trust statement, costs, "Not verified" and consequences: a list over 2,000 gives no ledger
+  and its sweep deletes records younger than `remediations.days`; at most 500 names claimed by
+  others per term; kurita's own create counts at the later of `creationTimestamp` and its clock
+  within the term; a create whose answer is unknown, or a refusal, spends for the term.
 - **Merged with the live reads:** `main` brought `src/live_reads/` in; `Cargo.lock` is `main`'s,
   with no dependency added and `serde_json` at the version both pinned.
 - **Not verified:** the CEL rules and the patterns on an API server, which wait for the chart's
   test in kind; the memory bound on a running process; kausa's half, from its 0028, `proposed`.
-- **Follow-ups:** the CRD template with the chart; the amendment to 0008 for lists over 2,000; the
-  wiring, which builds one ledger per term after it holds the Lease.
+- **Follow-ups:** the CRD template with the chart; the wiring, which builds one ledger per term
+  after it holds the Lease and settles how often a pass lists while the list is over 2,000.

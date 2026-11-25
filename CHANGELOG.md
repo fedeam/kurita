@@ -44,3 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the listed Remediations with the cap of 500, and the sweep's selection
   ([The Remediation resource](docs/reference/remediation-resource.md)). Its JSON values use
   `serde_json`, already a dependency of the live reads; it adds none.
+- ADR 0008 point 8 states four rules the record's ledger follows, each with its cost: a complete
+  list of more than 2,000 Remediations gives no counts, so kurita decides nothing and deletes at
+  most 500 records older than 6 hours a pass, younger than `remediations.days` included; at most
+  500 names claimed by others are kept per term; kurita's own create counts at the later of its
+  `creationTimestamp` and kurita's clock within the term; and a create whose answer is not known,
+  or is a refusal, spends for the term.

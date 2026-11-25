@@ -110,7 +110,7 @@ the namespace, the target and `proposedAt`. The body holds `apiVersion`, `kind`,
 | `Refused` | When |
 |---|---|
 | `NamespaceDiffers` | The Incident, or an object the outcome names, is in another namespace than the record's |
-| `TargetDiffers` | The Incident's object has another UID than the target, the outcome names the target with another UID or name, or an acting id is about an object that is not the target Deployment |
+| `TargetDiffers` | The Incident's object has another kind (by `Target::object_kind`) or UID than the target, the outcome names the target with another UID or name, or an acting id is about an object that is not the target Deployment |
 | `TargetWithoutUid` | An acting id for a target with no UID |
 | `OutOfBounds` | A value past a bound that the types do not enforce, such as more than 20 Pods |
 | `Rule(rule)` | The `spec` fails one of the CEL rules above |
@@ -153,7 +153,13 @@ its decision, an entry in the cap's count until the next term's list, which coun
 its `creationTimestamp` if it was created and not at all if it was not.
 
 `Slot::decide` also refuses, with `NamespaceDiffers` or `TargetDiffers`, an Incident whose
-namespace is not the context's or whose object's UID is not the target's.
+namespace is not the context's, whose object's kind is not the target's, or whose object's UID is
+not the target's (two absent UIDs are equal). The target's kind comes from its `apiVersion` and
+`kind` together, by `Target::object_kind`, the library's one mapping to the core's `ObjectKind`:
+`apps/v1` Deployment, ReplicaSet, StatefulSet and DaemonSet, `batch/v1` Job and CronJob, `v1` Pod
+and PersistentVolumeClaim, `autoscaling/v2` HorizontalPodAutoscaler, and `Other` for any other
+pair. It compares nothing else: the core's `Incident` carries no name, so that the target's name
+is the Incident's object's is the caller's to hold.
 
 What the types do not enforce: two walks of the same list (`ListReader` or `Ledger::from_list`)
 give two independent ledgers, each with its own slot, as a clone would. The wiring builds one
@@ -199,7 +205,14 @@ is 500 or more, `reserve` returns `AtCap` and nothing is created.
 |---|---|
 | Created | An entry at the later of the server's `creationTimestamp` and the slot's `now`, with the UID and `resourceVersion` it returned |
 | `AlreadyExists` | The entry is removed, the name is claimed, and the record is not counted this term |
-| Unknown (a timeout, a reset), or no commit | The entry counted since `Slot::decide`, at `now`, which spends when the decision spends; the Incident is decided for the term, and the next term's list corrects the count |
+| Unknown: any answer but a create or `AlreadyExists`, a refusal (403, 404, 422) or no answer (a timeout, a reset) included, or no commit | The entry counted since `Slot::decide`, at `now`, which spends when the decision spends; the Incident is decided for the term, and the next term's list corrects the count |
+
+`Unknown` is everything that is not a create or an `AlreadyExists`, as `CreateResult::Unknown`
+says: a refusal too, such as a 403 from a missing permission, a 404 from a resource not installed
+or a 422 from a record the schema refuses. Such a create spends for the term although no record
+exists: in the windows when its decision spends, and in the cap's count whatever its decision.
+The next term's list corrects it: a refused create left no record to count, and one answered
+with a timeout counts by its `creationTimestamp` if it was created (0008 point 8).
 
 An answer dated before `now` (a server whose clock is behind kurita's, or one that lies) would
 otherwise free the budget early and let the sweep take the record young; at the later of the two,
@@ -297,18 +310,19 @@ make kurita stop deciding, in every namespace, in three ways. kausa still notifi
   terms for as long as the writer goes on.
 - **A list over 2,000:** until its records pass 6 hours, and then for the passes that
   `sweep_too_long` needs to bring the list to 2,000 or fewer, 500 a pass, after which the cap's
-  case applies. A list of N items needs ⌈(N − 2,000) / 500⌉ passes before a ledger exists: 1 at
+  case applies. A list of L items needs ⌈(L − 2,000) / 500⌉ passes before a ledger exists: 1 at
   2,001, 6 at 5,000, 36 at 20,000. So the silence is 6 hours plus those passes times the interval
-  between passes, and N has no bound but a ResourceQuota (below). This is this page's reading:
-  0008 says "until enough of them pass 6 hours for the sweep to free a slot" and does not speak of
-  lists over 2,000. A writer that keeps more than 2,000 records younger than 6 hours, one every
-  10.8 seconds, holds it for as long as it goes on. How often a pass lists is the wiring's.
+  between passes, and L has no bound but a ResourceQuota (below). Those passes delete records of
+  any namespace younger than `remediations.days`: with the eviction at the cap, the only deletes
+  of such records (0008 point 8). A writer that keeps more than 2,000 records younger than 6
+  hours, one every 10.8 seconds, holds it for as long as it goes on. How often a pass lists is
+  the wiring's (0008, "Not verified").
 - **500 claimed names:** the create of each of those Incidents answers `AlreadyExists`, so kurita
   proposes nothing for them; past 500, `reserve` returns `ClaimedFull` until the oldest claimed
   Incident is 6 hours old, which frees its name, or the term ends: the next term's list holds those
-  records as listed. It needs 500 Incidents in a term, as many as kausa creates in 6 hours; but
-  0008 bounds no writer of Incidents, so a principal that writes Incidents and Remediations in a
-  namespace fills the 500 claimed names in minutes.
+  records as listed, and the cap's case applies (0008 point 8). It needs 500 Incidents in a term,
+  as many as kausa creates in 6 hours; but 0008 bounds no writer of Incidents, so a principal that
+  writes Incidents and Remediations in a namespace fills the 500 claimed names in minutes.
 
 A ResourceQuota on `count/remediations.kurita.fedeam.com` in N, an option of the operator's that
 kurita does not install, bounds how many records N holds, kurita's own creates there included. So
@@ -317,36 +331,40 @@ count every namespace, so it bounds neither by itself (0008's trust statement; n
 
 ## Readings taken
 
+0008 point 8 states these, with their costs:
+
+- A create whose result is unknown, a refusal included, counts as spending, at `now`, and the
+  Incident is decided for the term. The next term's list corrects it.
+- kurita's own create counts at the later of the answer's `creationTimestamp` and the slot's
+  `now`, within the term; the next term's list counts it by `creationTimestamp`.
+- A list longer than 2,000 items gives no ledger and no decisions in that pass; from such a view,
+  if complete, the sweep selects the oldest records older than 6 hours, at most 500 a pass. So the
+  silence lasts until they pass 6 hours and then ⌈(L − 2,000) / 500⌉ passes more ("What a writer
+  of Remediations can stop", above).
+- The names claimed by others are bounded at 500 per term (`ClaimedFull` past it).
+
 0008 leaves these open; the code reads them so:
 
-- A create whose result is unknown counts as spending, at `now`, and the Incident is decided for
-  the term. The next term's list corrects it.
 - `AlreadyExists`: the Incident is claimed and the record is not counted this term, as 0008 says
   of "Records that others create … during a term".
 - A list that is incomplete, or an item without its server-set `metadata.namespace`, `name` or
   `creationTimestamp`, gives no ledger: nothing is decided this term. A record dated after `now`
   (clock skew) counts in every window and is never swept.
-- A list longer than 2,000 items gives no ledger and no decisions in that pass; from such a view,
-  if complete, the sweep selects the oldest records older than 6 hours, at most 500 a pass. So the
-  silence lasts until they pass 6 hours and then ⌈(N − 2,000) / 500⌉ passes more, longer than
-  0008 says of the cap ("What a writer of Remediations can stop", above).
-- kurita's own create counts at the later of the answer's `creationTimestamp` and the slot's
-  `now`, within the term; the next term's list counts it by `creationTimestamp`.
 - `proposedAt` is kurita's clock, not clamped.
 - At the cap, the sweep frees room for one create (down to 499), where 0008 says "the oldest
   record". With more than 500 records, that is more than one.
 - An unknown result of a `needs-human` create does not spend: such a record counts in no window
   whatever its result.
-- The names claimed by others are bounded at 500 per term (`ClaimedFull` past it), a bound 0008
-  does not state.
 
 ## Not verified
 
 - **The CEL rules on an API server.** The tests pin their texts and check the Rust mirror, not
   CEL's evaluation; that waits for the chart's test in kind, which applies the CRD and creates a
   Remediation that breaks each rule.
-- **The patterns.** The tests check that every string has one, and the mapping writes only
-  values that the constructors validated, but no test runs the schema's regular expressions; the
+- **The patterns.** A test pins every `pattern` of the schema by its path, and fails when the file
+  gains one it does not list; for each, strings written by hand from the pattern, admitted and
+  refused, run against the Rust validator that mirrors it, both ways. The mapping writes only
+  values those validators passed. No test runs the schema's regular expressions themselves; the
   same test in kind would.
 - **Structural pruning and the CRD itself.** The CRD template comes with the chart.
 - **The memory bound.** Computed from the sizes of the types, not measured on a running process.
@@ -366,15 +384,16 @@ count every namespace, so it bounds neither by itself (0008's trust statement; n
   one page large. The memory above excludes it. The wiring must still bound the size of one page:
   its `limit`, and the bytes of a response. Stopping the walk early gives `Incomplete`, from which
   nothing is swept but by age.
-- **A list over 2,000 in 0008.** 0008's text does not cover the silence of a list over 2,000
-  (above) and is to be amended in a change of its own; the interval between passes while the
-  list is too long is the wiring's to settle.
+- **The interval between passes** while the list is over 2,000, and so how long the silence of
+  "What a writer of Remediations can stop" lasts in time, is the wiring's to settle (0008, "Not
+  verified").
 - **The context of a decision that names no object.** For `none`, `needs-human`,
   `raise-memory-limit` and `set-image-pull-policy` the `Decision` carries neither namespace nor
   object, so the mapping cannot tell a context built for another Incident; it asks only for an
-  `apps/v1` Deployment with a UID. `Slot::decide` compares the Incident's namespace and object
-  UID with the context's; the core's `Incident` carries no name or fingerprint to compare. The
-  wiring must build the context from the Incident it decides.
+  `apps/v1` Deployment with a UID. `Slot::decide` compares the Incident's namespace, its object's
+  kind and its object's UID with the context's; the core's `Incident` carries no name or
+  fingerprint to compare, and with no UID on either side only the namespace and the kind are
+  compared. The wiring must build the context from the Incident it decides.
 - **One ledger per term.** Nothing stops a caller from building two ledgers from one list (see
   the writer's rules); the wiring builds one per term, after it holds the Lease.
 - **A record dated far in the future.** It counts in every window for ever and is never swept.
