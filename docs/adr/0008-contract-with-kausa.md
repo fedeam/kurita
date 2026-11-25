@@ -180,7 +180,8 @@ possible. The Incident's `spec` is required at the root of the schema and immuta
 has it for the Remediation; as kurita reads it:
 
 - `detection` (`D001` to `D014`), `fingerprint` (16 hexadecimal characters), `firstSeen` and
-  `settledAt` (RFC 3339 times in UTC, at most 20 characters).
+  `settledAt` (times in UTC to the second, exactly `YYYY-MM-DDTHH:MM:SSZ`: a real date from
+  1970, no leap second, no fraction and no other offset).
 - `object`: `apiVersion`, `kind`, `name` and an optional `uid`: the incident's top-level owner.
 - `facts`: kausa's fact vocabulary (kausa's ADR 0027, §5): `reason` from kausa's closed list,
   `exitCode`, `container`, `podsSeen` (0 to 100), `podsSeenIsMinimum`, `podsNow`. `podsSeen` is 0
@@ -190,7 +191,8 @@ has it for the Remediation; as kurita reads it:
   optional `controller` (`kind`, one of `ReplicaSet`, `Job`, `StatefulSet`, `DaemonSet`, `Other`;
   `uid`; and, for a ReplicaSet only, an optional `revision`), the `controller` absent for a Pod
   with no controller `ownerReference`.
-- `deployment`, for `D014` only: `generation` and `revision` at detection time.
+- `deployment`, present exactly for `D014`: `generation` (at least 1) and `revision` (1 to
+  2^53) at detection time.
 - `regarding`, for an Event incident about something other than a Pod: `kind` (`Job`,
   `ReplicaSet`, `StatefulSet`, `DaemonSet`, `CronJob`, `PersistentVolumeClaim`,
   `HorizontalPodAutoscaler`), `name`, and an optional `uid`.
@@ -220,8 +222,9 @@ counted in a counter by reason (this ADR proposes the name `kurita_incidents_ign
 reference page fixes it with the code); a field kurita does not know is skipped and
 counted, so that kausa can add fields within `v1alpha1`. The parse also checks `metadata.name`
 against the `spec`: an Incident not named `kausa.<fingerprint>.<firstSeenUnix>` of its own
-`fingerprint` and `firstSeen` in Unix seconds (`firstSeen` is RFC 3339 in UTC to the second) is
-ignored and counted in the same way, so the Remediation's name of point 2 follows from either. Of
+`fingerprint` and `firstSeen` in Unix seconds (`firstSeen` in the exact form above, its seconds
+in at most 10 digits: a `firstSeen` at or after 2286-11-20T17:46:40Z has no name) is ignored and
+counted in the same way, so the Remediation's name of point 2 follows from either. Of
 an ignored Incident kurita logs the namespace and the name, which the API server validated as
 names, and the reason from a closed list; nothing of its `spec`. It logs at most once a minute per
 reason, and counts the others of that minute without logging them, as kausa does for ignored
