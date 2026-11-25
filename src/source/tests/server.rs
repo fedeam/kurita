@@ -477,6 +477,25 @@ fn a_watch_fed_a_byte_now_and_then() -> Script {
     )
 }
 
+/// A list of 101 full pages while a decision runs: the last page's Incidents are dropped, and
+/// the queue never empties.
+fn an_overflow_while_deciding() -> Script {
+    let mut replies: Vec<Reply> = (0..101_u64)
+        .map(|p| {
+            let items: Vec<Value> = (0..10)
+                .map(|i| incident(SHOP, 10 * p + i, 10 * p + i + 1, 1))
+                .collect();
+            let token = (p < 100).then(|| format!("p{p}"));
+            ok(vec![data(&page(&items, token.as_deref(), Some(2_000)))])
+        })
+        .collect();
+    replies.push(open());
+    replies.push(ok(vec![data(&page(&[], None, Some(2_000)))]));
+    let mut script = in_order(Namespaces::All, 310, replies);
+    script.take = Take::NoIncident;
+    script
+}
+
 fn a_line_over_the_cap() -> Script {
     let big = serde_json::json!({"metadata": {"name": "x"}, "pad": "z".repeat(MAX_LINE_BYTES)});
     let mut body = line("ADDED", &big);
@@ -508,7 +527,7 @@ fn no_incident_while_deciding() -> Script {
 pub(super) type Named = (&'static str, fn() -> Script);
 
 /// Every script, for the cancel tests.
-pub(super) const SCRIPTS: [Named; 13] = [
+pub(super) const SCRIPTS: [Named; 14] = [
     ("paged across namespaces", paged_across_namespaces),
     ("in each listed namespace", in_each_listed_namespace),
     ("a watch in several writes", a_watch_in_several_writes),
@@ -525,6 +544,7 @@ pub(super) const SCRIPTS: [Named; 13] = [
     ),
     ("a line over the cap", a_line_over_the_cap),
     ("no incident while deciding", no_incident_while_deciding),
+    ("an overflow while deciding", an_overflow_while_deciding),
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -820,6 +840,21 @@ async fn a_watch_line_over_the_cap_is_reported_and_the_next_is_read() {
         ])
     );
     assert_eq!(outcome.seen.len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_overflow_while_the_queue_never_empties_relists_at_the_bound() {
+    let outcome = run(&an_overflow_while_deciding(), Mode::Straight).await;
+    let mut expected: Vec<(u64, Event)> = vec![(0, Event::Overflow); 10];
+    expected.push((0, Event::State(State::Ready)));
+    expected.push((300, Event::Relisted));
+    assert_eq!(outcome.events, events(expected));
+    let mut lines: Vec<(u64, String)> = vec![(0, list_line(ALL, None))];
+    lines.extend((0..100).map(|p| (0, list_line(ALL, Some(&format!("p{p}"))))));
+    lines.push((0, watch_line(ALL, 2_000)));
+    lines.push((300, list_line(ALL, None)));
+    lines.push((300, watch_line(ALL, 2_000)));
+    assert_eq!(outcome.seen, seen(&lines));
 }
 
 #[tokio::test(start_paused = true)]

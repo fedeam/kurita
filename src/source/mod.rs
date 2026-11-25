@@ -134,6 +134,12 @@ pub const QUEUE_CAPACITY: usize = 1_000;
 /// The shortest time between two relists forced by an overflow.
 pub const OVERFLOW_RELIST_INTERVAL: Duration = RETRY_INTERVAL;
 
+/// After an Incident is dropped from a full queue, every stream starts a list from its first page,
+/// so that the dropped one is read again: the streams that still owe one are made to list once
+/// the queue is empty, or this long after the oldest drop not yet settled if it is not empty by
+/// then, and never sooner than [`OVERFLOW_RELIST_INTERVAL`] after the last forced relist.
+pub const OVERFLOW_RELIST_BOUND: Duration = Duration::from_secs(300);
+
 /// The rounds over every stream one poll of [`Source::next`] makes before it yields.
 pub const STEPS_PER_POLL: usize = 64;
 
@@ -160,7 +166,8 @@ pub enum Event {
     Relisted,
     /// A stream's watch restarts from its last `resourceVersion`, after one that failed.
     Restarted,
-    /// A good Incident was dropped: the queue was full. The next relist reads it again.
+    /// A good Incident was dropped: the queue was full. Every stream lists again from its first
+    /// page after it, within [`OVERFLOW_RELIST_BOUND`], and that list reads it again.
     Overflow,
     /// The state of the source changed.
     State(State),

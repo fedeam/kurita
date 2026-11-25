@@ -12,9 +12,9 @@ use tokio::time::Instant;
 use super::scan::{Field, LineEnd, Lines, Page, PageEnd, nesting};
 use super::{
     Event, HEAD_TIMEOUT, Ignore, LIST_KIND, MAX_DEPTH, MAX_FIELD_BYTES, MAX_LINE_BYTES,
-    MAX_PAGE_BYTES, MAX_PAGES, MAX_RESOURCE_VERSION_BYTES, OVERFLOW_RELIST_INTERVAL, PAGE_SIZE,
-    PAGE_TIMEOUT, QUEUE_CAPACITY, RENEWAL_AFTER, RESTART_WAIT, RETRY_INTERVAL, State,
-    WATCH_LIFETIME,
+    MAX_PAGE_BYTES, MAX_PAGES, MAX_RESOURCE_VERSION_BYTES, OVERFLOW_RELIST_BOUND,
+    OVERFLOW_RELIST_INTERVAL, PAGE_SIZE, PAGE_TIMEOUT, QUEUE_CAPACITY, RENEWAL_AFTER, RESTART_WAIT,
+    RETRY_INTERVAL, State, WATCH_LIFETIME,
 };
 use crate::decision::Namespace;
 use crate::incidents::{API_VERSION, Parsed, parse};
@@ -100,6 +100,9 @@ pub(crate) struct Stream {
     refusal: bool,
     /// The pages asked in the list being read, its first included.
     pages: usize,
+    /// The oldest drop from a full queue after which the stream has not yet started a list from
+    /// its first page.
+    owes: Option<Instant>,
     /// The last `resourceVersion` read: the list's, an object's or a bookmark's.
     resource_version: Option<String>,
     /// The watch in flight, or the one to send, restarts one that failed.
@@ -147,8 +150,8 @@ impl Queue {
 struct Out {
     notices: VecDeque<Event>,
     queue: Queue,
-    /// An Incident was dropped from a full queue since the last forced relist.
-    overflowed: bool,
+    /// An Incident was dropped from a full queue since the streams were last told.
+    dropped: bool,
 }
 
 impl Out {
@@ -156,7 +159,7 @@ impl Out {
         match parse(value) {
             Ok(parsed) => {
                 if !self.queue.offer(parsed) {
-                    self.overflowed = true;
+                    self.dropped = true;
                     self.notices.push_back(Event::Overflow);
                 }
             }
@@ -222,6 +225,7 @@ impl Stream {
             lists: 0,
             refusal: false,
             pages: 0,
+            owes: None,
             resource_version: None,
             restarting: false,
             lines: Lines::new(MAX_LINE_BYTES),
@@ -257,6 +261,7 @@ impl Stream {
                 }
                 self.lists += 1;
                 self.pages = 1;
+                self.owes = None;
                 Request::List { token: None }
             }
         };
@@ -620,12 +625,22 @@ impl Stream {
         matches!(self.phase, Phase::Paging { .. } | Phase::Watching { .. })
     }
 
-    /// A relist forced after an overflow: unless the stream already waits for its retry, whose
-    /// list reads everything again.
+    /// The stream owes a list after a drop, and does not already wait for one: a wait for its
+    /// retry (`404`, `403`, a failed list) or after `410` keeps its course, since that list starts
+    /// after the drop. A list being read does not count: its first page was asked before.
+    fn forceable(&self) -> bool {
+        self.owes.is_some()
+            && !matches!(
+                self.phase,
+                Phase::Waiting {
+                    then: Then::List,
+                    ..
+                }
+            )
+    }
+
+    /// A list from its first page, at once, whatever the stream was doing.
     fn force_relist(&mut self) {
-        if matches!(self.state, StreamState::Is(state) if state != State::Ready) {
-            return;
-        }
         self.restarting = false;
         self.wait(None, Then::List);
     }
@@ -756,6 +771,12 @@ impl Machine {
     /// stream stopped reading.
     pub(crate) fn read(&mut self, stream: usize, data: &[u8], now: Instant) -> usize {
         let taken = self.streams[stream].read(data, now, &mut self.out);
+        if std::mem::take(&mut self.out.dropped) {
+            // Every stream owes a list that starts after this instant.
+            for stream in &mut self.streams {
+                stream.owes.get_or_insert(now);
+            }
+        }
         self.after();
         taken
     }
@@ -795,20 +816,39 @@ impl Machine {
         self.streams[stream].reading()
     }
 
-    /// After an overflow, once the queue is empty and no sooner than
-    /// [`OVERFLOW_RELIST_INTERVAL`] after the last forced relist, every stream lists again.
+    /// When the streams that owe a list after a drop are made to list: once the queue is empty,
+    /// or [`OVERFLOW_RELIST_BOUND`] after the oldest drop not yet settled, and never sooner than
+    /// [`OVERFLOW_RELIST_INTERVAL`] after the last forced relist. `None` while no stream is to be
+    /// made to list: the drops are settled, or every stream that owes one already waits for it.
+    pub(crate) fn force_at(&self) -> Option<Instant> {
+        if !self.streams.iter().any(Stream::forceable) {
+            return None;
+        }
+        let oldest = self.streams.iter().filter_map(|stream| stream.owes).min()?;
+        let bound = if self.out.queue.len() == 0 {
+            oldest
+        } else {
+            oldest + OVERFLOW_RELIST_BOUND
+        };
+        Some(
+            self.last_forced
+                .map_or(bound, |last| bound.max(last + OVERFLOW_RELIST_INTERVAL)),
+        )
+    }
+
+    /// At [`Machine::force_at`], every stream that owes a list and does not wait for one lists
+    /// from its first page.
     pub(crate) fn tick(&mut self, now: Instant) {
-        let due = self
-            .last_forced
-            .is_none_or(|last| now >= last + OVERFLOW_RELIST_INTERVAL);
-        if self.out.overflowed && self.out.queue.len() == 0 && due {
-            self.out.overflowed = false;
-            self.last_forced = Some(now);
-            for stream in &mut self.streams {
+        if self.force_at().is_none_or(|at| now < at) {
+            return;
+        }
+        self.last_forced = Some(now);
+        for stream in &mut self.streams {
+            if stream.forceable() {
                 stream.force_relist();
             }
-            self.after();
         }
+        self.after();
     }
 
     /// The next event that is not an Incident.
@@ -826,6 +866,12 @@ impl Machine {
     pub(crate) fn held(&self, stream: usize) -> usize {
         let stream = &self.streams[stream];
         stream.lines.held() + stream.page.held()
+    }
+
+    /// The streams that owe a list after a drop: none once the drops are settled.
+    #[cfg(test)]
+    pub(crate) fn owing(&self) -> usize {
+        self.streams.iter().filter(|s| s.owes.is_some()).count()
     }
 
     #[cfg(test)]

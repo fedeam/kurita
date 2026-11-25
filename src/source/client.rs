@@ -55,6 +55,8 @@ pub struct Source {
     client: Client,
     machine: Machine,
     io: Vec<Io>,
+    /// Set to [`Machine::force_at`] while it is some: the relist forced after a drop.
+    force: Option<Pin<Box<Sleep>>>,
 }
 
 impl fmt::Debug for Source {
@@ -122,6 +124,7 @@ impl Source {
             client,
             machine: Machine::new(namespaces),
             io,
+            force: None,
         }
     }
 
@@ -142,8 +145,9 @@ impl Source {
             for stream in 0..self.io.len() {
                 moved |= self.step(stream, cx);
             }
-            if !moved {
-                // Every stream polled something that registered the waker.
+            if !moved && !self.forced(cx) {
+                // Every stream polled something that registered the waker, and so did the
+                // timer of a relist forced after a drop, if one is due.
                 return self.out(take).map_or(Poll::Pending, Poll::Ready);
             }
         }
@@ -254,6 +258,20 @@ impl Source {
         io.sending = Some(Box::pin(
             async move { client.send(built.map(Body::from)).await },
         ));
+    }
+
+    /// Polls the timer of the relist forced after a drop, set to [`Machine::force_at`]: whether
+    /// it fired, so that the next round's tick forces it.
+    fn forced(&mut self, cx: &mut Context<'_>) -> bool {
+        let Some(at) = self.machine.force_at() else {
+            self.force = None;
+            return false;
+        };
+        let timer = self.force.get_or_insert_with(|| Box::pin(sleep_until(at)));
+        if timer.deadline() != at {
+            timer.as_mut().reset(at);
+        }
+        timer.as_mut().poll(cx).is_ready()
     }
 
     /// Polls the stream's timer, set to its deadline: whether it fired.

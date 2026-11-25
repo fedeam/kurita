@@ -1077,6 +1077,119 @@ fn a_forced_relist_leaves_a_stream_waiting_for_its_retry() {
     run.machine.tick(run.now);
     assert_eq!(run.ask_of(0), list());
     assert_eq!(run.ask_of(1), None, "still waits for its retry");
+    assert_eq!(run.machine.owing(), 1, "its list is still owed");
+    assert_eq!(run.machine.force_at(), None, "and not forced");
+    run.after(RETRY_INTERVAL - S);
+    run.machine.tick(run.now);
+    assert_eq!(run.ask_of(1), None, "not made to list early");
+    run.after(S);
+    assert_eq!(run.ask_of(1), list());
+    assert_eq!(run.machine.owing(), 0, "the overflow is settled");
+}
+
+/// Feeds stream `stream`, watching, Incidents of new names until one is dropped.
+fn overflow(run: &mut Run, stream: usize, namespace: &str) {
+    for n in 0..=QUEUE_CAPACITY as u64 {
+        run.body_of(stream, &line("ADDED", &incident(namespace, n, n + 11, 1)));
+    }
+    assert!(run.notices().contains(&Event::Overflow));
+    assert_eq!(run.machine.queued(), QUEUE_CAPACITY);
+}
+
+#[test]
+fn a_queue_that_never_empties_still_forces_the_relist_at_the_bound() {
+    let mut run = Run::all();
+    run.watching(10);
+    run.notices();
+    run.machine.tick(run.now + OVERFLOW_RELIST_BOUND);
+    assert!(run.machine.reading(0), "no relist without a drop");
+    assert_eq!(run.machine.force_at(), None);
+    overflow(&mut run, 0, SHOP);
+    let dropped = run.now;
+    // The loop takes one Incident every 10 s and the writer adds one: never empty.
+    let mut n = 10_000;
+    while run.now + 10 * S < dropped + OVERFLOW_RELIST_BOUND {
+        run.after(10 * S);
+        run.machine.incident();
+        run.body(&line("ADDED", &incident(SHOP, n, n, 1)));
+        n += 1;
+        run.machine.tick(run.now);
+        assert!(run.machine.reading(0), "not before the bound");
+    }
+    assert_eq!(
+        run.machine.force_at(),
+        Some(dropped + OVERFLOW_RELIST_BOUND)
+    );
+    run.now = dropped + OVERFLOW_RELIST_BOUND - S;
+    run.machine.tick(run.now);
+    assert!(run.machine.reading(0));
+    run.after(S);
+    run.machine.tick(run.now);
+    assert!(!run.machine.reading(0));
+    assert!(run.machine.queued() > 0);
+    assert_eq!(run.ask(), list());
+    assert_eq!(run.notices(), [Event::Relisted]);
+    assert_eq!(run.machine.owing(), 0);
+}
+
+/// A failed list, then the retry list of `stream`, read up to the page after `pages` full pages
+/// of new names: the items of the 101st page and on are dropped. That page is asked.
+fn a_retry_list_paged(run: &mut Run, stream: usize, pages: u64) {
+    assert_eq!(run.ask_of(stream), list());
+    run.answer_of(stream, 500);
+    run.after(RETRY_INTERVAL);
+    assert_eq!(run.ask_of(stream), list());
+    for p in 0..pages {
+        run.answer_of(stream, 200);
+        let items: Vec<Value> = (0..10)
+            .map(|i| incident(SHOP, 10 * p + i, 10 * p + i + 1, 1))
+            .collect();
+        let token = format!("p{p}");
+        run.body_of(stream, &page(&items, Some(&token), Some(5)));
+        run.machine.ended(stream, run.now);
+        assert_eq!(run.ask_of(stream), next_page(&token));
+    }
+}
+
+#[test]
+fn a_failing_stream_whose_retry_list_overflowed_lists_again_from_its_first_page() {
+    let mut run = Run::all();
+    a_retry_list_paged(&mut run, 0, 101);
+    assert!(run.notices().contains(&Event::Overflow));
+    for _ in 0..QUEUE_CAPACITY {
+        run.machine.incident();
+    }
+    run.machine.tick(run.now);
+    assert_eq!(run.machine.in_flight(0), None, "the page asked is dropped");
+    assert_eq!(run.ask(), list(), "a list from its first page");
+    assert_eq!(run.notices(), [Event::Relisted]);
+    assert_eq!(run.machine.owing(), 0);
+}
+
+#[test]
+fn a_failing_stream_paging_its_retry_lists_again_when_another_fills_the_queue() {
+    let mut run = Run::of(vec![Some(ns(SHOP)), Some(ns(CART))]);
+    assert_eq!(run.ask_of(1), list());
+    run.answer_of(1, 200);
+    run.body_of(1, &page(&[], None, Some(10)));
+    run.machine.ended(1, run.now);
+    a_retry_list_paged(&mut run, 0, 2);
+    assert_eq!(run.ask_of(1), watch(10));
+    run.answer_of(1, 200);
+    run.notices();
+    overflow(&mut run, 1, CART);
+    for _ in 0..QUEUE_CAPACITY {
+        run.machine.incident();
+    }
+    run.machine.tick(run.now);
+    assert_eq!(
+        run.ask_of(0),
+        list(),
+        "its retry list began before the drop"
+    );
+    assert_eq!(run.ask_of(1), list());
+    assert_eq!(run.notices(), [Event::Relisted, Event::Relisted]);
+    assert_eq!(run.machine.owing(), 0);
 }
 
 // ---------------------------------------------------------------------------------------------
