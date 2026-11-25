@@ -249,6 +249,9 @@ struct World {
     /// The resources whose every request, `get` or `list`, fails, by plural (a role without the
     /// verb, a server error, a server that never answers).
     faults: BTreeMap<String, Fault>,
+    /// Whether a list's items keep `kind` and `apiVersion`. A real API server omits both on the
+    /// items of a typed list, so the fake does too unless a test sets this.
+    typed_items: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -348,12 +351,23 @@ impl World {
                 let items = self.list(plural);
                 let end = items.len().min(start + limit);
                 let next = (end < items.len()).then(|| format!("t{end}"));
+                let items: Vec<Value> = items[start..end]
+                    .iter()
+                    .map(|&item| {
+                        let mut item = item.clone();
+                        if !self.typed_items {
+                            let fields = item.as_object_mut().unwrap();
+                            drop((fields.remove("kind"), fields.remove("apiVersion")));
+                        }
+                        item
+                    })
+                    .collect();
                 let (api_version, kind) = list_kind(plural);
                 json_reply(&json!({
                     "apiVersion": api_version,
                     "kind": kind,
                     "metadata": {"resourceVersion": "100", "continue": next},
-                    "items": items[start..end],
+                    "items": items,
                 }))
             }
             _ => status(400),
@@ -717,6 +731,31 @@ async fn the_reads_feed_the_core_end_to_end() {
     // Never read.
     assert_eq!(reading.observations.pods, Listed::Failed);
     assert_eq!(reading.observations.job, Read::Failed);
+}
+
+/// A list's items without `kind` and `apiVersion`, as a real API server sends them (the fake's
+/// default), and with both: the same reading.
+#[tokio::test]
+async fn list_items_read_the_same_with_or_without_kind() {
+    let incident = incident(Detection::D001, ObjectKind::Deployment, Some(DEPLOY));
+    let mut readings = Vec::new();
+    for typed_items in [false, true] {
+        let fake = serve(World {
+            typed_items,
+            ..world()
+        });
+        let reading = read(&fake.client, &incident, &names("web"), &[]).await;
+        assert_eq!(
+            fake.plan(),
+            ["get pods/web-abc", "get deployments/web", LIST]
+        );
+        let Listed::Items(kept) = &reading.observations.replica_sets else {
+            panic!("{typed_items}");
+        };
+        assert_eq!(kept.len(), 2, "{typed_items}");
+        readings.push(reading);
+    }
+    assert_eq!(readings[0], readings[1]);
 }
 
 /// Each detection's requests in the same cluster, and that each is permitted.

@@ -118,7 +118,8 @@ fn deployment() -> Bytes {
 }
 
 /// A ReplicaSet under the Deployment, with `owners` more owner references of the longest names,
-/// and a template whose containers' `env` is `env`.
+/// and a template whose containers' `env` is `env`. It is a list item, so it has no `kind` and no
+/// `apiVersion`, as a real API server sends the items of a typed list.
 fn replica_set(n: u64, revision: u64, owners: usize, env: &str) -> String {
     let mut references = vec![
         json!({"apiVersion": "apps/v1", "kind": "Deployment", "name": "web",
@@ -132,7 +133,6 @@ fn replica_set(n: u64, revision: u64, owners: usize, env: &str) -> String {
         );
     }
     let object = json!({
-        "apiVersion": "apps/v1", "kind": "ReplicaSet",
         "metadata": {"name": format!("web-{n}"), "namespace": NS, "uid": uid_text(n),
             "ownerReferences": references,
             "annotations": {"deployment.kubernetes.io/revision": revision.to_string()}},
