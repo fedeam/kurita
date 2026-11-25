@@ -278,22 +278,28 @@ quote, blank, `$`, `;` or upper case), and none starts with `-`; a test fills ea
 the values of these patterns that look most like shell or flags and checks that each stays
 inside its own word. The person who runs a command needs the permissions it reads with.
 
-`previous-logs`, of a Pod (`D001`): the logs of each container's previous run.
+Only `pod-events` and `node` check the UID. The others select by name alone, so they read
+whichever object of that name exists when they run, which may be a later one: the reader first
+compares that object's `metadata.uid` with the UID in the note, and if they differ, the command
+does not show the object the proposal is about.
+
+`previous-logs`, of a Pod (`D001`): the logs of each container's previous run. By name, with
+no UID check.
 
 ```sh
 kubectl logs --previous --all-containers -n '<namespace>' 'pod/<name>'
 ```
 
-`previous-logs`, of a Job (`D008`): the logs of one of the Job's Pods, chosen by `kubectl`.
+`previous-logs`, of a Job (`D008`): the logs of one of the Job's Pods, chosen by `kubectl`. By
+the Job's name, with no UID check.
 
 ```sh
 kubectl logs --all-containers -n '<namespace>' 'job/<name>'
 ```
 
-`pod-events`, of a Pod (`D002`, `D004` to `D007`, `D010` when the core proposes it): the Events
-about that Pod, by name and UID, so a Pod of the same name created later is not mixed in. The
-API server can select Events by `involvedObject.name` and `involvedObject.uid`
-(`strategy.go:113-133`).
+`pod-events`, of a Pod (`D002`, `D004` to `D007`): the Events about that Pod, by name and UID,
+so a Pod of the same name created later is not mixed in. The API server can select Events by
+`involvedObject.name` and `involvedObject.uid` (`strategy.go:113-133`).
 
 ```sh
 kubectl get events -n '<namespace>' --field-selector \
@@ -311,20 +317,22 @@ kubectl get -n '<namespace>' 'pod/<name>' -o 'jsonpath={.metadata.uid} {.spec.no
 ```
 
 `quota`, of a ReplicaSet (`D011`): the ReplicaSet, whose Events say why it cannot create Pods,
-and the namespace's quotas.
+and the namespace's quotas. By name, with no UID check.
 
 ```sh
 kubectl describe -n '<namespace>' 'replicaset/<name>'; \
   kubectl describe resourcequota -n '<namespace>'
 ```
 
-`storage-class`, of a claim (`D012`): the claim, with its class and its Events.
+`storage-class`, of a claim (`D012`): the claim, with its class and its Events. By name, with
+no UID check.
 
 ```sh
 kubectl describe -n '<namespace>' 'persistentvolumeclaim/<name>'
 ```
 
-`metrics-api`, of an autoscaler (`D013`): the autoscaler, with its conditions and Events.
+`metrics-api`, of an autoscaler (`D013`): the autoscaler, with its conditions and Events. By
+name, with no UID check.
 
 ```sh
 kubectl describe -n '<namespace>' 'horizontalpodautoscaler/<name>'
@@ -334,9 +342,21 @@ kubectl describe -n '<namespace>' 'horizontalpodautoscaler/<name>'
 
 Anyone who can create Events in the namespace, which the built-in `edit` role can, can write an
 Event that looks like this one, with any text and any `source.component`, under its name before
-kurita (above) or under another. The source of truth is the Remediation, which only the two
-controllers can write (0006 point 8, 0008 point 2). A person who acts on a proposal reads it from
-the Remediation; nothing reads the Event back, kurita and kausa included.
+kurita (above) or under another. The source of truth is the Remediation. Among principals with
+no wildcard or cluster-admin grant, the charts give write verbs on `remediations` only to
+kurita's service account. Who else can write them (cluster admins and holders of wildcard roles,
+whoever can run Pods as that service account, impersonate it or mint tokens for it, and whoever
+can update the CustomResourceDefinitions) is in 0008's
+[trust statement](../adr/0008-contract-with-kausa.md#trust-statement). A person who acts on a
+proposal reads it from the Remediation; nothing reads the Event back, kurita and kausa included.
+
+A writer of Events can also put any command after "To look, run:". The genuine commands include
+shell pipelines, and `node`'s is meant for a person who can read Nodes, so a forged command can look
+like a genuine one and be read by someone with more permissions than its writer. This is what
+such a writer can write; no forged command was run here. The Remediation does not hold the
+command: each is fixed per pair of `inspect.what` and object kind in
+[The commands](#the-commands), so a person builds the command from the record's `spec.inspect`
+and that section, never from an Event.
 
 ## What a person sees, and does not
 
@@ -363,6 +383,10 @@ the Remediation; nothing reads the Event back, kurita and kausa included.
   the Pod with one of the same name.
 - **That `kubectl logs job/<name>` picks a Pod of the Job that failed,** rather than any Pod of
   it. Test: in kind, a Job with a retry that failed and one that is running.
+- **That `kubectl logs --previous --all-containers` shows the crashing container's log** when
+  another container of the Pod has no previous instance (an init container, or a sidecar that
+  never restarted), rather than stopping at that container's error. Nobody ran it. Test: in kind,
+  a Pod with an init container and a crash-looping main container, and the command run on it.
 - **The k3s versions kurita supports** were not compared with v1.34.0 for these files.
 
 ## Sources
