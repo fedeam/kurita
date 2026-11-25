@@ -7,9 +7,9 @@ apply two of them, off by default and only for workloads that opt in (v0.2).
 
 Status as of 2026-11-24: **in development, not released.** The repository holds a skeleton: a binary
 that prints its version, a decision library, the live reads that feed it and the library of its
-record, the arguments of `kurita run`, the metrics, their endpoint, the log line and the leader
-election on one Lease, which the binary does not call (nothing running reads a cluster or serves
-anything), the CI checks, the community files and the first ADRs (scope, language and license,
+record, the arguments of `kurita run`, the metrics, their endpoint, the log line, the leader
+election on one Lease and the requests about the record, which the binary does not call
+(nothing running reads a cluster or serves anything), the CI checks, the community files and the first ADRs (scope, language and license,
 English, the name, the publication checklist, the security model, the
 decider). The scope and positioning are decided ([0001](adr/0001-scope-and-positioning.md)), after a
 survey of existing remediation tools and decision models, and so are the threat model and the action
@@ -65,7 +65,8 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
 - [Live reads](reference/live-reads.md): what kurita would read from the cluster for one
   incident, with which permissions and bounds.
 - [The Remediation resource](reference/remediation-resource.md): the record kurita writes for
-  every outcome, its schema and CEL rules, and how the proposal budget is counted from it.
+  every outcome, its schema and CEL rules, how the proposal budget is counted from it, and the
+  requests kurita would send about it and its Event.
 - [Metrics and logs](reference/metrics-and-logs.md): what kurita would expose about itself, its
   metrics, their endpoint, the log line and the arguments of `kurita run`.
 - [Leader election](reference/leader-election.md): how the one replica that proposes would be
@@ -95,5 +96,5 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
 - [2026-11-24 — Repository setup](journal/2026-11-24-repository-setup.md): what was set up first
   and what is pending.
 - [2026-11-25 — Metrics, logs and arguments](journal/2026-11-25-metrics-logs-and-arguments.md):
-  the arguments of `kurita run`, the metrics, their endpoint, the log line and the leader
-  election.
+  the arguments of `kurita run`, the metrics, their endpoint, the log line, the leader election
+  and the requests about the record.

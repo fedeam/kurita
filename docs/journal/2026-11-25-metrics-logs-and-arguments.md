@@ -188,3 +188,58 @@ Not verified:
 - the Role's behavior with `resourceNames`, which is kausa's measurement in kind;
 - that `KubeLease` gets a client built with kube's retry layer off: the part that builds the
   client must test it.
+
+## The requests about the record
+
+The four requests kurita sends about its record and the `Proposed` Event, as a library the
+binary does not call, `src/record_requests/`
+([The Remediation resource](../reference/remediation-resource.md#the-requests)): the list of
+Remediations into a `ListReader`, a Remediation's create and delete, and an Event's create. They
+decide nothing, keep nothing between calls, count nothing and log nothing.
+
+What was built:
+
+- **The list,** in pages of 5, each under the live reads' 8 MiB cap and 10 s timeout, each item
+  reduced where it is parsed to the seven fields the ledger reads and handed on, so no page is
+  held as a value. A page that fails in any way, a refused `continue` included, ends the list
+  incomplete with no further request; so do 4,032 pages.
+- **The creates,** a Remediation's and an Event's, each one `POST` with strict field validation
+  within the election's `WRITE_BOUND`. A `409` is `AlreadyExists` only when its Status's `reason`
+  is that word, read under a cap of 4 KiB; every other answer of a Remediation's create is
+  `Unknown`, of an Event's `failed`.
+- **The delete,** one `DELETE` with the UID and `resourceVersion` preconditions; only `200` and
+  `202` are `Deleted`, the one result the loop passes to `Ledger::deleted`.
+- **Shared with the live reads:** the readers of a list's keys and of its `continue` token
+  (`Equals`, `KeyName`, `ListMeta`), made `pub(crate)` and otherwise unchanged; `read_capped`, which
+  the election had already shared. No crate is added; the binary does not change.
+
+Decisions where the ADRs are silent:
+
+- **The page size follows from the record's bound:** 5 records of etcd's default 1.5 MiB and the
+  list's own fields fit in 8 MiB, 6 do not; both are checked when the crate compiles.
+- **The page bound is 20,000 records,** 0008's longest worked example, plus one page per listed
+  namespace. A longer list is incomplete: nothing is decided, and only the sweep by age runs, so
+  the silence of a list over 20,000 lasts until enough records reach `remediations.days`. 0008
+  point 8 now says so.
+- **The items of a page that fails** have already reached the reader and the sweep by age when it
+  fails; the list is then incomplete, so the reader gives no ledger.
+- **A namespaced page with an item of another namespace** is not the answer asked for: the list
+  is incomplete.
+- **The Event's create asks for strict field validation** too.
+- **The adapters take no `Term`:** the loop asks it right before each write, as the election's
+  reference says.
+
+0008, edited in place: point 3 says what `AlreadyExists` is; point 8 says which deletes are
+kurita's own and how the list is paged and bounded, with the cost; the trust statement, the costs
+and the consequences carry the case past 20,000; "Not verified" gains the answers of the writes,
+and says that the loop, not the list's request, settles how often kurita lists.
+
+Not verified:
+
+- nothing here ran against a cluster: the tests feed a fake API server, a function behind the
+  Kubernetes client with no socket;
+- the real bodies of a `409` `AlreadyExists`, of a `409` from a failed precondition and of a
+  `422` from the schema, which wait for the tests in kind;
+- that a Remediation's JSON in a page is no larger than what etcd stores;
+- that the client given to `RecordClient` has kube's retry layer off, as with the election's: the
+  part that builds the client must test it.

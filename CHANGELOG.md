@@ -69,7 +69,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a leader whose deadline is raced first, the release at shutdown, and the term asked before every
   write; and its metrics and log lines ([Leader election](docs/reference/leader-election.md)). The
   binary does not change. kurita asks tokio for `macros` too; no crate is added.
+- The requests about the record, as a library nothing runs before
+  [ADR 0008](docs/adr/0008-contract-with-kausa.md) is accepted (`src/record_requests/`): the list
+  of Remediations in pages of 5 under the live reads' page cap, at most 4,032 pages, each item
+  reduced to the ledger's fields and handed to its reader; a Remediation's create with strict
+  field validation; its delete with the UID and `resourceVersion` preconditions; and the
+  `Proposed` Event's create. Each is one request within the leader election's write bound or the
+  page timeout, reads a body only under a cap, and returns a closed value; a `409` is
+  `AlreadyExists` only when its Status's `reason` says so
+  ([The Remediation resource](docs/reference/remediation-resource.md#the-requests)). The binary
+  does not change; no crate is added.
 
 ### Changed
 
 - ADR 0008 point 8 bounds `remediations.days` at 65,535, the most the ledger's count of days holds.
+- ADR 0008 says that `AlreadyExists` is a `409` whose `reason` is `AlreadyExists` (any other `409`
+  is an answer not known), that only a delete answered `200` or `202` counts as kurita's own, and
+  that a list of more than 20,000 Remediations is incomplete, with its cost.

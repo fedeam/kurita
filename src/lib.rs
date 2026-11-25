@@ -1,5 +1,6 @@
-//! kurita's library: the decision core, the live reads that feed it, the record of its outcome,
-//! what kurita exposes about itself, and the election of the replica that proposes.
+//! kurita's library: the decision core, the live reads that feed it, the record of its outcome
+//! and the requests about it, what kurita exposes about itself, and the election of the replica
+//! that proposes.
 //!
 //! - [`decision`], the pure decision core of v0.1: from the typed facts of one kausa incident,
 //!   kurita's typed live observations and the proposal budget, it returns one outcome of the
@@ -21,6 +22,10 @@
 //! - [`leader`], the election of the one replica that proposes, on one Lease, as kausa's: a
 //!   standby, a leader that renews, the release at shutdown, and the term asked before every
 //!   write, with `get` and a merge patch of that Lease only.
+//! - [`record_requests`], the requests about the record: the list of Remediations page by page
+//!   into the ledger's reader, a Remediation's create and its delete with both preconditions, and
+//!   the `Proposed` Event's create, each sent once with a timeout and a byte cap, each answer a
+//!   closed value.
 //!
 //! Nothing runs any of them: the binary does not call them, and no release wires them before
 //! [0008](https://github.com/fedeam/kurita/blob/main/docs/adr/0008-contract-with-kausa.md) is
