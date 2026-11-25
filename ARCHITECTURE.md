@@ -6,17 +6,20 @@ invariants no change may break. What kurita is meant to be, and the starting des
 how to work in this repository is in [AGENTS.md](AGENTS.md).
 
 Status as of 2026-11-24: a repository skeleton. The binary prints its version or a short help and
-exits, and nothing reads a cluster, so there is no flow to draw. The decision core and the record
-of its outcome (the Remediation's body, the budget ledger and the sweep's selection) implement
-[ADR 0008](docs/adr/0008-contract-with-kausa.md) as merged, while 0008 is `proposed`; nothing
-runs them: the binary does not call them, and no release wires them before 0008 is accepted.
+exits, and nothing reads a cluster, so there is no flow to draw. The library holds the decision
+core, the live reads that feed it, and the record of the core's outcome (the Remediation's body,
+the budget ledger and the sweep's selection): the core and the record implement
+[ADR 0008](docs/adr/0008-contract-with-kausa.md) as merged, while 0008 is `proposed`, and the live
+reads make, for one incident, the `get` and `list` requests its row uses
+([Live reads](docs/reference/live-reads.md)). Nothing runs any of them: the binary does not call
+them, and no release wires them before 0008 is accepted.
 
 ## Codemap
 
 | File | What it does | Change it when |
 |---|---|---|
 | `src/main.rs` | The command line (no argument, `-V`/`--version`, `-h`/`--help`; anything else is a usage error, status `2`), the write to stdout that treats a closed pipe as success, and the unit tests, among them the one that keeps `LICENSES/` equal to the root license files | A command or option is added or changed ([Command line](docs/reference/command-line.md)) |
-| `src/lib.rs` | The library target that holds the decision core and the record. Nothing runs either: the binary does not call them, and no release wires them before ADR 0008 is accepted | A module is added to the library |
+| `src/lib.rs` | The library target that holds the decision core, the live reads and the record. Nothing runs them: the binary does not call them, and no release wires them before ADR 0008 is accepted | A module is added to the library |
 | `src/decision/mod.rs` | `decide`: one incident, its live observations and the guards to one `Decision`, in the order of ADR 0007 point 1 (live check, change since detection, budget, the row's candidates, `no-safe-action`), every rule as ADR 0008 (proposed) states it; the public re-exports. Its documentation says which rules of 0008 need a clock or a count and belong to the part that reads Incidents | The order of the guards or the dispatch of a detection changes (an ADR first) |
 | `src/decision/ids.rs` | The validated identifiers and numbers the core carries: UID, namespace, object and container names, revision, byte size | A new kind of identifier or bound is needed |
 | `src/decision/incident.rs` | The typed facts of one kausa incident: detection, owner, sample Pod, Deployment at detection, `regarding`, the missing-data flags. These types are what ADR 0008 point 1 (proposed) specifies, not what kausa sends today; the core was not measured (the numbers of [0007](docs/adr/0007-the-decider.md) are the prototype's) | 0008 changes the `Incident` spec |
@@ -26,6 +29,13 @@ runs them: the binary does not call them, and no release wires them before 0008 
 | `src/decision/rules.rs` | R1 to R6 for `rollout-undo` (ADR 0006 §4, 0007 point 5), each recorded with whether it held. E2 to E4 are never evaluated: no row proposes `delete-evicted-pods` | A precondition changes (an ADR first) |
 | `src/decision/rows.rs` | The candidates of each catalogue row in order, as one type per row whose variants are the only outcomes it can give | A row's candidates change (an ADR first) |
 | `src/decision/tests.rs`, `src/decision/tests/` | The unit tests: each row, rule and guard holding and failing, the missing-data cases, and the identification of the owner, and the walk of every detection checked against the allowed table in `src/decision/tests/allowed.rs`, transcribed from the ADRs, with its invariants recomputed from the inputs and the change since detection transcribed from 0008 point 4 on its own | Any of the above changes; `src/decision/tests/allowed.rs` only when an ADR changes the catalogue |
+| `src/live_reads/mod.rs` | `LiveClient` and `client`: the client `read` takes, which outside the module only `client` builds, from a `Config`, with kube's retry layer off. `read`: one incident, its names, that client and the extra GitOps marker keys to the core's `Observations` and `managed_by`. The read plan per detection, derived from the core's checks, and the bounds (page size, byte caps, the heap budget of each JSON value `MAX_VALUE_BYTES`, timeout, deadline, walk length) | A row of the core reads a new object, or a bound changes ([Live reads](docs/reference/live-reads.md) in the same change) |
+| `src/live_reads/api.rs` | The requests: `get` and paginated `list` on the six resources of ADR 0006 §11 only, in the incident's namespace, with the timeout, the deadline and the byte caps; a list page deserialized item by item; each JSON value built under its heap budget; no body read but a `200`'s | A resource or a verb is added (an ADR first) |
+| `src/live_reads/map.rs` | Each object's JSON to the core's typed values, field by field: every string to an enum, a flag, a number or a validated name | The core's live types change |
+| `src/live_reads/template.rs` | The comparison of the newest and the previous ReplicaSets' Pod templates, while the list is read; only the typed `TemplateDiff` leaves | The core's `TemplateDiff` changes |
+| `src/live_reads/gitops.rs` | `managed_by` (ADR 0006 §6): the markers of the target and its owners, through ReplicaSets, Deployments and Jobs only, with a bounded walk | A marker or the walk changes (an ADR first) |
+| `src/live_reads/tests.rs` | The request-level tests against a fake API service (no network but one loopback test of kube's retry layer): the read plan of every detection, checked request by request and against the core with every read made, the permissions of every request, the pagination, the timeouts, the deadline and the failures | Any of the above changes |
+| `tests/memory.rs` | The memory bound of the live reads ([Live reads](docs/reference/live-reads.md), Memory): a counting global allocator caps the heap at the stated bound while the reads map the shapes that expand most, at the caps | A cap, the value budget or what the reads keep changes |
 | `src/remediation/mod.rs` | The record of a decision (ADR 0008 points 2, 3 and 8, proposed): the public re-exports and the writer's rules ([The Remediation resource](docs/reference/remediation-resource.md)) | A rule of the record changes (0008 first) |
 | `src/remediation/context.rs` | `RecordContext`: what the record needs and the `Decision` does not carry (the Incident's name, UID and fingerprint, the namespace, the target, `proposedAt`), each validated; the record's name derived from the Incident's | kausa's Incident or 0008 point 2 changes |
 | `src/remediation/record.rs` | The mapping, reached only through `Slot::decide`: a decision and its context to the create body, or a closed `Refused`; the CEL rules of the schema as `Rule`, with their texts and `check`, their Rust mirror | The schema or the vocabulary changes (an ADR first) |
@@ -33,10 +43,10 @@ runs them: the binary does not call them, and no release wires them before 0008 
 | `src/remediation/time.rs` | `Time`: UTC `YYYY-MM-DDTHH:MM:SSZ` with `std` only, and the windows in seconds | Never, unless the format changes |
 | `src/remediation/tests.rs`, `src/remediation/tests/` | The ledger's cases of 0008 point 8, the schema read from its file and walked, the mapping against a hand-written allowed table in `src/remediation/tests/mapping.rs`, and randomized checks with an in-tree SplitMix64 | Any of the above changes; the allowed table only when an ADR changes the catalogue |
 | `charts/kurita/files/remediation-schema.json` | The Remediation's hand-written structural schema, with its CEL rules; the chart will include it | With `src/remediation/record.rs`, and the tests that pin both |
-| `Cargo.toml`, `Cargo.lock` | The crate: one dependency, `serde_json`, for the record's JSON values; `publish = false`, `unsafe_code = "forbid"`, the release profile | A dependency is added (with its reason in the pull request) |
+| `Cargo.toml`, `Cargo.lock` | The crate: its dependencies, each with its reason (the Kubernetes client and what the live reads use of it; `serde_json` also for the record's JSON values), `publish = false`, `unsafe_code = "forbid"`, the release profile | A dependency is added (with its reason in the pull request) |
 | `rust-toolchain.toml` | The Rust release, with clippy and rustfmt; the `Dockerfile`'s `rust` image names the same release | Dependabot moves both together |
 | `deny.toml` | The dependency policy: licenses, advisories, bans, sources (crates.io only) | A dependency brings a new license or source (with its reason) |
-| `Dockerfile` | Target `ci`: every check, in the order of [Verification (same as CI)](AGENTS.md#verification-same-as-ci); target `build`: the static musl binary; target `runtime`: the non-root distroless image | A check, a pinned tool or the image changes |
+| `Dockerfile` | Target `ci`: every check, in the order of [Verification (same as CI)](AGENTS.md#verification-same-as-ci); target `build`: the static musl binary, with `musl-gcc` for the C and assembly of the dependencies; target `runtime`: the non-root distroless image | A check, a pinned tool or the image changes |
 | `.dockerignore` | The allowlist of what the build context carries, `.git` included for the secret scan, and `charts/` for the schema the tests read | The build needs a new file |
 | `.github/workflows/` | `ci.yml` (the `ci` target and the image, per pull request), `pr-title.yml` (the Conventional Commits title), `scorecard.yml` (OpenSSF Scorecard, once public) | CI changes |
 | `.gitea/workflows/ci.yml` | The same `ci` target and the arm64 image on Gitea Actions, for `main` after each sync and weekly | CI changes |
@@ -51,10 +61,11 @@ accepted ADR. The design commitments in the [Security policy](SECURITY.md#design
 join this list as the code that keeps each one lands.
 
 1. **The binary reads nothing and connects to nothing** as of 2026-11-24: no file, no environment
-   variable, no network, no cluster. The first change that reads a cluster follows [0006. Propose
-   from a closed, typed catalog checked again on live objects, and leave execution to a later ADR
-   bounded by an admission policy](docs/adr/0006-security-model-and-action-catalog.md), which
-   decides what v0.1 reads and writes.
+   variable, no network, no cluster. It does not call the live reads; the change that wires them
+   follows [0006. Propose from a closed, typed catalog checked again on live objects, and leave
+   execution to a later ADR bounded by an admission
+   policy](docs/adr/0006-security-model-and-action-catalog.md), which decides what v0.1 reads and
+   writes, and waits for 0008 to be accepted.
 2. **No `unsafe` code** (`unsafe_code = "forbid"` in `Cargo.toml`).
 3. **Every dependency passes `deny.toml`**, and comes from crates.io, built with `--locked`.
 4. **The checks that run no crate code come first** in the `ci` target (secret scan, formatting,
@@ -65,9 +76,17 @@ join this list as the code that keeps each one lands.
 6. **The decision core is pure and closed:** `src/decision/` does no I/O, reads no clock and takes
    no free text, and each row returns only the outcomes its row's type lists. No row returns
    `delete-evicted-pods`, and nothing runs the core before ADR 0008 is accepted.
-7. **What the build downloads is pinned:** images by digest, Actions by commit SHA, downloaded
-   tools by version and SHA-256. Only the Debian packages of the CI image, the RustSec advisory
-   database and the crates.io index are fetched live.
-8. **The record is pure and not called by the binary:** `src/remediation/` does no I/O, reads no
+7. **The live reads only read, only what 0006 §11 grants, and only in the incident's namespace:**
+   `get` and `list` on the six resources of `src/live_reads/api.rs`, never `watch`, never a write.
+   Every request has a timeout and a byte cap, every JSON value a heap budget, one incident's
+   requests a deadline, a list a number of pages, the GitOps walk a number of reads; the module
+   sends each request once: `read` takes a `LiveClient`, which outside the module only
+   `live_reads::client` builds, with kube's retry layer off. No text of the cluster leaves
+   `src/live_reads/`: only the core's typed values.
+8. **What the build downloads is pinned:** images by digest, Actions by commit SHA, downloaded
+   tools by version and SHA-256, crates by version and checksum in `Cargo.lock`. Only the Debian
+   packages of the images, the RustSec advisory database and the crates.io index are fetched
+   live.
+9. **The record is pure and not called by the binary:** `src/remediation/` does no I/O, reads no
    clock (`now` is a parameter) and puts no free text in any value or error; it never makes a
    body that fails a CEL rule of the schema, and nothing runs it before ADR 0008 is accepted.

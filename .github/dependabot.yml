@@ -31,7 +31,7 @@ multi-ecosystem-groups:
       include: "scope"
 
 updates:
-  # One dependency as of 2026-11-24, serde_json; this entry covers it and the ones that follow.
+  # The crates of Cargo.toml, the first ones added with the live reads (2026-11-24).
   - package-ecosystem: "cargo"
     directory: "/"
     schedule:

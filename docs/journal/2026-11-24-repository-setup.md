@@ -515,3 +515,74 @@ what `inspect{node}` names, taken from two designs and a review that chose betwe
   only a counted record frees a window when deleted, the handover bound covers both branches of
   the holder's rule and is referenced wherever the bound of 10 is repeated, and the `node`
   command's check is one `get`.
+
+## Later still: 0008 aligned with kausa's 0028 as merged
+
+kausa's ADR 0028 merged as `proposed`, and 0008's description of what kausa sends was written
+before that design settled. Text only: no decision of 0008 changed, and it stays `proposed`.
+
+- **`podsSeen` is 0 to 100:** 0 for the detections with no Pod (`D008` and `D011` to `D014`),
+  capped at 100, and `sample` is present exactly when it is above 0.
+- **The revision is as of kausa's read, not of detection.** Point 4 detects changes from that read
+  on. A ReplicaSet recreated under the same name gives `revision-lookup-failed` instead of
+  reaching the change check, since kausa compares the UID its `get` returned.
+- **`missing`:** `owner-lookup-failed` also covers the lookup of the Event's object for `D008` and
+  `D011`, and a name that is not a DNS-1123 subdomain is answered as a failed lookup, with no
+  request.
+- **kausa creates no Incident the schema would refuse:** only the revision is left out, with
+  `revision-lookup-failed`; any other value that does not fit means no Incident, counted in
+  `kausa_incidents_refused_total` by `reason`. kurita's strict parse is unchanged.
+- **Bar 4** records the counted `get`s of the revision read and the fact queue's length, as 0028
+  states it.
+
+## Later still: the live reads
+
+The request: write the part that reads, for one incident, the live objects its row in the decision
+core uses, with only the permissions of 0006 point 11, and gives the core its typed observations
+and the target's `managed_by`, with no change to the binary.
+
+- **Done:** `src/live_reads/`, in the library, called by nothing. `read` makes the `get`s (Pods,
+  Deployments, ReplicaSets, Jobs, PersistentVolumeClaims, HorizontalPodAutoscalers) and the one
+  `list` (ReplicaSets) the incident's row uses, derived from the core's checks, in the incident's
+  namespace, never `watch`, never a write. Every request has a timeout and a byte cap, a list has
+  pages of 10 up to 500 pages, one incident's requests a deadline of 30 s, and the GitOps walk at
+  most 4 reads. Every value is typed at the boundary; no text of the cluster leaves the module. It
+  computes the template comparison of the two newest ReplicaSets, and `managed_by` from the GitOps
+  markers of the incident's object and its owners. The first dependencies come with it: `kube` and
+  `k8s-openapi` at kausa's versions, with minimal features (ADR 0002 updated), and the test-only
+  `cap`. The reference is [Live reads](../reference/live-reads.md).
+- **Each JSON value has a heap budget,** `MAX_VALUE_BYTES` (8 MiB, a `get`'s object or one list
+  item), charged while the value is built, so the memory of one incident's reads follows from the
+  code: about 72 MiB asked of the allocator, about 94 MiB with the size-class factor of 1.3
+  measured on macOS, where the same bodies built as plain values take 64 to 332 MiB.
+  `tests/memory.rs` caps the heap at the bound around each scenario and measured at most 10 MiB
+  for the `get`s and 22 MiB for the lists. A unit test fails if `serde_json` is built with
+  `preserve_order` or `arbitrary_precision`, on which the node arithmetic rests.
+- **Each request is sent once, enforced by the type:** `read` takes a `LiveClient`, whose field is
+  private, and outside the module only `live_reads::client` builds one, from a `kube::Config`,
+  with kube's retry layer off. A client from `Client::try_default`, which would resend a `429`,
+  `503` or `504` up to 15 times, does not compile as `read`'s argument.
+- **`managed_by` is about the incident's object:** the walk starts only when the reads established
+  that object with the UID the incident carries (for a Pod detection, the tie `check::owner` uses);
+  anything else is `unknown`, never absent. The core only copies `managed_by` into the `Decision`,
+  so no outcome depends on it.
+- **Also decided here:** a `continue` token outside base64url or past 4 KiB fails the list, and so
+  does an item of another namespace or with none.
+- **Tested:** the exact requests of each detection, and that every request any test sends to the
+  fake API server is permitted; an oracle over thousands of generated clusters and incidents, where
+  the decision on the planned reads equals the decision on every read the core could use and
+  `managed_by` follows the page's rule; pagination, the caps, the timeouts, the deadline and each
+  failure; a loopback test that counts one request on `503` through the module's client, and more
+  than one for a plain `kube::Client`. The oracle shares the mapping layer and a reduced set of
+  markers; those are covered by the unit tests of `gitops.rs` and `map.rs`.
+- **Found in review and fixed:** values that expand 50 to 300 times their JSON (the heap budget);
+  a walk that started from an owner the reads had not established; the release image, which no
+  longer built once the manifest declared the memory test (the `build` stage now copies `tests/`);
+  and a client that could keep kube's retry layer (the `LiveClient` type).
+- **Not verified:** H1 to H4 of the reference (object and page sizes, how much an ordinary object
+  expands, the time of a list of 5000 ReplicaSets, the empty query pair of kube 4.2's list path);
+  the allocator's factor on musl and glibc, estimated relative to the budget at 1.18 and 1.27; the
+  16 MiB of the kept ReplicaSets, an estimate that no budget enforces. Nothing ran in kind or
+  against a real API server.
+- **Follow-ups:** the change that wires the reads into the binary builds the client with
+  `live_reads::client` and adds TLS; the measurements above, in kind or in the `Dockerfile`.

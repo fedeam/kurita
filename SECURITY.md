@@ -30,12 +30,21 @@ date with you. There is no bug bounty and no guaranteed time to a fix.
 
 **Status as of 2026-11-24: nothing runs yet.** The binary prints its version or a short help and
 exits; it reads no file, no environment variable and no cluster, opens no connection and writes
-nothing but that text. There is no chart, no image is published and no permission is requested.
-The attack surface today is the build and the supply chain:
+nothing but that text. The library holds the code that reads one incident's objects from a
+cluster ([Live reads](docs/reference/live-reads.md)), but the binary does not call it. There is no
+chart, no image is published and no permission is requested. The attack surface today is the
+build and the supply chain:
 
-- **Dependencies:** one, `serde_json`, for the record's JSON values; with what it builds with,
-  each crate is available under MIT or Apache-2.0. `deny.toml` admits crates only from crates.io,
-  with permissive licenses and no known advisory; `cargo audit` checks the RustSec database.
+- **Dependencies:** the Kubernetes client `kube` (only its `client` feature, which also compiles
+  in kube-client's kubeconfig reader with its exec-plugin authentication and tokio's runtime,
+  network and signal parts; no TLS crate) with `k8s-openapi`, `tokio` (kurita asks only for
+  `time`), `http`, `http-body`, `serde` and `serde_json` (also the record's JSON values), at the
+  versions kausa uses; 131 crates besides kurita in `Cargo.lock`, the test-only ones included
+  (`cap`, the memory test's heap counter, among them). `deny.toml` admits crates only from
+  crates.io, with permissive licenses (`BSD-3-Clause` and `Unicode-3.0` were added for two of
+  them, each with its reason in the file) and no known advisory; `cargo audit` checks the RustSec
+  database. The build downloads them from crates.io, checked against the checksums in
+  `Cargo.lock`.
 - **Build tools:** the CI image pins its base image by digest and checks cargo-deny, cargo-audit
   and gitleaks against SHA-256 checksums; GitHub Actions are pinned by commit SHA. The `CI` and
   `PR title` workflows get a read-only token or none; the Scorecard job also gets
@@ -46,13 +55,19 @@ The attack surface today is the build and the supply chain:
 The threat model of the controller is decided for v0.1, which only proposes, in [0006. Propose
 from a closed, typed catalog checked again on live objects, and leave execution to a later ADR
 bounded by an admission policy](docs/adr/0006-security-model-and-action-catalog.md); it applies
-from the first code that reads a cluster. Execution is not decided.
+from the first code that reads a cluster, the live reads. Execution is not decided.
 
 The permissions of v0.1, in short (the exact rules are in 0006, point 11):
 
 - **Reads,** with `get` or `list`: Pods, Deployments, ReplicaSets, Jobs, PersistentVolumeClaims
   and HorizontalPodAutoscalers, never with `watch`. [0008](docs/adr/0008-contract-with-kausa.md),
   proposed and not accepted, adds `list` and `watch` on kausa's incidents, never on a workload.
+  The live reads use `get` on all six and `list` on ReplicaSets only, in the incident's
+  namespace, each request with a timeout and a byte cap and sent once, and each JSON value built
+  under a heap budget (`MAX_VALUE_BYTES`, 8 MiB). Sent once is enforced by the type: `read` takes
+  a `LiveClient`, which outside the module only `live_reads::client` builds, with kube's retry
+  layer off ([Live reads](docs/reference/live-reads.md)). Every request any test makes them send
+  to a fake API server is checked against these permissions.
 - **Writes:** core Events (`create`), its own Lease, and its record, whose rules wait for `0008`,
   proposed and not accepted; the record's schema and the rules of its writer are written as code
   that nothing runs ([The Remediation resource](docs/reference/remediation-resource.md)).
@@ -61,10 +76,10 @@ The permissions of v0.1, in short (the exact rules are in 0006, point 11):
 
 ## Design commitments
 
-These are commitments of the design, not properties of code: a decision library and the library
-of its record exist, which the binary does not call, and nothing reads a cluster. They are
-fixed: they come from invariants the maintainer approved with the plan that created the
-repository. For v0.1, which only proposes, the mechanisms are decided in
+These are commitments of the design, not properties of code: a decision library, the live reads
+that feed it and the library of its record exist, which the binary does not call, so nothing
+running reads a cluster. They are fixed: they come from invariants the maintainer approved with
+the plan that created the repository. For v0.1, which only proposes, the mechanisms are decided in
 [0006](docs/adr/0006-security-model-and-action-catalog.md) and, for the decider and what it
 receives, in [0007](docs/adr/0007-the-decider.md), except the record that carries what kurita
 proposes (`0008`). That record and the contract between kausa and kurita are proposed, not

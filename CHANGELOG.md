@@ -23,10 +23,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its action is `inspect` or an acting id (`Outcome::spends_budget`), so a limit's own
   `needs-human` record never extends its window, and `inspect{node}` names the sample Pod, never
   a Node.
+- The live reads, as a library nothing runs before ADR 0008 is accepted: for one incident, the
+  `get` and `list` requests its row in the decision core uses, with only the permissions of ADR
+  0006 point 11, in the incident's namespace, each with a timeout and a byte cap, lists paginated,
+  and every value typed before the core sees it; the template comparison of the newest
+  ReplicaSets; and `managed_by` from the GitOps markers of the target and its owners
+  ([Live reads](docs/reference/live-reads.md)). The repository's first dependencies come with
+  them: the Kubernetes client `kube`, at kausa's versions.
+- A heap budget for each JSON value the live reads build (`MAX_VALUE_BYTES`, 8 MiB, a `get`'s object
+  or one list item), so one incident's reads ask the allocator for at most about 72 MiB whatever the
+  cluster sends; `tests/memory.rs` pins the bound with the test-only dependency `cap`, a counting
+  allocator.
+- `live_reads::client`, the only way outside the module to build the `LiveClient` the live reads
+  take: from a `kube::Config`, with kube's retry layer off, so that each request is sent once,
+  enforced by the type.
 - The record of a decision, as a library nothing runs before
   [ADR 0008](docs/adr/0008-contract-with-kausa.md) is accepted: the Remediation's hand-written
   schema with its CEL rules (`charts/kurita/files/remediation-schema.json`), the mapping from a
   decision to its create body with a Rust mirror of those rules, the budget ledger counted from
   the listed Remediations with the cap of 500, and the sweep's selection
-  ([The Remediation resource](docs/reference/remediation-resource.md)). The first dependency,
-  `serde_json`, for its JSON values.
+  ([The Remediation resource](docs/reference/remediation-resource.md)). Its JSON values use
+  `serde_json`, already a dependency of the live reads; it adds none.

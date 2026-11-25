@@ -6,9 +6,10 @@ them again on the live objects, and propose one remediation from a closed list (
 apply two of them, off by default and only for workloads that opt in (v0.2).
 
 Status as of 2026-11-24: **in development, not released.** The repository holds a skeleton: a binary
-that prints its version, a decision library and the library of its record, which the binary does not
-call (nothing reads a cluster), the CI checks, the community files and the first ADRs (scope,
-language and license, English, the name, the publication checklist, the security model, the
+that prints its version, a decision library, the live reads that feed it and the library of its
+record, which the binary does not call (nothing running reads a cluster), the CI checks, the
+community files and the first ADRs (scope, language and license, English, the name, the
+publication checklist, the security model, the
 decider). The scope and positioning are decided ([0001](adr/0001-scope-and-positioning.md)), after a
 survey of existing remediation tools and decision models, and so are the threat model and the action
 catalog of v0.1, which only proposes ([0006](adr/0006-security-model-and-action-catalog.md));
@@ -60,6 +61,8 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
 - [Architecture](explanation/architecture.md): what kurita is meant to be and how it would work
   with kausa.
 - [ARCHITECTURE.md](../ARCHITECTURE.md): the map of the code and its invariants.
+- [Live reads](reference/live-reads.md): what kurita would read from the cluster for one
+  incident, with which permissions and bounds.
 - [The Remediation resource](reference/remediation-resource.md): the record kurita writes for
   every outcome, its schema and CEL rules, and how the proposal budget is counted from it.
 - [Why kurita is a separate project](explanation/why-a-separate-project.md): why remediation does

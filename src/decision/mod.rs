@@ -63,6 +63,9 @@ pub use outcome::{
     PullPolicyFrom, RaiseMemoryLimit, RolloutUndo, SetImagePullPolicy, TargetKind,
 };
 
+/// Whether a live Pod shows a detection now, for the live reads: they skip the reads the core
+/// does not reach once a Pod does not show its detection.
+pub(crate) use check::shows;
 use check::{Change, GuardReason, Stop};
 use rows::PodRow;
 
