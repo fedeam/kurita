@@ -6,7 +6,9 @@ the arguments of `kurita run`, as of 2026-11-25. This page fixes the names that
 `src/metrics/`, `src/log.rs` and `src/cli/`; their tests pin everything listed here, and
 `tests/golden/metrics.prom` holds a whole exposition. **Nothing serves or writes them yet:** the
 binary does not open the endpoint, write the log or route `run`
-([Command line](command-line.md) is unchanged), and no part counts these metrics yet.
+([Command line](command-line.md) is unchanged), and only the leader election, which nothing runs
+either, counts or sets any of these metrics: the three of the Lease and readiness
+([Leader election](leader-election.md)).
 
 ## Metrics
 

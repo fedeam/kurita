@@ -61,6 +61,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   asks tokio for `net` and `io-util`, for the endpoint; no crate is added.
 - `clippy.toml`, which refuses `Box::leak`, `String::leak` and `Vec::leak`, the safe ways to turn
   text made at run time into the `&'static str` of a log field's word.
+- The leader election of [ADR 0006](docs/adr/0006-security-model-and-action-catalog.md) point 10,
+  as a library nothing runs before [ADR 0008](docs/adr/0008-contract-with-kausa.md) is accepted:
+  kausa's election on one Lease the chart installs, with `get` and a merge patch under its
+  `resourceVersion` only, each call one request with a timeout and a byte cap; kausa's timings as
+  constants, `RENEW_DEADLINE + WRITE_BOUND <= LEASE_DURATION` checked at compile time; a standby,
+  a leader whose deadline is raced first, the release at shutdown, and the term asked before every
+  write; and its metrics and log lines ([Leader election](docs/reference/leader-election.md)). The
+  binary does not change. kurita asks tokio for `macros` too; no crate is added.
 
 ### Changed
 

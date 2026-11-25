@@ -97,3 +97,48 @@ The part that serves the endpoint must bring:
 - a cap on the connections answered at once, as kausa's 8;
 - the threat model in `SECURITY.md` naming the endpoint, once the loop serves it;
 - a kind test that fills those slots and checks that `/healthz` still answers.
+
+## Leader election
+
+The election of 0006 point 10, as a library the binary does not call
+([Leader election](../reference/leader-election.md)): `src/leader/pure.rs` for the rules and the
+three patch bodies, `src/leader/mod.rs` for the calls, the drivers, the metrics and the log.
+
+What was ported from kausa's election (its ADR 0019 and `src/leader/`), and what changed:
+
+- **The same rules, timings and patches.** A standby takes the Lease when it is free, its own, or
+  its version has stood still for 30 s; a leader acts until 20 s after it sent its last good
+  renewal, with the deadline raced first; one read after a conflict; one release at shutdown.
+- **Only the version and the holder are read.** kausa also reads `leaseTransitions` and writes
+  it plus one on each acquire; kurita does not write it, so the stored count stays as it is.
+- **The drivers log and count the changes themselves** (`leading`, `leadership lost`), where
+  kausa's loop does; a release's failure is counted, but a conflict.
+- **Errors are closed words** (`forbidden`, `not-found`, `timeout`, `other`) with the status at
+  most, logged at most once a minute while they last and counted every time. A `200` without a
+  version is an error of its call, not logged on every read.
+- **The tests run on paused time,** at the real timings, instead of scaled timings on the wall
+  clock; a fake API server on loopback checks both requests.
+- **`read_capped` is shared** with the live reads (made `pub(crate)`, unchanged), and tokio's
+  `macros` is enabled for the biased `select!`; no crate is added.
+
+Decisions where the ADRs are silent:
+
+- **The leader's readiness is the loop's.** A standby marks the replica ready at the first read
+  that leaves it a standby, as kausa's; one that takes the Lease at its first read is not marked
+  ready by the election.
+- **A release is not a leadership change** in `kurita_leadership_changes_total`.
+- **`KubeLease` takes a plain `kube::Client`,** which must be built with kube's retry layer off:
+  the live reads' `LiveClient` is private to them.
+- **The body cap is 64 KiB,** two orders of magnitude above what kurita and the chart write.
+
+**0006 point 10 does not hold for the Lease.** It says every write carries the object's UID and
+`resourceVersion`; a patch of the Lease carries the `resourceVersion` only, which already refuses
+a stale write and, as a hypothesis, a recreated Lease. 0006 is not changed here: the maintainer
+decides whether its sentence is narrowed to the record's writes.
+
+Follow-ups:
+
+- the loop that runs the election, in the order the reference gives, with each write bounded by
+  `WRITE_BOUND` and asked of `Term::holds`;
+- the chart's Lease and its Role, with `get` and `patch` on its name only;
+- a check in kind that a recreated Lease refuses a patch built from the old version.

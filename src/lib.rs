@@ -1,5 +1,5 @@
 //! kurita's library: the decision core, the live reads that feed it, the record of its outcome,
-//! and what kurita exposes about itself.
+//! what kurita exposes about itself, and the election of the replica that proposes.
 //!
 //! - [`decision`], the pure decision core of v0.1: from the typed facts of one kausa incident,
 //!   kurita's typed live observations and the proposal budget, it returns one outcome of the
@@ -18,6 +18,9 @@
 //!   the Prometheus text format, and the `/metrics`, `/healthz` and `/readyz` endpoint over one
 //!   TCP stream that the caller accepted.
 //! - [`log`], one JSON object per line, whose fields are numbers, fixed words or validated names.
+//! - [`leader`], the election of the one replica that proposes, on one Lease, as kausa's: a
+//!   standby, a leader that renews, the release at shutdown, and the term asked before every
+//!   write, with `get` and a merge patch of that Lease only.
 //!
 //! Nothing runs any of them: the binary does not call them, and no release wires them before
 //! [0008](https://github.com/fedeam/kurita/blob/main/docs/adr/0008-contract-with-kausa.md) is
