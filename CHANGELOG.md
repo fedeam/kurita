@@ -65,3 +65,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says why `metadata.uid` and `metadata.creationTimestamp` are required, that kausa creates no
   `D014` Incident without the generation and that kausa's refusals have three reasons; points 4 and
   11 agree that `deployment` is present exactly for `D014`.
+
+### Security
+
+- `kube` 4.2.1, for RUSTSEC-2026-0600: with a cluster CA configured, the `openssl-tls` connector
+  of `kube-client` 4.2.0 also trusted OpenSSL's default CA store. kurita builds `kube` without
+  `openssl-tls`, so it never had that connector; the only source change between the two releases
+  is in it.
