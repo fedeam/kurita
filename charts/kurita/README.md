@@ -1,0 +1,21 @@
+# kurita
+
+A companion to [kausa](https://github.com/fedeam/kausa): it reads the Incidents kausa publishes,
+checks each failure again on the live objects and records a remediation it proposes, from a closed
+list, in a Remediation object. v0.1 only proposes: it changes no workload. Status: pre-alpha.
+
+**Not installable yet.** As of 2026-11-25 the binary has no `run` command, which the chart's
+Deployment runs, and no image is published: `ghcr.io/fedeam/kurita` does not exist until the
+first release. The chart renders with `helm template`; it is in the repository so that its
+permissions and its record can be reviewed and tested before kurita runs.
+
+`rbac.scope` has no default: set it on every install and upgrade, to `cluster`, or to `namespaced`
+with `rbac.namespaces`.
+
+```sh
+helm template kurita charts/kurita --set rbac.scope=cluster
+```
+
+Every value, the permissions and what an uninstall deletes:
+[Helm chart](https://github.com/fedeam/kurita/blob/main/docs/reference/helm-chart.md). Security
+policy: [SECURITY.md](https://github.com/fedeam/kurita/blob/main/SECURITY.md).

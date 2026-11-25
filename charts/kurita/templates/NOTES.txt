@@ -1,0 +1,43 @@
+{{- $rbac := .Values.rbac | default dict }}
+{{- $scope := $rbac.scope | default "" | toString }}
+{{- $namespaces := $rbac.namespaces | default list }}
+{{- $days := include "kurita.remediationDays" . }}
+{{- $lease := include "kurita.leaderLease" . }}
+{{- if eq $scope "namespaced" -}}
+Scope: namespaced (rbac.scope=namespaced). kurita reads kausa's Incidents, the workloads they
+name, and writes its Remediations and Events only in these namespaces:
+{{ range $namespaces }}
+  {{ . }}
+{{- end }}
+{{- else -}}
+Scope: cluster (rbac.scope=cluster). kurita reads kausa's Incidents, the workloads they name,
+and writes its Remediations and Events in every namespace of the cluster.
+{{- end }}
+
+kurita v0.1 only proposes: it changes no workload. It needs kausa with its Incidents turned on.
+
+The binary has no run command yet, which this Deployment runs: until a release of kurita adds it,
+the Pods do not start.
+
+kurita is installed in {{ .Release.Namespace }}. Only the replica that holds the Lease
+{{ .Release.Namespace }}/{{ $lease }} proposes.
+{{- if eq (include "kurita.replicas" .) "2" }} The other is a standby that takes over if it stops.
+{{- end }} See the holder with:
+
+  kubectl -n {{ .Release.Namespace }} get lease {{ $lease }} -o jsonpath='{.spec.holderIdentity}'
+
+kurita records every outcome in a Remediation in the Incident's namespace, and deletes the ones
+{{ $days }} {{ if eq $days "1" }}day{{ else }}days{{ end }} old or more (remediations.days):
+{{ if eq $scope "namespaced" }}
+{{- range $namespaces }}
+  kubectl get remediations -n {{ . }}
+{{- end }}
+{{- else }}
+  kubectl get remediations -A
+{{- end }}
+
+This release installs the CustomResourceDefinition remediations.kurita.fedeam.com: uninstalling
+it deletes the CustomResourceDefinition and every Remediation in the cluster.
+
+rbac.scope must be set on every helm upgrade: keep it in a values file, or upgrade with
+--reuse-values. An upgrade without it fails.

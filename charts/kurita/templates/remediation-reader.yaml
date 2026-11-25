@@ -1,0 +1,16 @@
+{{- /*
+Lets the built-in view role, and so edit and admin, read Remediations
+(docs/adr/0008-contract-with-kausa.md point 7). Always rendered, with the CustomResourceDefinition.
+Only read verbs, and no subresource: only kurita writes Remediations.
+*/}}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "kurita.fullname" . }}-remediation-reader
+  labels:
+    {{- include "kurita.labels" . | nindent 4 }}
+    rbac.authorization.k8s.io/aggregate-to-view: "true"
+rules:
+  - apiGroups: ["kurita.fedeam.com"]
+    resources: ["remediations"]
+    verbs: ["get", "list", "watch"]
