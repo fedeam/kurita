@@ -194,6 +194,9 @@ and last the kind of every value that is copied into the manifests as it is.
 {{- if and $image.digest (not (regexMatch "^sha256:[0-9a-f]{64}$" (toString $image.digest))) }}
 {{- fail (printf "image.digest must be sha256: and 64 lowercase hexadecimal digits, not '%s'" (toString $image.digest)) }}
 {{- end }}
+{{- if not (or (kindIs "invalid" $image.tag) (kindIs "string" $image.tag)) }}
+{{- fail (printf "image.tag must be a string, not '%s': quote it in a values file or pass it with --set-string, since YAML reads a tag such as 1.10 as the number 1.1" (toString $image.tag)) }}
+{{- end }}
 {{- if and $image.tag (not (regexMatch "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$" (toString $image.tag))) }}
 {{- fail (printf "image.tag must be an image tag (letters, digits, '_', '.' and '-', at most 128 characters), not '%s'" (toString $image.tag)) }}
 {{- end }}

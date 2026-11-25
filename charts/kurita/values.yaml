@@ -15,7 +15,8 @@ image:
   # Not published yet: no release of kurita exists. To run your own build, set the repository and
   # the tag.
   repository: ghcr.io/fedeam/kurita
-  # Defaults to the chart's appVersion. Letters, digits, '_', '.' and '-', at most 128.
+  # Defaults to the chart's appVersion. A string, quoted: YAML reads 1.10 as the number 1.1, which
+  # the chart refuses. Letters, digits, '_', '.' and '-', at most 128.
   tag: ""
   # A digest (sha256: and 64 lowercase hexadecimal digits) pins the image; it takes precedence
   # over the tag.

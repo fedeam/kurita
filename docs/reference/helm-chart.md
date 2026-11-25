@@ -71,7 +71,7 @@ its default.
 | `remediations.days` | `7` | `--remediation-days`: delete Remediations this many days old or more (0008 point 8). A whole number from 1 to 65535 |
 | `gitops.extraMarkers` | `[]` | One `--gitops-marker` argument each: a label or annotation key that marks an object as managed by GitOps, beside the built-in ones (0006 point 6). An optional DNS subdomain of at most 253 characters and `/`, then a name of at most 63 (letters, digits, `-`, `_` and `.`, starting and ending with a letter or digit); none twice; at most 16, the binary's bound (no ADR sets it). They only add markers |
 | `image.repository` | `ghcr.io/fedeam/kurita` | Required. Not published yet |
-| `image.tag` | `""` | The chart's `appVersion` when empty. Letters, digits, `_`, `.` and `-`, at most 128 |
+| `image.tag` | `""` | The chart's `appVersion` when empty. A string (a number is refused: YAML reads `1.10` as `1.1`, so quote it or use `--set-string`): letters, digits, `_`, `.` and `-`, starting with a letter, digit or `_`, at most 128 |
 | `image.digest` | `""` | `sha256:` and 64 lowercase hexadecimal digits; takes precedence over the tag |
 | `image.pullPolicy` | `IfNotPresent` | `Always`, `IfNotPresent` or `Never` |
 | `imagePullSecrets` | `[]` | The Pod's `imagePullSecrets`, as they are |

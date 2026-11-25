@@ -826,6 +826,12 @@ refuse tag-newline "image.tag must be an image tag (letters, digits, '_', '.' an
   "${CLUSTER[@]}" --set-json 'image.tag="a\nkind: Secret"'
 refuse tag-colon "image.tag must be an image tag (letters, digits, '_', '.' and '-', at most 128 characters), not 'a:b'" \
   "${CLUSTER[@]}" --set image.tag=a:b
+# A tag that is not a string: from a values file, 1.10 is the number 1.1.
+printf '%s\n' 'image:' '  tag: 1.10' >"$WORK/tag-float.yaml"
+TAG_FLOAT="image.tag must be a string, not '1.1': quote it in a values file or pass it with"
+TAG_FLOAT+=" --set-string, since YAML reads a tag such as 1.10 as the number 1.1"
+refuse tag-float-from-file "$TAG_FLOAT" \
+  "${CLUSTER[@]}" -f "$WORK/tag-float.yaml"
 refuse pull-policy "image.pullPolicy must be Always, IfNotPresent or Never, not 'always'" \
   "${CLUSTER[@]}" --set image.pullPolicy=always
 
