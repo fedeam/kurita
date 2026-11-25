@@ -8,9 +8,9 @@ apply two of them, off by default and only for workloads that opt in (v0.2).
 Status as of 2026-11-24: **in development, not released.** The repository holds a skeleton: a binary
 that prints its version, a decision library, the live reads that feed it and the library of its
 record, the arguments of `kurita run`, the metrics, their endpoint, the log line, the leader
-election on one Lease and the requests about the record, which the binary does not call
-(nothing running reads a cluster or serves anything), the CI checks, the community files and the first ADRs (scope, language and license,
-English, the name, the publication checklist, the security model, the
+election on one Lease and the requests about the record, which the binary does not call (nothing
+running reads a cluster or serves anything), the CI checks, the community files and the first ADRs
+(scope, language and license, English, the name, the publication checklist, the security model, the
 decider). The scope and positioning are decided ([0001](adr/0001-scope-and-positioning.md)), after a
 survey of existing remediation tools and decision models, and so are the threat model and the action
 catalog of v0.1, which only proposes ([0006](adr/0006-security-model-and-action-catalog.md));
