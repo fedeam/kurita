@@ -434,3 +434,47 @@ Follow-ups:
   the page in flight and relists after 60 s: the loop decides whether to poll during a decision;
 - `Overflow` has no metric in 0008 point 12;
 - bar 4 measures whether the queue of 1,000 holds 1024 creates in a row.
+
+### The source of Incidents, corrected
+
+A second pass over the source found no fault above minor ones, and these changes followed. Where
+they differ from the decisions above, these hold.
+
+- **Nesting is a size.** An Incident nested deeper than 64 levels (`MAX_DEPTH`; a watch line one
+  more) made the JSON reader, which stops at 128, call it not JSON: the list failed for as long as
+  it stayed. The source now counts the depth over the bytes, strings skipped, and ignores such an
+  item or line alone as `too-large`, the list or the watch going on. A test pins that the reader
+  reads everything at the cap.
+- **A dropped Incident is always read again.** The forced relist waited for an empty queue, which
+  a writer could hold off, and skipped streams that were not ready. Now every stream starts a list
+  from its first page after a drop: once the queue is empty, or 300 s after the oldest drop not
+  yet settled (`OVERFLOW_RELIST_BOUND`), never sooner than a minute after the last; a list whose
+  first page was asked before the drop does not count, and a stream that waits for a list keeps
+  its wait.
+- **A stream holds one buffer's cap,** both buffers dropped when any request starts.
+- **A list reads at most 500 pages** (`MAX_PAGES`); a `continue` on the 500th fails the list.
+- **A watch lives at most 330 s from its request** (`WATCH_LIFETIME`, in place of the 330 s of
+  silence), then is renewed, uncounted, from the last `resourceVersion`; a silent watch is now
+  renewed at 330 s, not restarted. The 280 s of a renewal count from the request too, so an
+  answer read late no longer turns the server's end into a restart.
+- **The list after a wait for `404` or `403` is not `Relisted`,** so the relists counter does not
+  move while the resource is not installed.
+- **`SERVED_FIELD_BYTES` is 41,** `,"resourceVersion":""` being 21 bytes, and the sum 1,572,935.
+- **A page's timeout:** a deadline is checked only when a poll finds the answer or the body
+  pending, so a page buffered whole while the loop did not poll is read on the next poll; the
+  follow-up above holds only for a page buffered in part.
+
+Each new rule's test was checked by removing the rule: the test failed, and passed again once the
+rule was put back.
+
+0008 point 1 now says what happens to a dropped Incident (the loop is told and logs it; no
+counter), the relist's two bounds, the cap of 500 pages and why kausa's own Incidents stay under
+it (kausa's ADR 0028, point 4), the watch's 330 s, and what is `too-large`; its memory entry says
+the totals leave out the frame being read, and names as not verified `limit` and `continue` on a
+custom resource and whether an API server keeps an Incident nested past 64 levels. The reference
+page, the metrics page, the README and SECURITY follow.
+
+Not verified:
+
+- how much of a page hyper buffers while the source is not polled;
+- whether an API server stores and serves back an Incident nested deeper than 64 levels.
