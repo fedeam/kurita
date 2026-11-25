@@ -143,13 +143,28 @@ A review of the part found the following; each is fixed on the same branch.
   when it does not; it drops `D010` from `pod-events`, which that row never proposes; it says who
   can write Remediations as 0008 does.
 
+### The second correction round
+
+The review of the pull request found the following; each is fixed on the same branch.
+
+- **The two `previous-logs` commands stopped at the first container that gives an error.** Read
+  in kubectl v1.34.0 (`logs.go`, `logsforobject.go`): with `--all-containers` the requests are
+  consumed in an undefined order, one after another, and the first that fails ends the command
+  unless `--ignore-errors` is set. Both commands now carry it, so a container with nothing to show
+  prints a line starting with `error:` and the others' logs follow. The longest note is still
+  873 bytes (`node`), so nothing about the note's limit changed.
+- **`SECURITY.md`'s status paragraph did not list the Event's body.** It does now. Its point 9
+  said an Event can be forged but not that one can look like kurita's with any command, so it
+  says that and points to the reference page.
+- **The reference page stated a chart's rule in the present tense,** and no chart is in the
+  repository. It now cites what 0008's point 7 decides.
+
 ### Not verified
 
 - The `ci` image was not built here; `.dockerignore` was checked by applying its patterns to the
   tracked files and comparing the result with every file the code and the tests read.
 - Nothing ran against an API server.
 - The Kubernetes sources cited were read, not run.
-- Whether `kubectl logs --previous --all-containers` shows the crashing container's log when
-  another container of the Pod has no previous instance (an init container, or a sidecar that
-  never restarted), or stops at that container's error. Nobody ran it. Test: in kind, a Pod with
-  an init container and a crash-looping main container.
+- The behaviour of `--ignore-errors` on the two `previous-logs` commands was read in kubectl's
+  source, not run against a cluster. Test: in kind, a Pod with an init container and a
+  crash-looping main container.
