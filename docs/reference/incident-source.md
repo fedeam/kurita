@@ -48,9 +48,9 @@ every request it is sent against the same rules.
 | `PAGE_SIZE` | 10 items | The live reads' page size |
 | `MAX_INCIDENT_BYTES` | 1,572,864 bytes | The largest Incident the API server holds: etcd's default limit on one request (`--max-request-bytes`), as the record's requests bound a Remediation |
 | `MAX_RESOURCE_VERSION_BYTES` | 20 | The decimal digits of a `u64`, the longest `resourceVersion` the source keeps and sends back; one of other bytes, or longer, is not one |
-| `SERVED_FIELD_BYTES` | 40 | What the API server adds to a stored object when it serves it: `,"resourceVersion":""`, 20 bytes, and the 20 digits |
+| `SERVED_FIELD_BYTES` | 41 | What the API server adds to a stored object when it serves it: `,"resourceVersion":""`, 21 bytes, and the 20 digits |
 | `EVENT_WRAPPER_BYTES` | 30 | What a watch event adds around its object, its newline included: `{"type":"MODIFIED","object":`, 28 bytes, and `}` and `\n`; `MODIFIED` is the longest type |
-| `MAX_LINE_BYTES` | 4 MiB | The live reads' cap on one object, `MAX_OBJECT_BYTES`. Any Incident the API server holds fits as a watch line or a list item: 1,572,864 + 40 + 30 = 1,572,934 bytes, under 4,194,304, checked when the crate compiles |
+| `MAX_LINE_BYTES` | 4 MiB | The live reads' cap on one object, `MAX_OBJECT_BYTES`. Any Incident the API server holds fits as a watch line or a list item: 1,572,864 + 41 + 30 = 1,572,935 bytes, under 4,194,304, checked when the crate compiles |
 | `MAX_PAGE_BYTES` | 44 MiB | (10 + 1) × 4 MiB: ten items at the cap and one more for the list's own fields. It bounds the bytes read, not held: a page holds one item at a time |
 | `MAX_FIELD_BYTES` | 16 KiB | The longest of the list's own fields kept to be checked (`kind`, `apiVersion`, `metadata`), whose `continue` is at most 4 KiB, the live reads' `MAX_CONTINUE_BYTES` |
 | `PAGE_TIMEOUT`, `HEAD_TIMEOUT` | 10 s | The live reads' `REQUEST_TIMEOUT` |

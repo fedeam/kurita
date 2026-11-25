@@ -59,8 +59,8 @@ pub const MAX_INCIDENT_BYTES: usize = 1_572_864;
 pub const MAX_RESOURCE_VERSION_BYTES: usize = 20;
 
 /// The bytes the API server adds to a stored object when it serves it: its
-/// `,"resourceVersion":""` and the digits, 20 + 20 = 40.
-pub const SERVED_FIELD_BYTES: usize = 20 + MAX_RESOURCE_VERSION_BYTES;
+/// `,"resourceVersion":""` and the digits, 21 + 20 = 41.
+pub const SERVED_FIELD_BYTES: usize = 21 + MAX_RESOURCE_VERSION_BYTES;
 
 /// The bytes a watch event adds around its object, its newline included:
 /// `{"type":"MODIFIED","object":` and `}` and `\n`, 30 bytes, the longest of its types.
@@ -68,7 +68,7 @@ pub const EVENT_WRAPPER_BYTES: usize = 30;
 
 /// The longest watch line, and the longest item of a page, kept: the live reads' cap on one
 /// object, 4 MiB. Any Incident the API server holds fits, served and with its event around it:
-/// 1,572,864 + 40 + 30 = 1,572,934 bytes, under 4,194,304. A longer one is not kept: it is
+/// 1,572,864 + 41 + 30 = 1,572,935 bytes, under 4,194,304. A longer one is not kept: it is
 /// skipped to its end and reported as [`Ignore::TooLarge`].
 pub const MAX_LINE_BYTES: usize = MAX_OBJECT_BYTES;
 

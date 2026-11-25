@@ -147,8 +147,12 @@ fn the_constants_and_their_arithmetic() {
     );
     assert_eq!(u64::MAX.to_string().len(), MAX_RESOURCE_VERSION_BYTES);
     assert_eq!(
-        br#","resourceVersion":""#.len() + MAX_RESOURCE_VERSION_BYTES,
+        br#","resourceVersion":"""#.len() + MAX_RESOURCE_VERSION_BYTES,
         SERVED_FIELD_BYTES
+    );
+    assert_eq!(
+        MAX_INCIDENT_BYTES + SERVED_FIELD_BYTES + EVENT_WRAPPER_BYTES,
+        1_572_935
     );
     assert_eq!(RENEWAL_AFTER.as_secs(), 280);
     assert_eq!(IDLE_LIMIT.as_secs(), 330);
