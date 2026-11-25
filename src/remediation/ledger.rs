@@ -752,3 +752,11 @@ impl Ledger {
         size_of::<(u64, &Key, &Entry)>()
     }
 }
+
+#[cfg(test)]
+impl ListReader {
+    /// The entries and the candidates the walk holds.
+    pub(super) fn held(&self) -> (usize, usize) {
+        (self.entries.len(), self.oldest.len())
+    }
+}

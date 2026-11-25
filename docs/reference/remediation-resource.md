@@ -156,8 +156,8 @@ its `creationTimestamp` if it was created and not at all if it was not.
 namespace is not the context's or whose object's UID is not the target's.
 
 What the types do not enforce: two walks of the same list (`ListReader` or `Ledger::from_list`)
-give two independent ledgers, each with its own slot, as a clone would. The wiring builds one ledger per
-term, after it holds the Lease, and decides only through it.
+give two independent ledgers, each with its own slot, as a clone would. The wiring builds one
+ledger per term, after it holds the Lease, and decides only through it.
 
 ## The ledger
 
@@ -267,10 +267,11 @@ It never selects a record younger than 6 hours, one exactly 6 hours old, or one 
 namespace and name, so the selection does not depend on the list's order.
 
 `sweep_too_long(listing, now)`, the same as a `ListReader`'s `Unledgered::sweep`, is the sweep
-from a complete list of more than 2,000 items, which gives no ledger: the oldest records more than 6 hours old, at most 500 (`SWEEP_BATCH`), by the
-same guards and the same order. It selects nothing from an incomplete list, which is not the
-whole view, or from a list of 2,000 items or fewer, whose ledger sweeps. It counts an item it
-cannot read in the list's length and never selects it.
+from a complete list of more than 2,000 items, which gives no ledger: the oldest records more
+than 6 hours old, at most 500 (`SWEEP_BATCH`), by the same guards and the same order. It
+selects nothing from an incomplete list, which is not the whole view, or from a list of 2,000
+items or fewer, whose ledger sweeps. It counts an item it cannot read in the list's length and
+never selects it.
 
 `sweep_by_age(items, days, now)` is the sweep from any list that gave no ledger: only the items
 `remediations.days` old or more that carry their namespace, name, `creationTimestamp`, UID and

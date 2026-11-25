@@ -1052,3 +1052,38 @@ fn a_list_too_long_only_with_its_unreadable_items_still_sweeps() {
             .all(|d| d.name.as_str() != format!("kurita.{:016x}.{}", 1u64 << 40, now.unix() - DAY))
     );
 }
+
+/// The walk holds at most `MAX_LISTED` entries and `SWEEP_BATCH` candidates whatever the list's
+/// length, and no entry once the list failed.
+#[test]
+fn a_walk_holds_a_bounded_part_of_the_list() {
+    let now = at(T0 + 3 * DAY);
+    for unreadable_at in [None, Some(10), Some(3_000)] {
+        let mut reader = ListReader::new(now);
+        let mut read = 0;
+        read_by_pages(
+            5_000,
+            250,
+            now,
+            |fp| 7 * HOUR + fp,
+            |item| {
+                if Some(read) == unreadable_at {
+                    reader.read(&json!({"metadata": {"name": "kurita.x"}}));
+                }
+                reader.read(item);
+                read += 1;
+                let (entries, candidates) = reader.held();
+                assert!(entries <= MAX_LISTED, "{read}: {entries}");
+                assert!(candidates <= SWEEP_BATCH, "{read}: {candidates}");
+                let failed = read > MAX_LISTED || unreadable_at.is_some_and(|at| read > at);
+                if failed {
+                    assert_eq!(entries, 0, "{read}");
+                } else {
+                    assert_eq!(entries, read, "{read}");
+                }
+            },
+        );
+        let unledgered = reader.complete().map(|_| ()).expect_err("no ledger");
+        assert_eq!(unledgered.sweep.len(), SWEEP_BATCH);
+    }
+}
