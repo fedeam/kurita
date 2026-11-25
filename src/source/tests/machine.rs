@@ -577,6 +577,72 @@ fn a_list_cut_mid_page_lists_again_from_a_clean_page() {
     assert_eq!(run.incidents(), [parsed(&incident(SHOP, 2, 2, 1))]);
 }
 
+/// `bytes` fed in 64 KiB frames, the stream's buffers together never over one piece's cap.
+fn fed_within_one_cap(run: &mut Run, bytes: &[u8]) {
+    for chunk in bytes.chunks(64 << 10) {
+        run.body(chunk);
+        assert!(run.machine.held(0) <= MAX_LINE_BYTES);
+    }
+}
+
+/// The first `len` bytes of a watch line, with no newline.
+fn line_head(len: usize) -> Vec<u8> {
+    let mut bytes = br#"{"type":"ADDED","object":{"pad":""#.to_vec();
+    bytes.resize(len, b'z');
+    bytes
+}
+
+/// The first `len` bytes of a page whose first item is a long one.
+fn page_head(len: usize) -> Vec<u8> {
+    let mut bytes = br#"{"kind":"IncidentList","items":[{"pad":""#.to_vec();
+    bytes.resize(len, b'z');
+    bytes
+}
+
+#[test]
+fn a_watch_cut_in_a_long_line_then_a_list_with_a_long_item_hold_one_cap() {
+    let mut run = Run::all();
+    run.watching(10);
+    run.machine.broke(0, run.now);
+    run.after(RESTART_WAIT);
+    assert_eq!(run.ask(), watch(10));
+    run.answer(200);
+    // The restart is cut before any event, inside a line at the cap: the stream lists.
+    fed_within_one_cap(&mut run, &line_head(MAX_LINE_BYTES));
+    assert_eq!(run.machine.held(0), MAX_LINE_BYTES);
+    run.machine.broke(0, run.now);
+    run.after(RETRY_INTERVAL);
+    assert_eq!(run.ask(), list());
+    assert_eq!(run.machine.held(0), 0, "the line is dropped when the list starts");
+    run.answer(200);
+    fed_within_one_cap(&mut run, &page_head(MAX_LINE_BYTES));
+    assert!(run.machine.reading(0));
+}
+
+#[test]
+fn a_list_with_a_long_item_then_a_watch_cut_in_a_long_line_hold_one_cap() {
+    let mut run = Run::all();
+    run.ask();
+    run.answer(200);
+    // A page cut inside an item near the cap, then a whole list, then its watch.
+    fed_within_one_cap(&mut run, &page_head(MAX_LINE_BYTES));
+    run.machine.broke(0, run.now);
+    run.after(RETRY_INTERVAL);
+    assert_eq!(run.ask(), list());
+    assert_eq!(run.machine.held(0), 0, "the item is dropped when the list starts");
+    run.answer(200);
+    run.body(&page(&[], None, Some(10)));
+    run.end();
+    assert_eq!(run.ask(), watch(10));
+    run.answer(200);
+    fed_within_one_cap(&mut run, &line_head(MAX_LINE_BYTES));
+    assert_eq!(run.machine.held(0), MAX_LINE_BYTES);
+    run.machine.broke(0, run.now);
+    run.after(RESTART_WAIT);
+    assert_eq!(run.ask(), watch(10));
+    assert_eq!(run.machine.held(0), 0, "the line is dropped when the watch starts");
+}
+
 #[test]
 fn a_watch_silent_past_the_idle_limit_restarts() {
     let mut run = Run::all();

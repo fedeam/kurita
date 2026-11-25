@@ -232,7 +232,6 @@ impl Stream {
                 if restart {
                     out.notices.push_back(Event::Restarted);
                 }
-                self.lines.reset();
                 Request::Watch { resource_version }
             }
             (Then::Page(token), _) => Request::List { token: Some(token) },
@@ -244,11 +243,12 @@ impl Stream {
                 Request::List { token: None }
             }
         };
+        // Whatever the last request left in either buffer is dropped: a stream holds one
+        // piece at a time.
+        self.lines.reset();
+        self.page.reset();
         let deadline = match request {
-            Request::List { .. } => {
-                self.page.reset();
-                now + PAGE_TIMEOUT
-            }
+            Request::List { .. } => now + PAGE_TIMEOUT,
             Request::Watch { .. } => now + HEAD_TIMEOUT,
         };
         self.serial += 1;
@@ -779,11 +779,11 @@ impl Machine {
         self.out.queue.pop()
     }
 
-    /// The bytes a stream holds now, in its line or page buffer.
+    /// The bytes a stream holds now, in its line and page buffers together.
     #[cfg(test)]
     pub(crate) fn held(&self, stream: usize) -> usize {
         let stream = &self.streams[stream];
-        stream.lines.held().max(stream.page.held())
+        stream.lines.held() + stream.page.held()
     }
 
     #[cfg(test)]
