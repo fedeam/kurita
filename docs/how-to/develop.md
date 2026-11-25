@@ -5,7 +5,7 @@ built as in kausa, every check inside one pinned container build; why, in kausa'
 [Run CI in one pinned container build, on GitHub Actions and Gitea
 Actions](https://github.com/fedeam/kausa/blob/main/docs/adr/0003-ci-in-one-pinned-container-build.md).
 
-Status as of 2026-11-24: only the skeleton exists (`kurita --version` and `kurita --help`), with a
+Status as of 2026-11-25: only the skeleton exists (`kurita --version` and `kurita --help`), with a
 decision library, the live reads that feed it and the library of its record, which the binary does
 not call, and the checks run over it. The live reads are tested with no cluster and no network but
 loopback: against a fake API service in the unit tests, one of which also sends requests to a
@@ -14,9 +14,10 @@ loopback port. That test caps the heap at the memory bound of
 [Live reads](../reference/live-reads.md#memory) and prints, after each scenario, the highest heap
 so far, cumulative over the scenarios before it: an upper bound of each one's
 (`cargo test --locked --test memory` runs it alone; `cargo test` runs it too). The record's tests
-read the Remediation's schema in `charts/kurita/files/`. There is no chart and no cluster to test
-against yet, so there is no `helm`, `promtool` or kind step; they arrive with v0.1. The first build
-downloads the dependencies from crates.io.
+read the Remediation's schema in `charts/kurita/files/`. The chart in `charts/kurita` is linted
+and rendered with no cluster by `tests/chart/render.sh` ([Helm chart](../reference/helm-chart.md));
+it is not installable yet. There is no cluster to test against and no metrics, so there is no
+kind or `promtool` step. The first build downloads the dependencies from crates.io.
 
 ## Before you start
 
@@ -26,6 +27,7 @@ downloads the dependencies from crates.io.
   `rust-toolchain.toml` leaves nothing behind.
 - **cargo-deny** and **cargo-audit**, for the dependency policy and the RustSec advisories.
 - **gitleaks**, for the secret scan.
+- **helm** and **jq**, for the chart's lint and `tests/chart/render.sh`.
 - **Docker** (BuildKit or the classic builder), for the CI target.
 
 Use the versions the CI image pins: the `*_VERSION` `ARG`s in the `Dockerfile`. This page does
@@ -91,6 +93,11 @@ Every command in steps 2 to 4 exits with code `0`. `gitleaks` ends with `no leak
 - **`gitleaks` finds something** → do not commit it. If it is a real secret, remove it and rotate
   it at its source, because it may already be in the history. If it is a false positive in a
   fixture, replace the value with an obviously fake one instead of allowlisting it.
+- **`tests/chart/render.sh` prints `FAIL:` lines** → a template no longer renders what
+  [Helm chart](../reference/helm-chart.md) says, or a value is no longer refused as it says → fix
+  the template, or, for a change the ADRs decide, change the page and the expectation in the
+  script together. A rule more or a verb more fails on purpose: permissions change only with their
+  ADR.
 - **The test `the_licenses_directory_matches_the_license_files` fails** → a file in `LICENSES/`
   no longer matches `LICENSE-MIT` or `LICENSE-APACHE` → copy the root file over it.
 - **`docker build --target ci .` fails with `secret scan: the build context has no readable git

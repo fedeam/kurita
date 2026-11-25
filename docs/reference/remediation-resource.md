@@ -9,8 +9,9 @@ kurita writes, whose create is the claim](../adr/0008-contract-with-kausa.md), p
 **Nothing runs any of this.** The code is a library, `src/remediation/`, that the binary does not
 call: it makes the create body, checks it, counts the budget and selects what to delete, but it
 sends no request. The list, create and delete requests come with the wiring, which no release has
-before 0008 is accepted. There is no chart yet: the schema is a file that the chart will include,
-`charts/kurita/files/remediation-schema.json`; the CRD template comes with the chart.
+before 0008 is accepted. The schema is a file, `charts/kurita/files/remediation-schema.json`,
+that the chart's CustomResourceDefinition includes as it is ([Helm chart](helm-chart.md), which
+is not installable yet).
 
 ## The resource
 
