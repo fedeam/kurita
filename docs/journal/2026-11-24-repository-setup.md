@@ -638,3 +638,39 @@ nothing runs before 0008 is accepted, with no change to the binary.
   test in kind; the memory bound on a running process; kausa's half, from its 0028, `proposed`.
 - **Follow-ups:** the CRD template with the chart; the wiring, which builds one ledger per term
   after it holds the Lease and settles how often a pass lists while the list is over 2,000.
+
+## Later still: reading the Incidents
+
+The request: write the strict parse of kausa's Incident of 0008 point 1, as a library nothing
+runs before 0008 is accepted, with no new dependency, no derive, no schema file and no change to
+the binary.
+
+- **Done:** `src/incidents/`, in the library, called by nothing, pure: no I/O, no clock, no free
+  text. `parse` takes one Incident as a JSON value and gives the core's `Incident`, the live
+  reads' `Names` and the record's `Identity`, whose `context` gives the `RecordContext` through
+  the existing constructors; or an `Ignored` with one of six reasons (`version`, `metadata`,
+  `schema`, `vocabulary`, `name`, `rule`) and the namespace and name only when both are names.
+  `LogRate` decides one log line a minute per reason. The reference is
+  [Reading incidents](../reference/reading-incidents.md).
+- **Copied from kausa and pinned:** every bound of kausa's 0028 point 2 is a named constant or an
+  existing validator, every vocabulary a closed table, and the 32 fact reasons are those of
+  kausa's `src/fact.rs` at `25e048d`; `src/incidents/tests/pins.rs` pins them all.
+- **Decided before the code, and written into 0008,** which is `proposed` and so was edited in
+  place at point 1: times are exactly `YYYY-MM-DDTHH:MM:SSZ`; `deployment` is present exactly for
+  `D014`, with a `generation` of at least 1 and a `revision` of 1 to 2^53; a `firstSeen` at or
+  after 2286-11-20T17:46:40Z has no name, since the name carries at most 10 digits. Also decided:
+  `revision-lookup-failed` without a ReplicaSet controller is a `rule` failure, and the six
+  reasons above.
+- **Two labels for later:** `too-old` and `at-cap`, the counter's values for an Incident 6 hours
+  old or more and one met at the cap, come from the ledger's skips, not the parse; they are
+  constants beside the counter's name, tested to differ from the parse's labels, and the loop
+  supplies them.
+- **Tested:** by hand for each detection, each field and rule alone, the name rule, the unknown
+  fields at each level of `spec`, randomized with an in-tree SplitMix64 (good Incidents, mutated
+  ones, unknown keys, arbitrary JSON, reversed key order), and with the rest of the library: the
+  record's name of 0008 point 2, a slot that never refuses for the namespace or the target, and
+  the live reads' plan against a loopback server answering `404`, where no read lacks a name.
+- **Not verified:** the parse against an Incident kausa wrote, or on an API server: kausa's 0028
+  is `proposed` and its Incident is being written; whether kausa's UID pattern admits upper case.
+- **Follow-ups:** the watch, the counters and the log lines with the wiring; a comparison with
+  kausa's CRD schema file once kausa ships it.

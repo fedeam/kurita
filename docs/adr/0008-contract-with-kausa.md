@@ -180,7 +180,8 @@ possible. The Incident's `spec` is required at the root of the schema and immuta
 has it for the Remediation; as kurita reads it:
 
 - `detection` (`D001` to `D014`), `fingerprint` (16 hexadecimal characters), `firstSeen` and
-  `settledAt` (RFC 3339 times in UTC, at most 20 characters).
+  `settledAt` (times in UTC to the second, exactly `YYYY-MM-DDTHH:MM:SSZ`: a real date from
+  1970, no leap second, no fraction and no other offset).
 - `object`: `apiVersion`, `kind`, `name` and an optional `uid`: the incident's top-level owner.
 - `facts`: kausa's fact vocabulary (kausa's ADR 0027, §5): `reason` from kausa's closed list,
   `exitCode`, `container`, `podsSeen` (0 to 100), `podsSeenIsMinimum`, `podsNow`. `podsSeen` is 0
@@ -190,20 +191,20 @@ has it for the Remediation; as kurita reads it:
   optional `controller` (`kind`, one of `ReplicaSet`, `Job`, `StatefulSet`, `DaemonSet`, `Other`;
   `uid`; and, for a ReplicaSet only, an optional `revision`), the `controller` absent for a Pod
   with no controller `ownerReference`.
-- `deployment`, for `D014` only: `generation` and `revision` at detection time.
+- `deployment`, present exactly for `D014`: `generation` (at least 1) and `revision` (1 to
+  2^53) at detection time. kausa creates no `D014` Incident without the generation.
 - `regarding`, for an Event incident about something other than a Pod: `kind` (`Job`,
   `ReplicaSet`, `StatefulSet`, `DaemonSet`, `CronJob`, `PersistentVolumeClaim`,
   `HorizontalPodAutoscaler`), `name`, and an optional `uid`.
-- `missing`: at most `owner-lookup-failed` and `revision-lookup-failed`. `owner-lookup-failed`
-  covers the owner lookup of the sample Pod and, for `D008` and `D011`, the lookup of the Event's
-  object; after the latter, `object` and `regarding` name the same Job or ReplicaSet. A name that
-  is not a DNS-1123 subdomain of at most 253 characters is answered as a failed lookup, with no
-  request: for the owner, `owner-lookup-failed`, but `object` then holds the name that does not
-  fit, so the next paragraph's rule creates no Incident; for the revision's ReplicaSet,
-  `revision-lookup-failed`, and the Incident is created. The revision is left out with
-  `revision-lookup-failed` when kausa's read fails or finds
-  another UID than the Pod's `ownerReference`, or the annotation is absent or not a whole number
-  in 1 to 2^53.
+- `missing`, required and empty when no lookup failed: at most `owner-lookup-failed` and
+  `revision-lookup-failed`. `owner-lookup-failed` covers the owner lookup of the sample Pod and, for
+  `D008` and `D011`, the lookup of the Event's object; after the latter, `object` and `regarding`
+  name the same Job or ReplicaSet. A name that is not a DNS-1123 subdomain of at most 253 characters
+  is answered as a failed lookup, with no request: for the owner, `owner-lookup-failed`, but
+  `object` then holds the name that does not fit, so the next paragraph's rule creates no Incident;
+  for the revision's ReplicaSet, `revision-lookup-failed`, and the Incident is created. The revision
+  is left out with `revision-lookup-failed` when kausa's read fails or finds another UID than the
+  Pod's `ownerReference`, or the annotation is absent or not a whole number in 1 to 2^53.
 
 kausa never sends a create the schema would refuse (kausa's ADR 0028, point 2): a value that does
 not fit is never sent. Only `sample.controller.revision` is left out, with
@@ -212,23 +213,27 @@ not fit is never sent. Only `sample.controller.revision` is left out, with
 `uid`, `deployment.revision`, `firstSeen`), that does not fit means no Incident: `missing` has no
 code for it, and leaving a UID out would say the object has none. The occurrence is counted and
 logged with the reason `schema` (this ADR takes kausa's proposed `kausa_incidents_refused_total`,
-with the label `reason`, `table-full` or `schema`).
+with the label `reason`: `table-full`, `schema`, and `starting` for a create that arrives before
+kausa's sweep at start ended, three values in kausa's implementation of its ADR 0028, not merged
+yet).
 
 kurita parses each Incident strictly against its own copy of that schema. An Incident with an
 unknown detection, a field whose shape or bounds differ, or another version is ignored whole and
 counted in a counter by reason (this ADR proposes the name `kurita_incidents_ignored_total`; the
-reference page fixes it with the code); a field kurita does not know is skipped and
-counted, so that kausa can add fields within `v1alpha1`. The parse also checks `metadata.name`
-against the `spec`: an Incident not named `kausa.<fingerprint>.<firstSeenUnix>` of its own
-`fingerprint` and `firstSeen` in Unix seconds (`firstSeen` is RFC 3339 in UTC to the second) is
-ignored and counted in the same way, so the Remediation's name of point 2 follows from either. Of
-an ignored Incident kurita logs the namespace and the name, which the API server validated as
-names, and the reason from a closed list; nothing of its `spec`. It logs at most once a minute per
-reason, and counts the others of that minute without logging them, as kausa does for ignored
-Remediations (kausa's ADR 0028): a writer of Incidents can make as many as it likes, and a relist
-evaluates each again. The namespace is taken from
-`metadata.namespace` only: the `spec` has no namespace. kurita reads no label or annotation of an
-Incident, since the schema does not bound them.
+reference page fixes it with the code); a field kurita does not know is skipped and counted, so that
+kausa can add fields within `v1alpha1`. The parse also checks `metadata.name` against the `spec`: an
+Incident not named `kausa.<fingerprint>.<firstSeenUnix>` of its own `fingerprint` and `firstSeen` in
+Unix seconds (`firstSeen` in the exact form above, its seconds in at most 10 digits: a `firstSeen`
+at or after 2286-11-20T17:46:40Z has no name) is ignored and counted in the same way, so the
+Remediation's name of point 2 follows from either. So is an Incident without `metadata.uid`, which
+the Remediation carries as `incident.uid` and kausa compares before it reports (point 2), or without
+`metadata.creationTimestamp`, from which point 3 measures kurita's 6 hours. Of an ignored Incident
+kurita logs the namespace and the name, which the API server validated as names, and the reason from
+a closed list; nothing of its `spec`. It logs at most once a minute per reason, and counts the
+others of that minute without logging them, as kausa does for ignored Remediations (kausa's ADR
+0028): a writer of Incidents can make as many as it likes, and a relist evaluates each again. The
+namespace is taken from `metadata.namespace` only: the `spec` has no namespace. kurita reads no
+label or annotation of an Incident, since the schema does not bound them.
 
 ### 2. The Remediation resource
 
@@ -391,9 +396,11 @@ For every row with a `rollout-undo` candidate (0006 point 4), before any candida
 - The comparison is for equality: any difference, in the revision, in the newest ReplicaSet's
   UID, or in the generation for `D014`, gives `needs-human{changed-since-detection}`, as 0006
   point 5 has it.
-- **When an Incident does not carry these values** (no `deployment` for `D014`; no
-  `sample.controller` of kind `ReplicaSet` with a revision, or `missing` names a failed lookup,
-  for `D001` to `D005`), the row's undo candidates are skipped and its next candidate applies.
+- **When an Incident does not carry these values** (no `sample.controller` of kind `ReplicaSet`
+  with a revision, or `missing` names a failed lookup, for `D001` to `D005`), the row's undo
+  candidates are skipped and its next candidate applies. A `D014` Incident without `deployment`
+  never reaches the comparison: point 1's parse ignores it with the reason `rule`, and the
+  decision's own check for it stays as a defence.
 
 kausa reads the ReplicaSet's revision in its fact slot, just before the create, through its cached
 owner lookup: at most one metadata `get` per create attempted (kausa's ADR 0028, point 3). The
@@ -620,8 +627,8 @@ it (0006 point 8).
 
 ### 11. Who supplies each item
 
-- **The Deployment's generation and revision at detection:** kausa, `deployment`. `D014` only,
-  from the record kausa holds while the rule matches.
+- **The Deployment's generation and revision at detection:** kausa, `deployment`, exactly for
+  `D014`, from the record kausa holds while the rule matches.
 - **The revision the failing Pods run:** kausa, `sample.controller.revision`, from its metadata
   `get` on the ReplicaSet, as of kausa's read and not of detection, from an entry at most 600
   seconds old (point 4; kausa's ADR 0028, point 3). For `D001` to `D005`, with

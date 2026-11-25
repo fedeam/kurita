@@ -7,7 +7,8 @@ yet:** the binary does not call them, and no release wires them before
 [0008](../adr/0008-contract-with-kausa.md) is accepted.
 
 `live_reads::read` takes one typed incident, the names the incident carries (`Names`: the object,
-the sample Pod, the object `regarding` names), a `LiveClient` built by `live_reads::client` and the
+the sample Pod, the object `regarding` names, which the Incident parse gives:
+[Reading incidents](reading-incidents.md)), a `LiveClient` built by `live_reads::client` and the
 extra GitOps marker keys.
 It returns the core's `Observations` and the target's `managed_by`, and never fails: a read that
 fails is `Failed` in the observations, and the core decides what that means

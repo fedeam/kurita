@@ -5,12 +5,13 @@ invariants no change may break. What kurita is meant to be, and the starting des
 [Architecture](docs/explanation/architecture.md); the decisions are in [`docs/adr/`](docs/adr/);
 how to work in this repository is in [AGENTS.md](AGENTS.md).
 
-Status as of 2026-11-24: a repository skeleton. The binary prints its version or a short help and
+Status as of 2026-11-25: a repository skeleton. The binary prints its version or a short help and
 exits, and nothing running reads a cluster, so there is no flow to draw. The library holds the
-decision core, the live reads that feed it, and the record of the core's outcome (the
-Remediation's body, the budget ledger and the sweep's selection): the core and the record
-implement [ADR 0008](docs/adr/0008-contract-with-kausa.md) as merged, while 0008 is `proposed`,
-and the live reads make, for one incident, the `get` and `list` requests its row uses
+decision core, the parse of kausa's Incidents and the live reads that feed it, and the record of
+the core's outcome (the Remediation's body, the budget ledger and the sweep's selection): the
+core, the parse and the record implement [ADR 0008](docs/adr/0008-contract-with-kausa.md) as
+merged, while 0008 is `proposed` ([Reading incidents](docs/reference/reading-incidents.md)), and
+the live reads make, for one incident, the `get` and `list` requests its row uses
 ([Live reads](docs/reference/live-reads.md)). Nothing runs any of them: the binary does not call
 them, and no release wires them before 0008 is accepted.
 
@@ -19,7 +20,7 @@ them, and no release wires them before 0008 is accepted.
 | File | What it does | Change it when |
 |---|---|---|
 | `src/main.rs` | The command line (no argument, `-V`/`--version`, `-h`/`--help`; anything else is a usage error, status `2`), the write to stdout that treats a closed pipe as success, and the unit tests, among them the one that keeps `LICENSES/` equal to the root license files | A command or option is added or changed ([Command line](docs/reference/command-line.md)) |
-| `src/lib.rs` | The library target that holds the decision core, the live reads and the record. Nothing runs them: the binary does not call them, and no release wires them before ADR 0008 is accepted | A module is added to the library |
+| `src/lib.rs` | The library target that holds the decision core, the parse of Incidents, the live reads and the record. Nothing runs them: the binary does not call them, and no release wires them before ADR 0008 is accepted | A module is added to the library |
 | `src/decision/mod.rs` | `decide`: one incident, its live observations and the guards to one `Decision`, in the order of ADR 0007 point 1 (live check, change since detection, budget, the row's candidates, `no-safe-action`), every rule as ADR 0008 (proposed) states it; the public re-exports. Its documentation says which rules of 0008 need a clock or a count and belong to the part that reads Incidents | The order of the guards or the dispatch of a detection changes (an ADR first) |
 | `src/decision/ids.rs` | The validated identifiers and numbers the core carries: UID, namespace, object and container names, revision, byte size | A new kind of identifier or bound is needed |
 | `src/decision/incident.rs` | The typed facts of one kausa incident: detection, owner, sample Pod, Deployment at detection, `regarding`, the missing-data flags. These types are what ADR 0008 point 1 (proposed) specifies, not what kausa sends today; the core was not measured (the numbers of [0007](docs/adr/0007-the-decider.md) are the prototype's) | 0008 changes the `Incident` spec |
@@ -29,6 +30,8 @@ them, and no release wires them before 0008 is accepted.
 | `src/decision/rules.rs` | R1 to R6 for `rollout-undo` (ADR 0006 §4, 0007 point 5), each recorded with whether it held. E2 to E4 are never evaluated: no row proposes `delete-evicted-pods` | A precondition changes (an ADR first) |
 | `src/decision/rows.rs` | The candidates of each catalogue row in order, as one type per row whose variants are the only outcomes it can give | A row's candidates change (an ADR first) |
 | `src/decision/tests.rs`, `src/decision/tests/` | The unit tests: each row, rule and guard holding and failing, the missing-data cases, and the identification of the owner, and the walk of every detection checked against the allowed table in `src/decision/tests/allowed.rs`, transcribed from the ADRs, with its invariants recomputed from the inputs and the change since detection transcribed from 0008 point 4 on its own | Any of the above changes; `src/decision/tests/allowed.rs` only when an ADR changes the catalogue |
+| `src/incidents/mod.rs`, `src/incidents/parse.rs`, `src/incidents/vocabulary.rs`, `src/incidents/rate.rs` | The reading of kausa's Incidents (ADR 0008 point 1, proposed): `parse`, one Incident's JSON value to the core's `Incident`, the live reads' `Names` and the record's `Identity` (whose `context` gives the `RecordContext`), or an `Ignored` with a `Reason` of a closed list and the namespace and name only when both are names; the bounds as named constants and the vocabularies as closed tables copied from kausa's ADR 0028 point 2 and kausa's `src/fact.rs`; the names of the counters and the log; `LogRate`, one log line a minute per reason ([Reading incidents](docs/reference/reading-incidents.md)) | kausa's Incident or 0008 point 1 changes (the reference page in the same change) |
+| `src/incidents/tests.rs`, `src/incidents/tests/` | The parse by hand for each detection, each rule alone, the name rule, the unknown fields, randomized with an in-tree SplitMix64, with the record's context, the ledger's slot and the live reads' plan, the log rate, and every bound copied from kausa pinned in `src/incidents/tests/pins.rs` | Any of the above changes; the pins only when kausa's 0028 or its fact list changes |
 | `src/live_reads/mod.rs` | `LiveClient` and `client`: the client `read` takes, which outside the module only `client` builds, from a `Config`, with kube's retry layer off. `read`: one incident, its names, that client and the extra GitOps marker keys to the core's `Observations` and `managed_by`. The read plan per detection, derived from the core's checks, and the bounds (page size, byte caps, the heap budget of each JSON value `MAX_VALUE_BYTES`, timeout, deadline, walk length) | A row of the core reads a new object, or a bound changes ([Live reads](docs/reference/live-reads.md) in the same change) |
 | `src/live_reads/api.rs` | The requests: `get` and paginated `list` on the six resources of ADR 0006 §11 only, in the incident's namespace, with the timeout, the deadline and the byte caps; a list page deserialized item by item; each JSON value built under its heap budget; no body read but a `200`'s | A resource or a verb is added (an ADR first) |
 | `src/live_reads/map.rs` | Each object's JSON to the core's typed values, field by field: every string to an enum, a flag, a number or a validated name | The core's live types change |
@@ -43,7 +46,7 @@ them, and no release wires them before 0008 is accepted.
 | `src/remediation/time.rs` | `Time`: UTC `YYYY-MM-DDTHH:MM:SSZ` with `std` only, and the windows in seconds | Never, unless the format changes |
 | `src/remediation/tests.rs`, `src/remediation/tests/` | The ledger's cases of 0008 point 8, the schema read from its file and walked, the mapping against a hand-written allowed table in `src/remediation/tests/mapping.rs`, and randomized checks with an in-tree SplitMix64 | Any of the above changes; the allowed table only when an ADR changes the catalogue |
 | `charts/kurita/files/remediation-schema.json` | The Remediation's hand-written structural schema, with its CEL rules; the chart will include it | With `src/remediation/record.rs`, and the tests that pin both |
-| `Cargo.toml`, `Cargo.lock` | The crate: its dependencies, each with its reason (the Kubernetes client and what the live reads use of it; `serde_json` also for the record's JSON values), `publish = false`, `unsafe_code = "forbid"`, the release profile | A dependency is added (with its reason in the pull request) |
+| `Cargo.toml`, `Cargo.lock` | The crate: its dependencies, each with its reason (the Kubernetes client and what the live reads use of it; `serde_json` also for the record's and the Incident's JSON values), `publish = false`, `unsafe_code = "forbid"`, the release profile | A dependency is added (with its reason in the pull request) |
 | `rust-toolchain.toml` | The Rust release, with clippy and rustfmt; the `Dockerfile`'s `rust` image names the same release | Dependabot moves both together |
 | `deny.toml` | The dependency policy: licenses, advisories, bans, sources (crates.io only) | A dependency brings a new license or source (with its reason) |
 | `Dockerfile` | Target `ci`: every check, in the order of [Verification (same as CI)](AGENTS.md#verification-same-as-ci); target `build`: the static musl binary, with `musl-gcc` for the C and assembly of the dependencies; target `runtime`: the non-root distroless image | A check, a pinned tool or the image changes |
@@ -90,3 +93,9 @@ join this list as the code that keeps each one lands.
 9. **The record is pure and not called by the binary:** `src/remediation/` does no I/O, reads no
    clock (`now` is a parameter) and puts no free text in any value or error; it never makes a
    body that fails a CEL rule of the schema, and nothing runs it before ADR 0008 is accepted.
+10. **The reading of Incidents is pure and not called by the binary:** `src/incidents/` does no
+    I/O, reads no clock (`now` is a parameter) and puts no free text in any value or error: an
+    ignored Incident gives only a reason of a closed list and, when both are names, its namespace
+    and name. It reads no label or annotation, of `metadata` only `name`, `namespace`, `uid` and
+    `creationTimestamp`, and maps `object` to the core's kind only through `Target::object_kind`.
+    Nothing runs it before ADR 0008 is accepted.
