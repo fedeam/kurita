@@ -93,13 +93,14 @@ cargo run --locked -- --help
 checkout. The binary reads nothing and connects to nothing. The code is `src/main.rs` (the
 binary), the decision core under `src/decision/`, the parse of kausa's Incidents under
 `src/incidents/` and the live reads under `src/live_reads/`, which feed it, and the record of its
-outcome under `src/remediation/` (libraries the binary does not call yet), each with its unit
-tests: the core's are in `src/decision/tests.rs` and `src/decision/tests/`, the parse's in
-`src/incidents/tests.rs` and `src/incidents/tests/`, the live reads' in
-`src/live_reads/tests.rs`, and their memory bound in
+outcome under `src/remediation/`, with the body of the `Proposed` Event that shows a proposal
+(libraries the binary does not call yet), each with its unit tests: the core's are in
+`src/decision/tests.rs` and `src/decision/tests/`, the parse's in `src/incidents/tests.rs` and
+`src/incidents/tests/`, the live reads' in `src/live_reads/tests.rs`, and their memory bound in
 `tests/memory.rs`, and the record's in `src/remediation/tests.rs` and `src/remediation/tests/`,
-which read the schema in `charts/kurita/files/`. `tests/cases/` holds the frozen measurement cases
-of [0007](docs/adr/0007-the-decider.md), which the build does not read.
+which read the schema in `charts/kurita/files/` and compare the Event's texts with
+`docs/reference/proposed-event.md`. `tests/cases/` holds the frozen measurement cases of
+[0007](docs/adr/0007-the-decider.md), which the build does not read.
 
 ## Verification (same as CI)
 
