@@ -351,10 +351,10 @@ kubectl describe -n '<namespace>' 'horizontalpodautoscaler/<name>'
 Anyone who can create Events in the namespace, which the built-in `edit` role can, can write an
 Event that looks like this one, with any text and any `source.component`, under its name before
 kurita (above) or under another. The source of truth is the Remediation. Among principals with
-no wildcard or cluster-admin grant, the charts give write verbs on `remediations` only to
-kurita's service account. Who else can write them (cluster admins and holders of wildcard roles,
-whoever can run Pods as that service account, impersonate it or mint tokens for it, and whoever
-can update the CustomResourceDefinitions) is in 0008's
+no wildcard or cluster-admin grant, 0008's point 7 decides that kurita's service account alone
+gets write verbs on `remediations`. Who else can write them (cluster admins and holders of
+wildcard roles, whoever can run Pods as that service account, impersonate it or mint tokens for
+it, and whoever can update the CustomResourceDefinitions) is in 0008's
 [trust statement](../adr/0008-contract-with-kausa.md#trust-statement). A person who acts on a
 proposal reads it from the Remediation; nothing reads the Event back, kurita and kausa included.
 

@@ -35,7 +35,8 @@ nothing but that text. The library holds the strict parse of one of kausa's Inci
 them ([The Incident source](docs/reference/incident-source.md)), the code that reads one
 incident's objects from a cluster ([Live reads](docs/reference/live-reads.md)), the record of a
 decision and the requests about it ([The Remediation
-resource](docs/reference/remediation-resource.md)), and the leader election on one Lease
+resource](docs/reference/remediation-resource.md)), the body of the `Proposed` Event ([The
+`Proposed` Event](docs/reference/proposed-event.md)) and the leader election on one Lease
 ([Leader election](docs/reference/leader-election.md)), but the binary calls none of them. There
 is no chart, no image is published and no permission is requested. The attack surface today is
 the build and the supply chain:
@@ -120,6 +121,9 @@ release that needs it. A change that weakens one is a security bug.
    forge one. Before proposing or executing, kurita checks the failure again on the live objects;
    and what triggers an execution, or goes out through kausa's webhook, travels in a resource
    that only the two controllers can write (RBAC).
+   A writer of Events in a namespace can write one that looks like kurita's, with any command in
+   it; the Remediation is the source of truth
+   ([A notice, not the source of truth][notice]).
 10. **The write permission is bounded on the server, not only in code.** If the shape of the
     change an action makes cannot be bounded by an admission policy, that action leaves the
     catalog.
@@ -128,3 +132,5 @@ release that needs it. A change that weakens one is a security bug.
 
 kurita holds none and needs none today. Real credentials are never committed: the history is
 scanned by gitleaks, and fixtures use invented values.
+
+[notice]: docs/reference/proposed-event.md#a-notice-not-the-source-of-truth
