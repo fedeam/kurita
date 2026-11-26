@@ -74,3 +74,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ADR 0008 point 10 says the Event is a core `v1` Event whose `involvedObject` is the target, and
   that `none` and `needs-human` get none, with the cost: a person who watches only Events does not
   see a `needs-human`.
+
+### Security
+
+- `kube` 4.2.1, for RUSTSEC-2026-0600: with a cluster CA configured, the `openssl-tls` connector
+  of `kube-client` 4.2.0 also trusted OpenSSL's default CA store. kurita builds `kube` without
+  `openssl-tls`, so it never had that connector; the only source change between the two releases
+  is in it.
