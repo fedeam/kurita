@@ -129,10 +129,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scripted answers. Two driver tests, one across namespaces and one with `--namespace`, check
   every request of a 40 s run against the chart's rules in `tests/chart/rules.json`, by API group,
   resource and verb; `tests/chart/render.sh` compares the chart with the same file.
-- The Helm chart of v0.1 in `charts/kurita`, which runs `kurita run` but has never been installed
-  and has no published image: the Remediation CustomResourceDefinition with its schema file and
-  its reader ClusterRole aggregated to `view`, the Lease and its Role, the permissions of ADR 0006
-  point 11 and ADR 0008 point 7 in a required `rbac.scope` (`cluster` or `namespaced`), the
+- The Helm chart of v0.1 in `charts/kurita`, which runs `kurita run`, is installed only by the kind
+  tests and has no published image: the Remediation CustomResourceDefinition with its schema file
+  and its reader ClusterRole aggregated to `view`, the Lease and its Role, the permissions of ADR
+  0006 point 11 and ADR 0008 point 7 in a required `rbac.scope` (`cluster` or `namespaced`), the
   Deployment, a metrics Service, a PodDisruptionBudget with two replicas and an optional
   NetworkPolicy, with every value checked when it renders
   ([Helm chart](docs/reference/helm-chart.md)). On Pods it grants `get` only, less than ADR 0006
@@ -144,6 +144,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Remediation and Incident rules and its CustomResourceDefinition to the binary's group and plural.
   Its memory limit, `256Mi`, is a placeholder: the worst case the docs state fits it with
   `rbac.scope=cluster`, and may not fit it with 32 listed namespaces (no measurement yet).
+- End-to-end tests in kind, run by hand (`tests/e2e/run.sh`,
+  [Run the end-to-end tests in kind](docs/how-to/run-the-kind-tests.md)): kurita's image built
+  from the checkout and its chart installed in a kind cluster the script creates and deletes,
+  once per `rbac.scope`, with a copy of kausa's Incident CustomResourceDefinition
+  (`tests/e2e/incident-crd.yaml`, never edited) and hand-made Incidents. They check the chart's
+  permissions with `kubectl auth can-i`, the reader ClusterRole, a proposal end to end with its
+  `Proposed` Event, the GitOps marker, a forged Event, hostile strings, a ResourceQuota, the
+  answers of kurita's writes, the seven `inspect` commands, the metrics endpoint against a client
+  that never reads, the Lease's handover, the largest Remediation and two release names, and
+  print what each saw. The `e2e` workflow runs them in both scopes, started by hand only.
 
 ### Changed
 

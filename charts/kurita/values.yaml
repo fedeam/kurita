@@ -3,7 +3,7 @@
 # fails helm install, helm upgrade and helm template with the reason.
 #
 # Status as of 2026-11-28: the Deployment runs `kurita run`, and no image is published. The chart
-# renders, but it has never been installed: until a release, set image.repository to your build.
+# is installed only by the kind tests: until a release, set image.repository to your build.
 
 # 1 runs kurita alone. 2 adds a standby: only the replica that holds the Lease <fullname>-leader
 # proposes, and the other takes over if it stops
@@ -62,10 +62,10 @@ serviceAccount:
   name: ""
   annotations: {}
 
-# Placeholders until measured: kurita has run only against fake API servers, so these come from no
-# measurement; docs/reference/helm-chart.md sets the memory limit against the stated bounds. A map:
-# null is refused, since the chart does not repeat these defaults. {} merges into them and keeps
-# them: set resources.requests or resources.limits to null to drop one.
+# Placeholders until measured: the kind tests saw kurita at rest only, so these come from no
+# measurement under load; docs/reference/helm-chart.md sets the memory limit against the stated
+# bounds. A map: null is refused, since the chart does not repeat these defaults. {} merges into
+# them and keeps them: set resources.requests or resources.limits to null to drop one.
 resources:
   requests:
     cpu: 10m

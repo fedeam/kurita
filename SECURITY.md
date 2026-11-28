@@ -38,8 +38,9 @@ requests about it ([The Remediation resource](docs/reference/remediation-resourc
 `Proposed` Event ([The `Proposed` Event](docs/reference/proposed-event.md)). No release ships it
 before 0008 is accepted and no image is published. The chart in `charts/kurita` runs it and states
 the permissions v0.1 would request ([Helm chart](docs/reference/helm-chart.md#permissions)), but
-it has never been installed, so nothing installed runs it; what `kurita run` would expose once
-installed is below the supply chain. The attack surface today is the build and the supply chain:
+it has been installed only by the end-to-end tests in kind, run by hand, in clusters they
+create and delete, so no lasting install runs it; what `kurita run` would expose once installed
+is below the supply chain. The attack surface today is the build and the supply chain:
 
 - **Dependencies:** the Kubernetes client `kube` (its `client` feature, which also compiles in
   kube-client's kubeconfig reader with its exec-plugin authentication and tokio's runtime,

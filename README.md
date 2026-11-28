@@ -11,9 +11,9 @@
 > **Status as of 2026-11-28: not released.** `kurita run` wires the modules into one loop: it
 > takes a Lease, lists its Remediations, reads kausa's Incidents, checks each again on the live
 > objects, decides with the rules table and records a proposal and its Event, while it serves its
-> metrics. It has run only against fake API servers: the chart in `charts/kurita` has never been
-> installed, no image is published, nothing is applied, and no release ships it before
-> [0008](docs/adr/0008-contract-with-kausa.md) is accepted.
+> metrics. Beyond fake API servers, it has run only in the end-to-end tests in kind, run by hand,
+> which install the chart in `charts/kurita`; no image is published, nothing is applied, and no
+> release ships it before [0008](docs/adr/0008-contract-with-kausa.md) is accepted.
 >
 > The `internet: no` badge means kurita is meant to run inside its users' clusters and serve
 > nothing on the internet.

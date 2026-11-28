@@ -5,7 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        As of 2026-11-28 kurita is not released: `kurita run` has run only against fake API servers, and there is no chart or published image. A bug today is in the build, the CI, the documentation or `kurita run` as the tests run it.
+        As of 2026-11-28 kurita is not released: `kurita run` has run against fake API servers and in kind, its chart is installed only by the kind tests, and there is no published image.
+        A bug today is in the build, the CI, the documentation or `kurita run` as the tests run it.
         Vulnerabilities go through the [security policy](https://github.com/fedeam/kurita/security/policy), not here.
         Do not paste secrets, real logs, internal hostnames, IP addresses or account IDs: reduce the input to a minimal, sanitized example.
   - type: input

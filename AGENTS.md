@@ -23,13 +23,13 @@ again on the live objects and **propose** a remediation from a closed list (v0.1
 **Status as of 2026-11-28: not released.** The binary prints its version or a short help, or runs
 `kurita run`: the loop that takes a Lease, lists the Remediations, reads kausa's Incidents, checks
 each on the live objects, decides with the rules table and records a proposal and its Event, and
-serves its metrics ([The loop](docs/reference/loop.md)). It has run only against fake API servers;
-nothing is applied. The chart in `charts/kurita` renders the Deployment that runs `kurita run`,
-its permissions, the Lease and the Remediation's CustomResourceDefinition, and CI checks it with no
-cluster ([Helm chart](docs/reference/helm-chart.md)); it has never been installed. No image is
-published and no release exists, nor will before 0008 is accepted. The scope and
-positioning are decided ([0001](docs/adr/0001-scope-and-positioning.md)), and so are the security
-model and action catalog of v0.1, which only proposes
+serves its metrics ([The loop](docs/reference/loop.md)). It has run against fake API servers and in
+the kind tests, run by hand; nothing is applied. The chart in `charts/kurita` renders the Deployment
+that runs `kurita run`, its permissions, the Lease and the Remediation's CustomResourceDefinition,
+and CI checks it with no cluster ([Helm chart](docs/reference/helm-chart.md)); only the kind tests
+install it. No image is published and no release exists, nor will before 0008 is accepted. The scope
+and positioning are decided ([0001](docs/adr/0001-scope-and-positioning.md)), and so are the
+security model and action catalog of v0.1, which only proposes
 ([0006](docs/adr/0006-security-model-and-action-catalog.md)), and the decider, the rules table alone
 with no model and no action marked for execution ([0007](docs/adr/0007-the-decider.md)); execution
 is not decided, and the contract with kausa in [Architecture](docs/explanation/architecture.md) has
@@ -139,8 +139,10 @@ with them. `promtool` is not a cargo tool: the CI image pins it (the `PROMETHEUS
 and the line runs there. To run it locally, install a Prometheus release, which ships `promtool`,
 and run the line from the top of the checkout. The chart's checks are `helm lint --strict` in each
 scope and `tests/chart/render.sh` (helm and jq, no cluster); a bare `helm lint` passes a chart
-whose `fail` refuses the values, so the script renders with `helm template` instead. There is no
-kind test.
+whose `fail` refuses the values, so the script renders with `helm template` instead. The kind
+tests (`tests/e2e/run.sh`, one run per `rbac.scope`; see `docs/how-to/run-the-kind-tests.md`)
+are run by hand: they need Docker and kind, take minutes, and no check of a pull request runs
+them.
 The image is `docker build --target runtime .`; it only runs `kurita --version`.
 
 The checks that run no code from the crate or its dependencies come first: clippy and the tests
@@ -224,7 +226,9 @@ after each sync, is linux/arm64.
 - **CI:** the `CI` workflow on GitHub Actions checks every pull request on linux/amd64 and builds
   the image; while the repository is private its arm64 jobs are skipped. Gitea Actions
   (linux/arm64) checks `main` after each sync and once a week. Both run
-  `docker build --target ci .`. There is no end-to-end, fuzzing or release workflow yet.
+  `docker build --target ci .`. The `e2e` workflow (`.github/workflows/e2e.yml`) runs the kind
+  tests in both scopes, started by hand only (`workflow_dispatch`); nothing requires it. There is
+  no fuzzing or release workflow yet.
 - **Dependency updates** come from Dependabot on GitHub (`.github/dependabot.yml`), which moves
   the `rust` image and `rust-toolchain.toml` together. The tools pinned by `ARG` in the
   `Dockerfile` and the digest of the distroless image of its `runtime` target are bumped by

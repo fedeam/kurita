@@ -3,12 +3,13 @@
 What kurita is meant to be, what it will not be, and how it is meant to work with kausa. Status as
 of 2026-11-28: **not released.** `kurita run` wires the parse of kausa's Incidents, the live reads,
 the decision library, the record, the metrics, the log line and the leader election into one loop
-([The loop](../reference/loop.md)), which has run only against fake API servers; no release ships it
-before [0008](../adr/0008-contract-with-kausa.md) is accepted. The scope and positioning are decided
-in [0001. Remediate kausa's incidents in a separate controller that proposes first, from a fixed
-table](../adr/0001-scope-and-positioning.md); where this page and an ADR differ, the ADR holds. The
-rest of this page is the starting design, which later ADRs will confirm or change. The map of the
-code is in [ARCHITECTURE.md](../../ARCHITECTURE.md).
+([The loop](../reference/loop.md)), which has run against fake API servers and in the kind tests,
+run by hand ([Run the end-to-end tests in kind](../how-to/run-the-kind-tests.md)); no release ships
+it before [0008](../adr/0008-contract-with-kausa.md) is accepted. The scope and positioning are
+decided in [0001. Remediate kausa's incidents in a separate controller that proposes first, from a
+fixed table](../adr/0001-scope-and-positioning.md); where this page and an ADR differ, the ADR
+holds. The rest of this page is the starting design, which later ADRs will confirm or change. The
+map of the code is in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 
 ## What kurita is
 
