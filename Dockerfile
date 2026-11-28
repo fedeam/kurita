@@ -25,8 +25,8 @@
 # BuildKit sets, falls back to the architecture of the build container.
 #
 # The same file as kausa's (https://github.com/fedeam/kausa), less what kurita does not have yet:
-# no alerting rules or metrics, so no promtool; no release, so no cargo-auditable. Each comes back
-# with the change that needs it.
+# no alerting rules, so promtool only lints the metrics; no release, so no cargo-auditable. Each
+# comes back with the change that needs it.
 
 # Same release as rust-toolchain.toml: Dependabot moves both in one pull request (the "rust" group
 # in .github/dependabot.yml). The slim variant keeps the image small on the runner's shared disk.
@@ -135,6 +135,28 @@ RUN set -eu; \
     rm -rf /tmp/helm.tar.gz "/tmp/linux-$arch"; \
     helm version --short
 
+# promtool: lints the metrics exposition kurita renders (tests/golden/metrics.prom). It ships only
+# inside the Prometheus release archive. Same release as kausa's, so both projects check with the
+# same tool. Checksums: sha256sums.txt in the release, https://github.com/prometheus/prometheus/releases
+ARG PROMETHEUS_VERSION=3.15.1
+ARG PROMETHEUS_SHA256_AMD64=6a726885328ad9efebbf36e876ce2fb6225468a71fd1e7ce3ba666d5f4d97a84
+ARG PROMETHEUS_SHA256_ARM64=ceb6d21493c37ca0b4513b147642797c68cf39a0f50a444d50e1e80c74f21b26
+RUN set -eu; \
+    arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
+    case "$arch" in \
+      amd64) sum="$PROMETHEUS_SHA256_AMD64" ;; \
+      arm64) sum="$PROMETHEUS_SHA256_ARM64" ;; \
+      *) echo "no pinned promtool for architecture '$arch'" >&2; exit 1 ;; \
+    esac; \
+    name="prometheus-$PROMETHEUS_VERSION.linux-$arch"; \
+    curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 20 --retry 5 --retry-all-errors -o /tmp/prometheus.tar.gz \
+      "https://github.com/prometheus/prometheus/releases/download/v$PROMETHEUS_VERSION/$name.tar.gz"; \
+    echo "$sum  /tmp/prometheus.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/prometheus.tar.gz -C /tmp "$name/promtool"; \
+    install -m 0755 "/tmp/$name/promtool" /usr/local/bin/promtool; \
+    rm -rf /tmp/prometheus.tar.gz "/tmp/$name"; \
+    promtool --version
+
 # The checks run as an unprivileged user.
 RUN groupadd --gid 10001 ci \
  && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin ci \
@@ -155,7 +177,8 @@ COPY --chown=10001:10001 . .
 # writable for every user, and cargo and the advisory checks write to $CARGO_HOME; the sources and
 # target/ belong to the ci user. So that code could replace the tools of every later step, and the
 # checks that run no crate code (secret scan, formatting, dependency policy, advisories, the
-# chart) come first; nothing but the tests runs after clippy.
+# chart, the metrics exposition, which promtool reads as a file) come first; nothing but the tests
+# runs after clippy.
 #
 # The advisory checks download the RustSec database and cargo audit refreshes the crates.io
 # index; cargo downloads the crates of Cargo.lock from crates.io and checks them against its
@@ -185,6 +208,7 @@ RUN cargo audit
 RUN helm lint --strict charts/kurita --set rbac.scope=cluster
 RUN helm lint --strict charts/kurita --set rbac.scope=namespaced --set 'rbac.namespaces={team-a}'
 RUN tests/chart/render.sh
+RUN promtool check metrics < tests/golden/metrics.prom
 RUN cargo clippy --locked --all-targets --all-features -- -D warnings
 RUN cargo test --locked --all-features
 
