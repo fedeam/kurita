@@ -176,6 +176,36 @@ async fn one_incident_runs_every_step_in_order() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_source_starts_after_the_first_sweeps_deletes() {
+    let setup = Setup::new(NOW);
+    let old = NOW - u64::from(DAYS) * DAY;
+    let items = vec![
+        record("other", 1, old - 30, old, "inspect"),
+        record("other", 2, old - 31, old - 1, "inspect"),
+    ];
+    let names: Vec<String> = items
+        .iter()
+        .map(|item| item["metadata"]["name"].as_str().unwrap().to_owned())
+        .collect();
+    setup.fake.list_once(items, true);
+    assert!(setup.run(Feed::of(incidents([7])), SECOND).await.is_none());
+    let calls = setup.fake.calls();
+    assert_eq!(
+        calls[..6],
+        [
+            "list".to_owned(),
+            "holds".to_owned(),
+            format!("delete other/{}", names[1]),
+            "holds".to_owned(),
+            format!("delete other/{}", names[0]),
+            "source".to_owned(),
+        ]
+    );
+    assert_eq!(calls[6], format!("read {NS}/{}", record_name(7)));
+    assert_eq!(deleted(&setup, "retention-or-cap"), 2);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_hundred_incidents_in_one_namespace_spend_the_hourly_budget() {
     let setup = Setup::new(NOW);
     assert!(
@@ -366,6 +396,20 @@ async fn a_too_old_incident_is_counted_and_not_read() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_age_is_checked_before_the_claim() {
+    let setup = Setup::new(T0 + 6 * HOUR + 1);
+    // The Incident's Remediation is listed, so its name is claimed, and the Incident is too old:
+    // the age is checked first, and the claim is not looked at.
+    let listed = record(NS, 7, FIRST, T0 + 60, "inspect");
+    assert_eq!(listed["metadata"]["name"], record_name(7));
+    setup.fake.list_once(vec![listed], true);
+    assert!(setup.run(Feed::of(incidents([7])), SECOND).await.is_none());
+    assert_eq!(setup.fake.count("delete "), 0);
+    assert_eq!(ignored(&setup, "too-old"), 1);
+    assert_eq!(skipped(&setup, "claimed"), 0);
+}
+
+#[tokio::test(start_paused = true)]
 async fn five_hundred_claimed_then_a_relist_read_and_create_nothing() {
     let setup = Setup::new(NOW);
     let mut feed = incidents(1..=500);
@@ -489,6 +533,39 @@ async fn an_incomplete_list_decides_nothing_and_deletes_by_age_only() {
     // A new term lists at once, then again after the wait.
     assert!(setup.run(Feed::of([]), LIST_RETRY + SECOND).await.is_none());
     assert_eq!(setup.fake.count("list"), 3);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_incomplete_list_deletes_at_most_two_thousand_by_age() {
+    let setup = Setup::new(NOW);
+    let old = NOW - u64::from(DAYS) * DAY;
+    let items: Vec<Value> = (0..MAX_LISTED as u64 + 5)
+        .map(|n| record("other", 20_000 + n, old - 30 - n, old - n, "needs-human"))
+        .collect();
+    let first: Vec<String> = items[..MAX_LISTED]
+        .iter()
+        .map(|item| {
+            format!(
+                "delete other/{}",
+                item["metadata"]["name"].as_str().unwrap()
+            )
+        })
+        .collect();
+    setup.fake.list_once(items, false);
+    let wait = LIST_RETRY - SECOND;
+    assert!(setup.run(Feed::of([]), wait).await.is_none());
+    // Every item is past the retention; the first 2,000 read are selected, the rest are not.
+    let deletes: Vec<String> = setup
+        .fake
+        .calls()
+        .into_iter()
+        .filter(|call| call.starts_with("delete "))
+        .collect();
+    assert_eq!(deletes, first);
+    assert_eq!(deleted(&setup, "retention"), MAX_LISTED as u64);
+    let swept = &setup.lines()[1];
+    assert_eq!(swept["msg"], "remediations swept");
+    assert_eq!(swept["selected"], MAX_LISTED);
 }
 
 #[tokio::test(start_paused = true)]
