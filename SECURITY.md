@@ -28,26 +28,27 @@ date with you. There is no bug bounty and no guaranteed time to a fix.
 
 ## Threat model
 
-**Status as of 2026-11-25: nothing runs yet.** The binary prints its version or a short help and
-exits; it reads no file, no environment variable and no cluster, opens no connection and writes
-nothing but that text. The library holds the strict parse of one of kausa's Incidents
-([Reading incidents](docs/reference/reading-incidents.md)), the source that lists and watches
-them ([The Incident source](docs/reference/incident-source.md)), the code that reads one
-incident's objects from a cluster ([Live reads](docs/reference/live-reads.md)), the record of a
-decision and the requests about it ([The Remediation
-resource](docs/reference/remediation-resource.md)), the body of the `Proposed` Event ([The
-`Proposed` Event](docs/reference/proposed-event.md)) and the leader election on one Lease
-([Leader election](docs/reference/leader-election.md)), but the binary calls none of them. There
-is no chart, no image is published and no permission is requested. The attack surface today is
-the build and the supply chain:
+**Status as of 2026-11-28: not released.** With no argument, `-V` or `-h` the binary prints
+text and exits, reading nothing. `kurita run` runs the loop ([The loop](docs/reference/loop.md)):
+the leader election on one Lease ([Leader election](docs/reference/leader-election.md)), the
+list and watch of kausa's Incidents ([The Incident source](docs/reference/incident-source.md)),
+their strict parse ([Reading incidents](docs/reference/reading-incidents.md)), the reads of one
+incident's objects ([Live reads](docs/reference/live-reads.md)), the record of a decision and the
+requests about it ([The Remediation resource](docs/reference/remediation-resource.md)), and the
+`Proposed` Event ([The `Proposed` Event](docs/reference/proposed-event.md)). No release ships it
+before 0008 is accepted, there is no chart, no image is published and no permission is
+requested, so nothing installed runs it; what `kurita run` would expose once installed is below
+the supply chain. The attack surface today is the build and the supply chain:
 
 - **Dependencies:** the Kubernetes client `kube` (its `client` feature, which also compiles in
   kube-client's kubeconfig reader with its exec-plugin authentication and tokio's runtime,
   network and signal parts, and its `rustls-tls` and `ring` features, as kausa's: TLS through
   rustls with ring, which verifies the server with the cluster's CA or the platform's roots; no
   OpenSSL and no aws-lc, which `tests/dependencies.rs` checks in `Cargo.lock`) with
-  `k8s-openapi`, `tokio` (kurita asks only for `time`, `net`, `io-util` and `macros`, for the
-  timeouts, the metrics endpoint and the leader election's race against its deadline), `http`,
+  `k8s-openapi`, `tokio` (kurita asks only for `time`, `net`, `io-util`, `macros`, `rt` and
+  `signal`, for the timeouts, the metrics endpoint, the leader election's race against its
+  deadline, and the loop's one-thread runtime, its `select!` and its SIGTERM and SIGINT; kube
+  already enabled `rt` and `signal`, so `Cargo.lock` did not change), `http`,
   `http-body`, `serde` and `serde_json` (also the record's and the Incident's JSON values), at the
   versions kausa uses; 169 crates besides kurita in `Cargo.lock` (its `[[package]]` entries), the
   test-only ones and the other platforms' included (`cap`, the memory test's heap counter, and
@@ -63,6 +64,32 @@ the build and the supply chain:
   publish them.
 - **Secrets in the repository:** gitleaks scans the full history in CI.
 
+What `kurita run` exposes, once a chart installs it:
+
+- **What it reads from its host:** its arguments and `POD_NAME`; in a Pod,
+  `KUBERNETES_SERVICE_HOST`, `KUBERNETES_SERVICE_PORT` and the service account's token, CA
+  certificate and namespace under `/var/run/secrets/kubernetes.io/serviceaccount/`; outside a Pod,
+  the kubeconfig of `KUBECONFIG` or `~/.kube/config`, the files and exec plugin it names, and
+  `HTTPS_PROXY` (a proxy makes the start fail: kube's proxy features are not compiled in). Never
+  kube's `KUBE_RS_DEBUG_*` overrides, which only `Config::infer` applies and kurita does not call.
+- **The token:** the service account's token, which kube-client holds in memory and reads again
+  from its file as it rotates; it goes only to the configured API server, over TLS for an
+  `https` URL. No log line, metric or error text carries it: a start that fails logs one fixed
+  word for its step, never the error's text, which can quote a path or a kubeconfig.
+- **The endpoint:** `/metrics`, `/healthz` and `/readyz` on `--metrics-address` (default
+  `[::]:9090`), plain HTTP with no authentication, as kausa's. It serves counters and gauges whose
+  labels come from fixed lists, never a namespace or a name; it reads at most 1,024 bytes of a
+  request line within 2 seconds and writes within 2 seconds, at most 8 connections at once, the
+  next waiting in the listener's backlog; a slow client never delays the Lease's renewal, which
+  runs in the same `select!` ([Metrics and logs](docs/reference/metrics-and-logs.md)). Who can
+  reach the port learns the counts, not the cluster's text; the chart's network policy is not
+  written yet.
+- **The three writes, only while this replica holds the Lease and each right after
+  `Term::holds`:** a Remediation's create in the Incident's namespace, a Remediation's delete with
+  the UID and `resourceVersion` preconditions (the retention sweep), and the `Proposed` Event's
+  create about the target; besides them only the leader election's patch of its own Lease. Each
+  is one request within 10 seconds, sent once. No verb that changes a workload.
+
 The threat model of the controller is decided for v0.1, which only proposes, in [0006. Propose
 from a closed, typed catalog checked again on live objects, and leave execution to a later ADR
 bounded by an admission policy](docs/adr/0006-security-model-and-action-catalog.md); it applies
@@ -76,35 +103,35 @@ The permissions of v0.1, in short (the exact rules are in 0006, point 11):
   The live reads use `get` on all six and `list` on ReplicaSets only, in the incident's
   namespace, each request with a timeout and a byte cap and sent once, and each JSON value built
   under a heap budget (`MAX_VALUE_BYTES`, 8 MiB). Sent once is enforced by the type: `read`,
-  `RecordClient::new` for the requests about the record, and `Source::new` for the list and the
-  watch of the Incidents take a `LiveClient`, which outside `src/live_reads/` only
-  `live_reads::client` builds, with kube's retry layer off
-  ([Live reads](docs/reference/live-reads.md)). Every request any test makes them send to a fake
-  API server is checked against these permissions.
+  `RecordClient::new` for the requests about the record, `Source::new` for the list and the
+  watch of the Incidents, and `KubeLease::from_live` for the Lease take a `LiveClient`, which
+  outside `src/live_reads/` only `live_reads::client` builds, with kube's retry layer off
+  ([Live reads](docs/reference/live-reads.md)); `kurita run` builds one and passes it to all
+  four. Every request any test makes them send to a fake API server is checked against these
+  permissions, the loop's own test among them.
 - **Writes:** core Events (`create`), its own Lease, patched only by the leader election
   ([Leader election](docs/reference/leader-election.md)), and its record, whose rules wait for
-  `0008`, proposed and not accepted; the record's schema and the rules of its writer are written as
-  code that nothing runs ([The Remediation resource](docs/reference/remediation-resource.md)), and
-  so are the requests about it ([the table of the record's
-  requests](docs/reference/remediation-resource.md#the-requests)). No verb that changes a workload.
+  `0008`, proposed and not accepted; the record's schema, the rules of its writer
+  ([The Remediation resource](docs/reference/remediation-resource.md)) and the requests about it
+  ([the table of the record's requests](docs/reference/remediation-resource.md#the-requests)) are
+  what `kurita run` sends, which no release ships before 0008 is accepted. No verb that changes a
+  workload.
 - **Never reads:** Secrets, ConfigMaps, `pods/log`, Nodes or Events.
 
 ## Design commitments
 
-These are commitments of the design, not properties of code: a decision library, the parse of
-kausa's Incidents and the live reads that feed it, and the library of its record exist, which the
-binary does not call, so nothing running reads a cluster. They are fixed: they come from
-invariants the maintainer approved with
-the plan that created the repository. For v0.1, which only proposes, the mechanisms are decided in
+These are commitments of the design, not properties of code: `kurita run` exists, and no release
+ships it before 0008 is accepted, so nothing installed reads a cluster. They are fixed: they come
+from invariants the maintainer approved with the plan that created the repository. For v0.1, which
+only proposes, the mechanisms are decided in
 [0006](docs/adr/0006-security-model-and-action-catalog.md) and, for the decider and what it
 receives, in [0007](docs/adr/0007-the-decider.md), except the record that carries what kurita
-proposes (`0008`). That record and the contract between kausa and kurita are proposed, not
-accepted, in [0008](docs/adr/0008-contract-with-kausa.md), with kausa's half being written at the
-same time as kausa's ADR 0028, the number kausa will give it; the mechanisms
-of execution are the subject of an ADR not written as of 2026-11-24; whether a model may receive
-what kurita derives is left by 0007 to the change that ships one.
-Each commitment will be backed by tests, and by end-to-end checks where it can be, before the
-release that needs it. A change that weakens one is a security bug.
+proposes (`0008`). That record and the contract between kausa and kurita are proposed, not accepted,
+in [0008](docs/adr/0008-contract-with-kausa.md), with kausa's half being written at the same time as
+kausa's ADR 0028, the number kausa will give it; the mechanisms of execution are the subject of an
+ADR not written as of 2026-11-24; whether a model may receive what kurita derives is left by 0007 to
+the change that ships one. Each commitment will be backed by tests, and by end-to-end checks where
+it can be, before the release that needs it. A change that weakens one is a security bug.
 
 1. **kausa stays read-only.** kurita's needs never give kausa a permission to change workloads or
    to read Secrets or ConfigMaps; anything that acts lives in kurita.
@@ -134,7 +161,9 @@ release that needs it. A change that weakens one is a security bug.
 
 ## Secrets
 
-kurita holds none and needs none today. Real credentials are never committed: the history is
-scanned by gitleaks, and fixtures use invented values.
+`kurita run` holds one: the service account's token, or what the kubeconfig gives outside a Pod,
+in memory only, read by the Kubernetes client and sent only to the API server; it reads no
+Secret. Real credentials are never committed: the history is scanned by gitleaks, and fixtures
+use invented values (the tests' kubeconfig has no user credentials).
 
 [notice]: docs/reference/proposed-event.md#a-notice-not-the-source-of-truth
