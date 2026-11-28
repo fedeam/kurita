@@ -150,11 +150,12 @@ value given, `<n>` a count). The first refusal found is the one reported.
 Every rule bound to kurita's ServiceAccount, in both scopes: in a ClusterRole with
 `rbac.scope=cluster`, in a Role in each listed namespace with `rbac.scope=namespaced`. Both
 scopes render the same rules from one helper (`kurita.rules`). 0006 point 11 and 0008 point 7
-decide them.
+decide them, but for one verb: on Pods the chart grants `get` only, since nothing in v0.1 lists
+them (0006, `Update 2026-11-28`).
 
 | API group | Resource | Verbs | Why |
 |---|---|---|---|
-| `""` | `pods` | `get`, `list` | The live re-read of a Pod, and the Pods of a ReplicaSet |
+| `""` | `pods` | `get` | The live re-read of a Pod |
 | `apps` | `deployments` | `get` | The live re-read of a Deployment |
 | `apps` | `replicasets` | `get`, `list` | A Pod's owner, and a Deployment's ReplicaSets |
 | `batch` | `jobs` | `get` | The live re-read of a Job |
@@ -192,19 +193,20 @@ The `Proposed` Event is a core `v1` Event: kurita creates it with `POST
 /api/v1/namespaces/<ns>/events`, not through `events.k8s.io`, so the rule that grants it is the
 core group's (`""`) `events` `create`, which the chart has.
 
-Every rule maps back to a request, but one verb: `list` on `pods`. 0006 point 11 and 0008 point
-5 grant it, and the binary never sends it ([Live reads](live-reads.md#permissions)). The chart
-keeps it, as those points decide; removing it is a change to the ADRs, not to the chart.
+Every rule maps back to a request. 0006 point 11 also has `list` on `pods`, for the live Pod list
+of 0008 point 5. Nothing in v0.1 sends it: `D009` always ends in `needs-human`, and the live reads
+read the sample Pod by name ([Live reads](live-reads.md#permissions)). So the chart does not grant
+it. It comes back with the change that wires the live Pod list, under that change's ADR.
 
 The reader ClusterRole, `<full name>-remediation-reader`, is for people, through the built-in
 `view` role. It is bound to no one, and the binary sends nothing that needs it.
 
 **Never**, in any rule (`tests/chart/render.sh` fails if one appears): a wildcard; any
 subresource, `pods/log`, `pods/exec`, `remediations/status` and `incidents/status` included;
-`secrets`, `configmaps` or `nodes`; a read of Events; `watch` on a workload; any write on a
-workload; on `incidents`, anything but `list` and `watch`; on `remediations`, `get`, `watch`,
-`update`, `patch` or `deletecollection`; on the Lease, anything but `get` and `patch`, or a rule
-without its one `resourceNames`.
+`secrets`, `configmaps` or `nodes`; a read of Events; `watch` on a workload; `list` on `pods`;
+any write on a workload; on `incidents`, anything but `list` and `watch`; on `remediations`,
+`get`, `watch`, `update`, `patch` or `deletecollection`; on the Lease, anything but `get` and
+`patch`, or a rule without its one `resourceNames`.
 
 ## The Pod
 

@@ -34,10 +34,11 @@ namespace:
 | `autoscaling` | `horizontalpodautoscalers` | `get` | `get` |
 
 No `watch`, no Events, no write, no other resource: the module's `Resource` type lists these six
-and nothing else. The `list` on `pods` that §11 grants is never needed: the only Pod rule R2 can
-look for under the newest ReplicaSet is the sample Pod, and the core asks for R2 only when the
-sample Pod is still under the controller kausa saw and that controller is the newest ReplicaSet,
-so the sample Pod already read answers it. The test
+and nothing else. The `list` on `pods` that §11 grants is never needed, and the chart does not
+grant it (0006, `Update 2026-11-28`): the only Pod rule R2 can look for under the newest
+ReplicaSet is the sample Pod, and the core asks for R2 only when the sample Pod is still under the
+controller kausa saw and that controller is the newest ReplicaSet, so the sample Pod already read
+answers it. The test
 `requests_stay_in_the_incident_namespace`, and `assert_permitted` on every request any test sends
 to the fake API server (when the test reads the requests and when the fake is dropped), check the
 verb, the resource, the namespace and the name of each request.

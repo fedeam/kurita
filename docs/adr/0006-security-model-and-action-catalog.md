@@ -773,3 +773,10 @@ budget's and the cooldown's included, are shown by the Remediation alone. The Ev
 per pair of `what` and the kind of the object, not per `what` (`previous-logs` has one for a Pod
 and one for a Job), and it is filled with the namespace, the name and, where the command checks
 it, the UID of that object, all values the schema validated.
+
+Update 2026-11-28: the v0.1 chart grants less than point 11's table: on `pods`, `get` only, not
+`list`. Nothing in v0.1 lists Pods: `D009` always ends in `needs-human{no-safe-action}` (0008
+point 5), and the live reads read the sample Pod by its name. With `rbac.scope=cluster`, a
+`list` on Pods would let a compromised kurita read every Pod's spec in the cluster. The table is
+not rewritten; the `list` comes back with the change that wires the live Pod list, under that
+change's ADR.

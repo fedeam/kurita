@@ -105,8 +105,10 @@ from the first code that reads a cluster, the live reads. Execution is not decid
 The permissions of v0.1, in short (the exact rules are in 0006, point 11):
 
 - **Reads,** with `get` or `list`: Pods, Deployments, ReplicaSets, Jobs, PersistentVolumeClaims
-  and HorizontalPodAutoscalers, never with `watch`. [0008](docs/adr/0008-contract-with-kausa.md),
-  proposed and not accepted, adds `list` and `watch` on kausa's incidents, never on a workload.
+  and HorizontalPodAutoscalers, never with `watch`. The chart grants `get` only on Pods, since
+  nothing in v0.1 lists them (0006, `Update 2026-11-28`).
+  [0008](docs/adr/0008-contract-with-kausa.md), proposed and not accepted, adds `list` and
+  `watch` on kausa's incidents, never on a workload.
   The live reads use `get` on all six and `list` on ReplicaSets only, in the incident's
   namespace, each request with a timeout and a byte cap and sent once, and each JSON value built
   under a heap budget (`MAX_VALUE_BYTES`, 8 MiB). Sent once is enforced by the type: `read`,

@@ -67,13 +67,14 @@ number from a values file is a float64: toString of 7.0 is 7. */}}
 The rules of the ClusterRole (rbac.scope=cluster) and of every Role (rbac.scope=namespaced): the
 permissions of docs/adr/0006-security-model-and-action-catalog.md point 11 and
 docs/adr/0008-contract-with-kausa.md point 7, as listed in docs/reference/helm-chart.md, and
-nothing else. No value changes them. A later feature adds its rules only here, so that both scopes
-grant the same. The Lease's rule is not here: it is in leader-election.yaml.
+nothing else. No value changes them. On Pods only get: nothing in v0.1 lists them (0006, Update
+2026-11-28). A later feature adds its rules only here, so that both scopes grant the same. The
+Lease's rule is not here: it is in leader-election.yaml.
 */}}
 {{- define "kurita.rules" -}}
 - apiGroups: [""]
   resources: ["pods"]
-  verbs: ["get", "list"]
+  verbs: ["get"]
 - apiGroups: ["apps"]
   resources: ["deployments"]
   verbs: ["get"]

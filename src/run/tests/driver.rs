@@ -569,7 +569,7 @@ async fn a_failed_lease_read_is_counted_and_not_ready() {
 
 /// What `kurita run` may ask of the API server, as resource and verb: 0006 point 11 and 0008
 /// point 7, the rules the chart carries (docs/reference/loop.md).
-const PERMITTED: [(&str, &str); 16] = [
+const PERMITTED: [(&str, &str); 15] = [
     ("leases", "get"),
     ("leases", "patch"),
     ("remediations", "list"),
@@ -579,7 +579,6 @@ const PERMITTED: [(&str, &str); 16] = [
     ("incidents", "list"),
     ("incidents", "watch"),
     ("pods", "get"),
-    ("pods", "list"),
     ("deployments", "get"),
     ("replicasets", "get"),
     ("replicasets", "list"),

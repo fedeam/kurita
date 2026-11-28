@@ -474,6 +474,11 @@ kausa did not report": the list is read only for the Deployment of an incident k
 and no Pod in it becomes a target. E3 would take a Pod's failure time from live data, not from
 kausa; which live field gives it is open ("Not verified").
 
+v0.1's chart does not grant `list` on Pods, because nothing in v0.1 lists them: `D009` always ends
+in `needs-human{no-safe-action}`, and the sample Pod is read by its name (below). The `list` comes
+back with the change that wires the live Pod list, under that change's ADR (0006, `Update
+2026-11-28`).
+
 For `D001` to `D005`, the live sample Pod is read by its name. If it is gone, or read with
 another UID, the outcome is `none{target-replaced}` before any candidate, as 0006 point 5 has for
 a replaced target: the next candidate would be an `inspect` of that Pod, which cannot be named
@@ -504,6 +509,8 @@ The open row of 0006 point 11 becomes two rules, in every namespace or in the li
 - **`kausa.fedeam.com`, `incidents`:** `list` and `watch`, for point 1.
 - **`kurita.fedeam.com`, `remediations`:** `create`, for points 2 and 3; `list`, for point 8;
   `delete`, for retention.
+
+- **Pods:** v0.1's chart grants `get` only, not the `list` of 0006 point 11 (point 5).
 
 - **Never:** `get` on incidents; any write on `incidents` or `incidents/status`; `update`,
   `patch` or `deletecollection` on `remediations`; `remediations/status`, until the execution ADR.

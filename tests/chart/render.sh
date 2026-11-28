@@ -85,7 +85,7 @@ q() { jq -c "$2" "$1"; }
 
 # The rules of 0006 point 11 and 0008 point 7, in the order of kurita.rules.
 RULES='[
-  {"apiGroups": [""], "resources": ["pods"], "verbs": ["get", "list"]},
+  {"apiGroups": [""], "resources": ["pods"], "verbs": ["get"]},
   {"apiGroups": ["apps"], "resources": ["deployments"], "verbs": ["get"]},
   {"apiGroups": ["apps"], "resources": ["replicasets"], "verbs": ["get", "list"]},
   {"apiGroups": ["batch"], "resources": ["jobs"], "verbs": ["get"]},
@@ -122,6 +122,8 @@ NEVER=$(
       . == "watch")) then "a read of Events" else empty end),
     (if ($r.resources | any(. as $x | workloads | index($x))) and ($r.verbs | index("watch"))
       then "watch on a workload" else empty end),
+    (if ($r.resources | index("pods")) and ($r.verbs | any(. == "list" or . == "watch"))
+      then "list or watch on pods" else empty end),
     (if ($r.resources | any(. as $x | workloads | index($x))) and
       ($r.verbs | any(. as $v | writes | index($v))) then "a write on a workload" else empty end),
     (if ($r.resources | index("incidents")) and ($r.verbs | any(. != "list" and . != "watch"))

@@ -222,7 +222,7 @@ request they see against this table, and that none reads a Secret.
 | `remediations` (`kurita.fedeam.com`) | `list`, `create`, `delete` | The ledger, the record, the retention | 0008 point 7 |
 | `events` | `create` | The `Proposed` Event | 0008 point 10 |
 | `incidents` (`kausa.fedeam.com`) | `list`, `watch` | The Incident source | 0008 point 7 |
-| `pods` | `get`, `list` | The live reads | 0006 point 11, 0008 point 5 |
+| `pods` | `get` | The live reads | 0006 point 11 (its `Update 2026-11-28`: no `list`) |
 | `deployments`, `jobs`, `persistentvolumeclaims`, `horizontalpodautoscalers` | `get` | The live reads | 0006 point 11 |
 | `replicasets` | `get`, `list` | The live reads | 0006 point 11 |
 
