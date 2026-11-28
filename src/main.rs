@@ -1,16 +1,19 @@
 //! kurita: a planned companion to kausa that proposes remediations for the Kubernetes incidents
 //! kausa detects.
 //!
-//! Repository skeleton. The binary prints its version (or a short help) and exits; nothing reads a
-//! cluster, and nothing is proposed or applied yet.
+//! Pre-release. The binary prints its version or a short help, or runs `kurita run`, the loop
+//! that proposes Remediations for kausa's Incidents and applies nothing ([`kurita::run`]).
 
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
+use kurita::cli::{self, RunConfig};
+
 const VERSION_LINE: &str = concat!(env!("CARGO_PKG_NAME"), " ", env!("CARGO_PKG_VERSION"), "\n");
 
-const HELP: &str = concat!(
+/// The help before the options of `kurita run` ([`cli::RUN_HELP`]).
+const HELP_HEAD: &str = concat!(
     env!("CARGO_PKG_NAME"),
     " ",
     env!("CARGO_PKG_VERSION"),
@@ -18,21 +21,39 @@ const HELP: &str = concat!(
     env!("CARGO_PKG_DESCRIPTION"),
     ".\n",
     "\n",
-    "Status: repository skeleton. Only --help and --version work; nothing reads a\n",
-    "cluster, and nothing is proposed or applied yet.\n",
+    "Status: pre-release. kurita run proposes Remediations for kausa's Incidents\n",
+    "and applies nothing; no release ships it before ADR 0008 is accepted.\n",
     "\n",
     "Usage:\n",
     "  kurita                 Print the version\n",
     "  kurita -V, --version   Print the version\n",
     "  kurita -h, --help      Print this help\n",
+    "  kurita run --leader-lease <NAMESPACE>/<NAME> [OPTIONS]\n",
+    "                         Propose Remediations until SIGTERM or SIGINT\n",
     "\n",
-    "Exit status: 0 on success, 2 on a usage or output error.\n",
 );
+
+/// The help after the options of `kurita run`.
+const HELP_TAIL: &str = concat!(
+    "\n",
+    "Exit status: 0 on success, 1 when kurita run cannot start or write its log,\n",
+    "2 on a usage or output error.\n",
+);
+
+/// What the arguments ask for.
+#[derive(Debug, PartialEq)]
+enum Command {
+    /// A text to print on stdout.
+    Print(String),
+    /// `kurita run`, its configuration checked.
+    Run(RunConfig),
+}
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    match output(&args) {
-        Ok(text) => write_stdout(text),
+    match output(&args, || std::env::var_os("POD_NAME")) {
+        Ok(Command::Print(text)) => write_stdout(&text),
+        Ok(Command::Run(config)) => kurita::run::run(&config),
         Err(message) => {
             // If stderr itself cannot be written there is nowhere left to report it; the exit
             // code still tells the caller.
@@ -45,15 +66,29 @@ fn main() -> ExitCode {
     }
 }
 
-/// What the binary prints for its arguments: the version line with no argument or with `-V` or
-/// `--version`, the help with `-h` or `--help`, and a usage error for anything else.
-fn output(args: &[OsString]) -> Result<&'static str, String> {
+/// The help: the binary's usage, the options of `kurita run` and the exit statuses.
+fn help() -> String {
+    [HELP_HEAD, cli::RUN_HELP, HELP_TAIL].concat()
+}
+
+/// What the binary does for its arguments: the version line with no argument or with `-V` or
+/// `--version`, the help with `-h` or `--help`, `kurita run` with the arguments after `run` and
+/// `POD_NAME` (read only then), and a usage error for anything else.
+fn output(
+    args: &[OsString],
+    pod_name: impl FnOnce() -> Option<OsString>,
+) -> Result<Command, String> {
     let Some((first, rest)) = args.split_first() else {
-        return Ok(VERSION_LINE);
+        return Ok(Command::Print(VERSION_LINE.to_owned()));
     };
     let text = match first.to_str() {
-        Some("-V" | "--version") => VERSION_LINE,
-        Some("-h" | "--help") => HELP,
+        Some("run") => {
+            return cli::parse_run(rest, pod_name().as_deref())
+                .map(Command::Run)
+                .map_err(|error| error.message().to_owned());
+        }
+        Some("-V" | "--version") => VERSION_LINE.to_owned(),
+        Some("-h" | "--help") => help(),
         _ => {
             return Err(format!(
                 "unknown command or option '{}'",
@@ -62,7 +97,7 @@ fn output(args: &[OsString]) -> Result<&'static str, String> {
         }
     };
     match rest.first() {
-        None => Ok(text),
+        None => Ok(Command::Print(text)),
         Some(extra) => Err(format!("unexpected argument '{}'", extra.to_string_lossy())),
     }
 }
@@ -94,6 +129,14 @@ mod tests {
         list.iter().map(OsString::from).collect()
     }
 
+    fn print(text: &str) -> Result<Command, String> {
+        Ok(Command::Print(text.to_owned()))
+    }
+
+    fn no_pod() -> Option<OsString> {
+        None
+    }
+
     #[test]
     fn prints_the_name_and_the_cargo_version() {
         assert_eq!(
@@ -104,27 +147,63 @@ mod tests {
             .strip_prefix("kurita ")
             .and_then(|rest| rest.strip_suffix('\n'));
         assert!(version.is_some_and(|v| !v.is_empty() && !v.contains(char::is_whitespace)));
-        assert_eq!(output(&args(&[])), Ok(VERSION_LINE));
-        assert_eq!(output(&args(&["--version"])), Ok(VERSION_LINE));
-        assert_eq!(output(&args(&["-V"])), Ok(VERSION_LINE));
+        assert_eq!(output(&args(&[]), no_pod), print(VERSION_LINE));
+        assert_eq!(output(&args(&["--version"]), no_pod), print(VERSION_LINE));
+        assert_eq!(output(&args(&["-V"]), no_pod), print(VERSION_LINE));
     }
 
     #[test]
-    fn prints_a_help_that_promises_nothing() {
-        assert_eq!(output(&args(&["--help"])), Ok(HELP));
-        assert_eq!(output(&args(&["-h"])), Ok(HELP));
-        assert!(HELP.starts_with(VERSION_LINE));
-        assert!(HELP.contains("nothing is proposed or applied yet"));
+    fn prints_a_help_that_applies_nothing() {
+        let help = help();
+        assert_eq!(output(&args(&["--help"]), no_pod), print(&help));
+        assert_eq!(output(&args(&["-h"]), no_pod), print(&help));
+        assert!(help.starts_with(VERSION_LINE));
+        assert!(help.contains("applies nothing"));
+        assert!(help.contains(cli::RUN_HELP));
+        assert!(help.lines().all(|line| line.chars().count() <= 80));
+    }
+
+    #[test]
+    fn routes_run_to_its_parse_with_pod_name() {
+        let run = args(&["run", "--leader-lease", "kurita/kurita-leader"]);
+        let config = cli::parse_run(&run[1..], Some("kurita-0".as_ref())).expect("valid");
+        assert_eq!(
+            output(&run, || Some(OsString::from("kurita-0"))),
+            Ok(Command::Run(config))
+        );
+        // Without POD_NAME, cli's usage error, unchanged.
+        let missing = cli::parse_run(&run[1..], None).expect_err("POD_NAME is required");
+        assert_eq!(output(&run, no_pod), Err(missing.message().to_owned()));
+        // A flag cli does not know is its usage error too.
+        let unknown = cli::parse_run(&args(&["--leader"]), Some("kurita-0".as_ref()))
+            .expect_err("unknown flag");
+        assert_eq!(
+            output(&args(&["run", "--leader"]), || Some(OsString::from(
+                "kurita-0"
+            ))),
+            Err(unknown.message().to_owned())
+        );
+    }
+
+    #[test]
+    fn reads_pod_name_only_for_run() {
+        let read = std::cell::Cell::new(false);
+        let pod = || {
+            read.set(true);
+            None
+        };
+        assert_eq!(output(&args(&["--version"]), pod), print(VERSION_LINE));
+        assert!(!read.get());
     }
 
     #[test]
     fn refuses_anything_else() {
         assert_eq!(
-            output(&args(&["run"])),
-            Err("unknown command or option 'run'".to_string())
+            output(&args(&["runs"]), no_pod),
+            Err("unknown command or option 'runs'".to_string())
         );
         assert_eq!(
-            output(&args(&["--version", "run"])),
+            output(&args(&["--version", "run"]), no_pod),
             Err("unexpected argument 'run'".to_string())
         );
     }
