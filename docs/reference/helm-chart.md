@@ -171,8 +171,15 @@ In the release namespace, always: `get` and `patch` on `coordination.k8s.io` `le
 ### Each request, its rule
 
 Every request the binary sends, as its reference page states it, and the rule that grants it.
-`src/run/tests/driver.rs` checks each request any loop test sends against the same list
-(`PERMITTED`), and `tests/chart/render.sh` checks that the chart renders exactly those rules.
+The rules are in one fixture, `tests/chart/rules.json`, which both checks read.
+`tests/chart/render.sh` checks that the chart renders exactly those rules, in the ClusterRole and
+in every Role. Two tests in `src/run/tests/driver.rs` each run the loop for 40 s against a fake
+API server and check every request it sends against them, by API group, resource and verb: one
+across namespaces, the ClusterRole's case, and one with `--namespace`, where each request must
+also name the listed namespace, or the release namespace for the Lease. The requests those runs
+do not send, such as the sweep's delete and the live reads other than a Job's, are not checked
+against the fixture; the live reads' own tests check theirs ([Live
+reads](live-reads.md#permissions)).
 
 | Request | Page | Rule |
 |---|---|---|
@@ -313,7 +320,9 @@ the NetworkPolicy on and off, and with and without extra markers; it checks the 
 the exact rules of each scope and of the Lease (a rule more or a verb more fails), the "Never"
 list, the bindings, the container's arguments and environment, the Pod's security settings, the
 schema against `charts/kurita/files/remediation-schema.json`, `NOTES.txt` and every refusal with
-its message. It needs `helm` and `jq`, and contacts no cluster.
+its message. It needs `helm` and `jq`, and contacts no cluster. The expected rules are in
+`tests/chart/rules.json`, which the loop's tests read too ([Each request, its
+rule](#each-request-its-rule)).
 
 It also keeps the container's arguments of every render in `tests/chart/args.json`, and fails
 when that file differs from the render; one render reaches every bound of `kurita run` at once

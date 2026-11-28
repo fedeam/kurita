@@ -1,0 +1,15 @@
+{
+  "about": "The rules the chart grants kurita's ServiceAccount (docs/reference/helm-chart.md, Permissions). kurita: the ClusterRole with rbac.scope=cluster, or every Role with rbac.scope=namespaced, in the order of kurita.rules. lease: the one rule of the Lease's Role, whose resourceNames is the Lease's name. tests/chart/render.sh compares the render with them; src/run/tests/driver.rs checks every request of its loop tests against them.",
+  "kurita": [
+    {"apiGroups": [""], "resources": ["pods"], "verbs": ["get"]},
+    {"apiGroups": ["apps"], "resources": ["deployments"], "verbs": ["get"]},
+    {"apiGroups": ["apps"], "resources": ["replicasets"], "verbs": ["get", "list"]},
+    {"apiGroups": ["batch"], "resources": ["jobs"], "verbs": ["get"]},
+    {"apiGroups": [""], "resources": ["persistentvolumeclaims"], "verbs": ["get"]},
+    {"apiGroups": ["autoscaling"], "resources": ["horizontalpodautoscalers"], "verbs": ["get"]},
+    {"apiGroups": [""], "resources": ["events"], "verbs": ["create"]},
+    {"apiGroups": ["kausa.fedeam.com"], "resources": ["incidents"], "verbs": ["list", "watch"]},
+    {"apiGroups": ["kurita.fedeam.com"], "resources": ["remediations"], "verbs": ["create", "list", "delete"]}
+  ],
+  "lease": {"apiGroups": ["coordination.k8s.io"], "resources": ["leases"], "verbs": ["get", "patch"]}
+}

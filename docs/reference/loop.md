@@ -213,8 +213,10 @@ logs](metrics-and-logs.md#endpoint)).
 
 ## Requests and permissions
 
-The loop sends only these requests, each to the configured API server; its tests check every
-request they see against this table, and that none reads a Secret.
+The loop sends only these requests, each to the configured API server. Two of its tests, one
+across namespaces and one with `--namespace`, run it for 40 s and check every request they see
+against the chart's rules in `tests/chart/rules.json`, by API group, resource and verb, and that
+none reads a Secret ([Helm chart](helm-chart.md#each-request-its-rule)).
 
 | Resource | Verbs | Why | Source |
 |---|---|---|---|

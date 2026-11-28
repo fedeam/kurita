@@ -37,6 +37,7 @@ const LEASE: &str = "/apis/coordination.k8s.io/v1/namespaces/kurita/leases/kurit
 const REMEDIATIONS: &str = "/apis/kurita.fedeam.com/v1alpha1/remediations";
 const CREATE: &str = "/apis/kurita.fedeam.com/v1alpha1/namespaces/shop/remediations";
 const INCIDENTS: &str = "/apis/kausa.fedeam.com/v1alpha1/incidents";
+const INCIDENTS_IN_SHOP: &str = "/apis/kausa.fedeam.com/v1alpha1/namespaces/shop/incidents";
 const EVENTS: &str = "/api/v1/namespaces/shop/events";
 const JOB: &str = "/apis/batch/v1/namespaces/shop/jobs/nightly";
 
@@ -236,7 +237,8 @@ impl Server {
                 state.version += 1;
                 answer(200, &Server::lease(&state))
             }
-            ("GET", REMEDIATIONS) => answer(
+            // The list across namespaces, or in the one listed: the create's path.
+            ("GET", REMEDIATIONS | CREATE) => answer(
                 200,
                 &json!({
                     "apiVersion": API_VERSION,
@@ -262,13 +264,15 @@ impl Server {
                 object["note"] = json!(HOSTILE);
                 answer(201, &object)
             }
-            ("GET", INCIDENTS) if state.incidents_status != 200 => empty(state.incidents_status),
-            ("GET", INCIDENTS) if watch => Answer {
+            ("GET", INCIDENTS | INCIDENTS_IN_SHOP) if state.incidents_status != 200 => {
+                empty(state.incidents_status)
+            }
+            ("GET", INCIDENTS | INCIDENTS_IN_SHOP) if watch => Answer {
                 status: 200,
                 body: FakeBody::Stall,
                 after: Duration::ZERO,
             },
-            ("GET", INCIDENTS) => answer(
+            ("GET", INCIDENTS | INCIDENTS_IN_SHOP) => answer(
                 200,
                 &json!({
                     "apiVersion": "kausa.fedeam.com/v1alpha1",
@@ -336,14 +340,36 @@ async fn drive<F: Future<Output = ()>>(
     metrics: &Metrics,
     script: impl FnOnce(SocketAddr) -> F,
 ) -> (Exit, Duration) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    drive_on(server, listener, stop, log, metrics, script(address)).await
+    drive_in(server, config(), stop, log, metrics, script).await
 }
 
-/// [`drive`] with the endpoint's connections from `listener`, beside `script`.
+/// [`drive`] with `config` in place of [`config`].
+async fn drive_in<F: Future<Output = ()>>(
+    server: &Server,
+    config: RunConfig,
+    stop: Duration,
+    log: &Log,
+    metrics: &Metrics,
+    script: impl FnOnce(SocketAddr) -> F,
+) -> (Exit, Duration) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    drive_on(
+        server,
+        config,
+        listener,
+        stop,
+        log,
+        metrics,
+        script(address),
+    )
+    .await
+}
+
+/// [`drive_in`] with the endpoint's connections from `listener`, beside `script`.
 async fn drive_on(
     server: &Server,
+    config: RunConfig,
     listener: impl Listen,
     stop: Duration,
     log: &Log,
@@ -352,7 +378,6 @@ async fn drive_on(
 ) -> (Exit, Duration) {
     let begin = Instant::now();
     let client = server.client();
-    let config = config();
     let lease = KubeLease::from_live(&client, config.leader_lease());
     let cluster = Cluster::new(&client, config.namespaces(), config.gitops_markers(), wall);
     let start = || Source::new(&client, config.namespaces());
@@ -567,47 +592,100 @@ async fn a_failed_lease_read_is_counted_and_not_ready() {
     assert!(!metrics.is_ready(), "no Lease was read");
 }
 
-/// What `kurita run` may ask of the API server, as resource and verb: 0006 point 11 and 0008
-/// point 7, the rules the chart carries (docs/reference/loop.md).
-const PERMITTED: [(&str, &str); 15] = [
-    ("leases", "get"),
-    ("leases", "patch"),
-    ("remediations", "list"),
-    ("remediations", "create"),
-    ("remediations", "delete"),
-    ("events", "create"),
-    ("incidents", "list"),
-    ("incidents", "watch"),
-    ("pods", "get"),
-    ("deployments", "get"),
-    ("replicasets", "get"),
-    ("replicasets", "list"),
-    ("jobs", "get"),
-    ("persistentvolumeclaims", "get"),
-    ("horizontalpodautoscalers", "get"),
-];
+/// The rules the chart grants kurita's ServiceAccount: the fixture `tests/chart/render.sh`
+/// compares the chart's render with (docs/reference/helm-chart.md, Each request, its rule).
+const RULES: &str = include_str!("../../../tests/chart/rules.json");
 
-/// A request line's resource and verb, as RBAC names them.
-fn resource_and_verb(line: &str) -> (String, &'static str) {
-    let (method, rest) = line.split_once(' ').unwrap();
-    let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
-    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
-    // `/api/v1/…` or `/apis/<group>/<version>/…`, then `namespaces/<ns>/` when namespaced.
-    let mut rest = &segments[if segments[0] == "api" { 2 } else { 3 }..];
-    if rest.first() == Some(&"namespaces") && rest.len() > 2 {
-        rest = &rest[2..];
+/// Every API group, resource and verb of [`RULES`]: the ClusterRole's or each Role's rules, and
+/// the Lease's.
+fn permitted() -> Vec<(String, String, String)> {
+    let rules: Value = serde_json::from_str(RULES).unwrap();
+    let text = |value: &Value| value.as_str().unwrap().to_owned();
+    let list = |rule: &Value, key: &str| rule[key].as_array().unwrap().clone();
+    let mut out = Vec::new();
+    for rule in rules["kurita"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain([&rules["lease"]])
+    {
+        for group in list(rule, "apiGroups") {
+            for resource in list(rule, "resources") {
+                for verb in list(rule, "verbs") {
+                    out.push((text(&group), text(&resource), text(&verb)));
+                }
+            }
+        }
     }
-    let named = rest.len() > 1;
-    let verb = match (method, named) {
-        ("GET", true) => "get",
-        ("GET", false) if query.contains("watch=true") => "watch",
-        ("GET", false) => "list",
-        ("POST", false) => "create",
-        ("PATCH", true) => "patch",
-        ("DELETE", true) => "delete",
-        _ => panic!("an unexpected request: {line}"),
-    };
-    (rest[0].to_owned(), verb)
+    out
+}
+
+/// A request line as RBAC names it.
+#[derive(Debug)]
+struct Asked {
+    /// The namespace of the path, `None` for a path across namespaces.
+    namespace: Option<String>,
+    group: String,
+    resource: String,
+    verb: &'static str,
+}
+
+impl Asked {
+    fn of(line: &str) -> Asked {
+        let (method, rest) = line.split_once(' ').unwrap();
+        let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
+        let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+        // `/api/v1/…` (the core group, `""`) or `/apis/<group>/<version>/…`, then
+        // `namespaces/<ns>/` when namespaced.
+        let (group, mut rest) = match segments[0] {
+            "api" => ("", &segments[2..]),
+            _ => (segments[1], &segments[3..]),
+        };
+        let mut namespace = None;
+        if rest.first() == Some(&"namespaces") && rest.len() > 2 {
+            namespace = Some(rest[1].to_owned());
+            rest = &rest[2..];
+        }
+        let named = rest.len() > 1;
+        let verb = match (method, named) {
+            ("GET", true) => "get",
+            ("GET", false) if query.contains("watch=true") => "watch",
+            ("GET", false) => "list",
+            ("POST", false) => "create",
+            ("PATCH", true) => "patch",
+            ("DELETE", true) => "delete",
+            _ => panic!("an unexpected request: {line}"),
+        };
+        Asked {
+            namespace,
+            group: group.to_owned(),
+            resource: rest[0].to_owned(),
+            verb,
+        }
+    }
+
+    fn is_permitted(&self) -> bool {
+        let asked = (
+            self.group.clone(),
+            self.resource.clone(),
+            self.verb.to_owned(),
+        );
+        permitted().contains(&asked)
+    }
+}
+
+#[test]
+fn a_request_is_matched_on_its_group_too() {
+    assert!(Asked::of(&format!("POST {EVENTS}?fieldValidation=Strict")).is_permitted());
+    // The same Event through `events.k8s.io`: the chart grants the core group's only.
+    let moved = "POST /apis/events.k8s.io/v1/namespaces/shop/events?fieldValidation=Strict";
+    assert!(!Asked::of(moved).is_permitted());
+    assert_eq!(
+        permitted().len(),
+        15,
+        "the fixture's rules: {:?}",
+        permitted()
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -619,10 +697,10 @@ async fn every_request_is_permitted_and_none_is_sent_twice() {
     assert_eq!(exit, Exit::Stopped);
     let lines = server.lines();
     for line in &lines {
-        let (resource, verb) = resource_and_verb(line);
+        let asked = Asked::of(line);
         assert!(
-            PERMITTED.contains(&(resource.as_str(), verb)),
-            "{verb} {resource} is not in the chart's rules: {line}"
+            asked.is_permitted(),
+            "{asked:?} is not in the chart's rules: {line}"
         );
         assert!(!line.contains("secrets"), "nothing reads a Secret");
     }
@@ -637,6 +715,54 @@ async fn every_request_is_permitted_and_none_is_sent_twice() {
         1 + 7 + 1,
         "the acquire, a renewal every 5 s before the stop at 40 s, the release"
     );
+}
+
+/// With `--namespace`, the chart grants the rules in a Role per listed namespace and the Lease's in
+/// the release namespace: every request names one of those namespaces, and a Role's rule grants it.
+#[tokio::test(start_paused = true)]
+async fn every_request_of_a_namespaced_loop_is_in_a_listed_namespace_and_permitted() {
+    let server = Server::new();
+    let log = Log::default();
+    let metrics = &Metrics::default();
+    let config = parse_run(
+        &[
+            "--leader-lease".into(),
+            "kurita/kurita-leader".into(),
+            "--namespace".into(),
+            NS.into(),
+        ],
+        Some(OsStr::new(ME)),
+    )
+    .unwrap();
+    let (exit, _) = drive_in(&server, config, secs(40), &log, metrics, |_| async {}).await;
+    assert_eq!(exit, Exit::Stopped);
+    let lines = server.lines();
+    for line in &lines {
+        let asked = Asked::of(line);
+        let namespace = if asked.resource == "leases" {
+            "kurita"
+        } else {
+            NS
+        };
+        assert_eq!(asked.namespace.as_deref(), Some(namespace), "{line}");
+        assert!(
+            asked.is_permitted(),
+            "{asked:?} is not in the chart's rules: {line}"
+        );
+    }
+    // The term's work ran in the namespace: both lists, the create and the Event.
+    for start in [
+        format!("GET {CREATE}?"),
+        format!("GET {INCIDENTS_IN_SHOP}?"),
+        format!("GET {INCIDENTS_IN_SHOP}?&watch=true"),
+        format!("POST {CREATE}?"),
+        format!("POST {EVENTS}?"),
+    ] {
+        assert!(
+            lines.iter().any(|l| l.starts_with(&start)),
+            "no {start}: {lines:?}"
+        );
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -831,7 +957,9 @@ async fn a_failing_accept_waits_and_delays_nothing_else() {
     let log = Log::default();
     let metrics = &Metrics::default();
     let failing = Failing::new();
-    let (exit, ended) = drive_on(&server, &failing, secs(7), &log, metrics, async {}).await;
+    let (exit, ended) = drive_on(&server, config(), &failing, secs(7), &log, metrics, async {
+    })
+    .await;
     assert_eq!((exit, ended), (Exit::Stopped, secs(7)));
     assert_eq!(ACCEPT_RETRY, secs(1));
     let polled = failing.polled.borrow();

@@ -124,8 +124,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   line](docs/reference/command-line.md). `KubeLease::from_live` builds the election's client from
   the live reads' `LiveClient`, so the Lease's calls too are sent once. `tests/run.rs` runs the
   binary against a fake API server on a loopback port; the term and the driver are tested against
-  scripted answers, and every request the loop sends is checked against the permissions of ADR 0006
-  point 11 and ADR 0008.
+  scripted answers. Two driver tests, one across namespaces and one with `--namespace`, check
+  every request of a 40 s run against the chart's rules in `tests/chart/rules.json`, by API group,
+  resource and verb; `tests/chart/render.sh` compares the chart with the same file.
 - The Helm chart of v0.1 in `charts/kurita`, which runs `kurita run` but has never been installed
   and has no published image: the Remediation CustomResourceDefinition with its schema file and
   its reader ClusterRole aggregated to `view`, the Lease and its Role, the permissions of ADR 0006

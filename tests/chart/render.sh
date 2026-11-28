@@ -12,7 +12,8 @@
 # is ASCII, NOTES.txt, the chart's metadata, every refusal of kurita.validate with its exact
 # message, and that hostile values are refused or rendered inert. It keeps the container's
 # arguments of every render in tests/chart/args.json, which tests/chart.rs parses with kurita's
-# parser; KURITA_UPDATE_GOLDEN=1 rewrites that file.
+# parser; KURITA_UPDATE_GOLDEN=1 rewrites that file. The expected rules are in
+# tests/chart/rules.json, which the loop's tests read too.
 # Needs helm, jq, awk, sed and coreutils (shellcheck when installed), and never contacts a cluster
 # (KUBECONFIG points nowhere) or the network.
 # Run it from anywhere: tests/chart/render.sh. It prints one line per check and exits 1 if any
@@ -83,23 +84,14 @@ same() {
 # q FILE FILTER: the compact JSON of FILTER over the documents of FILE.
 q() { jq -c "$2" "$1"; }
 
-# The rules of 0006 point 11 and 0008 point 7, in the order of kurita.rules.
-RULES='[
-  {"apiGroups": [""], "resources": ["pods"], "verbs": ["get"]},
-  {"apiGroups": ["apps"], "resources": ["deployments"], "verbs": ["get"]},
-  {"apiGroups": ["apps"], "resources": ["replicasets"], "verbs": ["get", "list"]},
-  {"apiGroups": ["batch"], "resources": ["jobs"], "verbs": ["get"]},
-  {"apiGroups": [""], "resources": ["persistentvolumeclaims"], "verbs": ["get"]},
-  {"apiGroups": ["autoscaling"], "resources": ["horizontalpodautoscalers"], "verbs": ["get"]},
-  {"apiGroups": [""], "resources": ["events"], "verbs": ["create"]},
-  {"apiGroups": ["kausa.fedeam.com"], "resources": ["incidents"], "verbs": ["list", "watch"]},
-  {"apiGroups": ["kurita.fedeam.com"], "resources": ["remediations"],
-   "verbs": ["create", "list", "delete"]}
-]'
+# The rules of 0006 point 11 and 0008 point 7, in the order of kurita.rules, and the Lease's rule:
+# one fixture, which src/run/tests/driver.rs reads too, so the chart and the loop's requests are
+# checked against the same rules.
+RULES_FILE="$ROOT/tests/chart/rules.json"
+RULES=$(jq -c .kurita "$RULES_FILE")
 # lease_rules FULLNAME: the one rule of the Lease's Role.
 lease_rules() {
-  printf '[{"apiGroups": ["coordination.k8s.io"], "resources": ["leases"],
-    "resourceNames": ["%s-leader"], "verbs": ["get", "patch"]}]' "$1"
+  jq -c --arg name "$1-leader" '[.lease + {resourceNames: [$name]}]' "$RULES_FILE"
 }
 READER_RULES='[{"apiGroups": ["kurita.fedeam.com"], "resources": ["remediations"],
   "verbs": ["get", "list", "watch"]}]'
