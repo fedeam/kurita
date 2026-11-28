@@ -1036,25 +1036,57 @@ If bar 2 fails after the extra data is trimmed, the maintainer chooses between d
 `regarding.name`, so that `D008` with a controller and `D011` give `needs-human{unconfirmable}`
 again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordingly.
 
+### Seen in kind
+
+Seen on 2026-11-28 by kurita's end-to-end tests ([Run the end-to-end tests in
+kind](../how-to/run-the-kind-tests.md)): kind v0.33.0, node image `kindest/node:v1.36.4` (etcd
+with its default limits), kurita's chart installed in each `rbac.scope`, the requests sent with
+a token of kurita's service account unless said otherwise. Not on the supported k3s versions, so
+no bar above is met by it. Nothing seen changes the decision above.
+
+- **The answers kurita's writes get** (points 3 and 8): a create of a taken name got `409` with
+  `reason: AlreadyExists`; a delete whose `resourceVersion` or UID precondition failed got `409`
+  with `reason: Conflict`; a delete carried out got `200` with a Status, and the object was gone;
+  a create the schema refuses got `422`, `reason: Invalid`, with one `FieldValueInvalid` cause
+  carrying the broken rule's message, for each of the 20 CEL rules and for a pattern; a change
+  of `spec` was refused as immutable. With `fieldValidation=Strict`, which kurita does not send,
+  an unknown field got `400` `BadRequest`; without it, the field was pruned and the create got
+  `201`.
+- **A create past a full ResourceQuota on `count/remediations.kurita.fedeam.com`** got `403`
+  with `reason: Forbidden`, not a `409`: an answer not known (point 8), which kurita counted as
+  `unknown`, logged as `result: unknown`, and followed with no Event. The quota bounded the
+  records of its namespace, kurita's own creates included. A `409` with `reason: Conflict` from
+  a quota's update was not provoked.
+- **A delete answered `200` can leave the record** (point 8): on a Remediation with a finalizer,
+  the delete got `200` with the Remediation, not a Status, in the body, and the object stayed
+  with a `deletionTimestamp`.
+- **A page of five Remediations under the page's cap** (point 8): the largest Remediation etcd
+  accepted read 1,570,444 bytes in a `get`, and a page of five of them 7,852,351 bytes, under
+  8 MiB.
+- **`limit` and `continue` on a custom resource,** and the leading empty pair of kube 4.2's
+  queries: a list of six Remediations with `limit=5` gave five items and a token, then one;
+  kurita's lists of Remediations and Incidents, and its watch of Incidents, got `200`.
+- **The fixed command for `node`** (point 2), run through `sh` on a crash-looping Pod: as
+  cluster-admin it exited `0` and described the node; as a subject bound to `view` in N it
+  exited `1`, the node's description forbidden; after the Pod was replaced by one of the same
+  name, not scheduled, it exited `1` and described no node.
+- **`view` bound in N cannot `get` Nodes:** `kubectl auth can-i get nodes` as a service account
+  of N bound to `view` in N answered `no`.
+- **A Lease deleted and installed again under a leader** (point 3) had a `resourceVersion` higher
+  than the old one's, and the leader's next renewal got `409`; a replica then led the new Lease.
+- **Both CustomResourceDefinitions** were accepted by kind's API server, CEL rules included; on
+  Kubernetes v1.36.4, not on the oldest supported k3s (bar 7).
+
 ### Not verified
 
-- **The answers kurita's writes get** (points 3 and 8): that a create of a taken name gets a
-  `409` whose Status has `reason: AlreadyExists`, and a create refused by a ResourceQuota's update
-  conflict a `409` with `reason: Conflict`; that a delete whose UID or `resourceVersion`
-  precondition fails gets a `409`, and a delete carried out `200` or `202`; and the body of a
-  create the schema refuses (`422`). From the Kubernetes client's constants and the API server's
-  conventions, not from a server: the tests use a fake one. Test: in kind, create a Remediation
-  twice, delete one with a stale `resourceVersion`, create one the schema refuses, and record
-  each answer.
-- **That a delete answered `200` can leave the record in place** (point 8): on a Remediation with
-  a finalizer, the API server answers `200` and keeps the object, with a `deletionTimestamp`. A
-  reading of the API server's behaviour, not checked here. Test: in kind, add a finalizer to a
-  Remediation, delete it with the module's delete, and record the status and whether the object
-  remains.
-- **That a page of five Remediations passes the page's cap** (point 8): the page of 5 rests on
-  etcd's default limit on one object, 1.5 MiB, and a datastore that stores larger objects silences
-  every list. Test: on the supported k3s, with its default datastore, find the largest
-  Remediation the server accepts, and whether a list page of five of them passes 8 MiB.
+- **The answers kind did not give** (points 3 and 8): a `409` with `reason: Conflict` from a
+  ResourceQuota's update conflict, and a `202` to a delete. Every other answer is under "Seen in
+  kind".
+- **That a page of five Remediations passes the page's cap on k3s** (point 8): the page of 5
+  rests on the datastore's limit on one object, and in kind, with etcd's default, five of the
+  largest came under 8 MiB; a datastore that stores larger objects silences every list. Test: on
+  the supported k3s, with its default datastore, find the largest Remediation the server accepts,
+  and whether a list page of five of them passes 8 MiB.
 - **Whether kausa's metadata `get` on a ReplicaSet returns its annotations,** where the revision is.
   Test: read a ReplicaSet with a metadata-only `get` in kind and check the
   `deployment.kubernetes.io/revision` annotation.
@@ -1082,13 +1114,13 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   2,392,000 bytes; about 4 + 8 + 2.28 = 14.3 MiB at the worst moment across the cluster, and
   32 × 4 + 8 + 2.28 = 138.3 MiB in 32 namespaces with every stream in the middle of a 4 MiB line,
   each plus the frame being read (not measured; "The Incident source"). The pages rest on `limit`
-  and `continue` on a list of a custom resource, which were never seen against an API server
-  here: the tests fake the server. Nor was it seen whether an API server stores and serves back
-  an Incident nested deeper than 64 levels, which kurita ignores as `too-large` (the tests nest it
-  in `metadata.managedFields[0].fieldsV1`). Test: in kind, list more than 10 Incidents and count
-  the list requests; create a page of Incidents with about 1.5 MiB of `metadata` each, force a
-  relist, and read kurita's peak memory; create an Incident nested 65 levels deep in
-  `metadata.managedFields[0].fieldsV1` and read it back.
+  and `continue` on a list of a custom resource, seen in kind ("Seen in kind"). It was not seen
+  whether an API server stores and serves back an Incident nested deeper than 64 levels, which
+  kurita ignores as `too-large` (the tests nest it in `metadata.managedFields[0].fieldsV1`).
+  Test: in kind, list more than 10 Incidents and count the list requests; create a page of
+  Incidents with about 1.5 MiB of `metadata` each, force a relist, and read kurita's peak memory;
+  create an Incident nested 65 levels deep in `metadata.managedFields[0].fieldsV1` and read it
+  back.
 - **That a `/status` write cannot change `metadata` or `spec`, and that root CEL rules run on
   `/status` writes:** checked in source only. Test both in kind before the execution ADR, or
   kausa's outcome check, relies on them.
@@ -1109,22 +1141,12 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   while it decides, let the other take the Lease and list the Remediations, resume the first, and
   count the creates it sends after that list; expect no more than it had in flight, one when it
   decides one Incident at a time.
-- **That a Lease deleted and installed again has a `resourceVersion` different from every one the
-  old Lease had** (point 3), on which a renewal's `409` rests once the Lease is recreated under a
-  leader: a hypothesis from the API server's versions coming from one counter for all objects.
-  Test: in kind, delete and reinstall the Lease under a leader, and expect its next renewal to get
-  `409`.
 - **That an OOM kill of a container with no memory limit produces a `SystemOOM` Event on the
   Node.** It matters only to whether `node` is the right `what` for `D003`. Test: in kind, cap a
   node's memory, run a container with no limit that exhausts it, and compare the Node's Events
   with the Pod's.
-- **That the fixed command for `node` works as written** (point 2). Test: in kind, run it on the
-  Pod of a `D003` and of a `D010` incident as a subject bound to `view` in N, expecting the read
-  of the Pod to work and the description of the node to be refused, and as cluster-admin,
-  expecting both to work; then replace the Pod with one of the same name and expect the command
-  to describe no node.
-- **That `view` bound in N cannot `get` Nodes, end to end.** Test: `kubectl auth can-i get nodes`
-  as a service account of N with a RoleBinding to `view` in N; expect `no`.
+- **The fixed command for `node` on the Pods of `D003` and `D010` incidents:** kind ran it on a
+  crash-looping Pod ("Seen in kind"), not on an OOM-killed or evicted one.
 - **That the API server refuses a change to a bound Pod's `spec.nodeName` and an invalid node name
   on the supported k3s** as it does in the Kubernetes source of v1.34.0, read for this ADR, which
   validates the name as a DNS-1123 subdomain. Test: in kind at
@@ -1139,9 +1161,9 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   full** (trust statement), since that bound is a rolling 60 minutes and its code is not
   written. Test: read kausa's code for the bound once it exists.
 - **What a ResourceQuota on `count/remediations.kurita.fedeam.com` bounds** (trust statement):
-  how many records a namespace holds, kurita's own creates there included, and not the cap. From
-  the Kubernetes documentation's object count quota, not tested. Test: in kind, set the quota in
-  one namespace and create records there as another principal and as kurita.
+  in kind it bounded kurita's creates in its namespace ("Seen in kind"); records created there by
+  another principal, and that it does not bound the cap, were not tried. Test: in kind, set the
+  quota in one namespace and create records there as another principal.
 - **How often kurita lists while the list is over 2,000** (point 8), and so how long its
   ⌈(L − 2,000) / 500⌉ passes take: 60 seconds after a pass's deletes end, which the loop's tests
   check against scripted answers, not against an API server. Test: in kind, create 2,501
@@ -1149,7 +1171,8 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   again; expect 2 passes.
 - **Not found:** a research note of kurita's on the rules table, which the design brief named;
   the data 0007 found missing was taken from 0007 point 7 instead.
-- **Nothing above is measured.** The Event latency is computed from measured totals.
+- **Nothing above is measured,** but what "Seen in kind" lists. The Event latency is computed
+  from measured totals.
 
 ## Consequences
 
