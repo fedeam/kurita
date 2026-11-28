@@ -24,8 +24,10 @@ again on the live objects and **propose** a remediation from a closed list (v0.1
 `kurita run`: the loop that takes a Lease, lists the Remediations, reads kausa's Incidents, checks
 each on the live objects, decides with the rules table and records a proposal and its Event, and
 serves its metrics ([The loop](docs/reference/loop.md)). It has run only against fake API servers;
-nothing is applied, there is no chart (only the Remediation's schema, which the chart will include),
-no image is published and no release exists, nor will before 0008 is accepted. The scope and
+nothing is applied. The chart in `charts/kurita` renders the Deployment that runs `kurita run`,
+its permissions, the Lease and the Remediation's CustomResourceDefinition, and CI checks it with no
+cluster ([Helm chart](docs/reference/helm-chart.md)); it has never been installed. No image is
+published and no release exists, nor will before 0008 is accepted. The scope and
 positioning are decided ([0001](docs/adr/0001-scope-and-positioning.md)), and so are the security
 model and action catalog of v0.1, which only proposes
 ([0006](docs/adr/0006-security-model-and-action-catalog.md)), and the decider, the rules table alone
@@ -107,7 +109,10 @@ texts with `docs/reference/proposed-event.md`, the arguments' in `src/cli/tests.
 the election's in `src/leader/tests.rs` and `src/leader/pure/tests.rs`, the requests' in
 `src/record_requests/tests.rs`, and the loop's in `src/run/tests/` and `tests/run.rs`.
 `tests/cases/` holds the frozen measurement cases of [0007](docs/adr/0007-the-decider.md), which the
-build does not read.
+build does not read. The chart is `charts/kurita`, checked by `tests/chart/render.sh`;
+`tests/chart.rs` parses the arguments it renders with `kurita run`'s parser and pins its
+Remediation rule and CustomResourceDefinition to the binary's group and plural
+([Helm chart](docs/reference/helm-chart.md)).
 
 ## Verification (same as CI)
 
@@ -119,15 +124,19 @@ gitleaks git --redact .
 cargo fmt --all -- --check
 cargo deny --locked check
 cargo audit
+helm lint --strict charts/kurita --set rbac.scope=cluster
+helm lint --strict charts/kurita --set rbac.scope=namespaced --set 'rbac.namespaces={team-a}'
+tests/chart/render.sh
 cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked --all-features
 docker build --target ci .
 ```
 
-**Difference from kausa:** there is no `helm lint` and no `promtool` step, because kurita has no
-chart and no alerting rules yet, and nothing serves its metrics. They come back with the v0.1
-chart, in the same change that adds it. The image is `docker build --target runtime .`; it only
-runs `kurita --version`.
+**Difference from kausa:** there is no `promtool` step, because kurita has no alerting rules yet;
+it comes back with them. The chart's checks are `helm lint --strict` in each scope and
+`tests/chart/render.sh` (helm and jq, no cluster); a bare `helm lint` passes a chart whose `fail`
+refuses the values, so the script renders with `helm template` instead. There is no kind test.
+The image is `docker build --target runtime .`; it only runs `kurita --version`.
 
 The checks that run no code from the crate or its dependencies come first: clippy and the tests
 compile and run build scripts, procedural macros and tests, which could tamper with whatever runs

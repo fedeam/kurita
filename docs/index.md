@@ -10,7 +10,8 @@ Status as of 2026-11-28: **in development, not released.** The repository holds 
 on one Lease, the list of the Remediations, the source of Incidents (a paged list and a watch)
 and their parse, the live reads, the decision library, the record and its `Proposed` Event, the
 metrics with their endpoint and the log line; it has run only against fake API servers. With
-it, the CI checks, the
+it, a Helm chart that runs it, which CI lints and renders but which has never been installed
+([Helm chart](reference/helm-chart.md)), the CI checks, the
 community files and the first ADRs (scope, language and license, English, the name, the
 publication checklist, the security model, the
 decider). The scope and positioning are decided ([0001](adr/0001-scope-and-positioning.md)), after a
@@ -28,8 +29,9 @@ work.
 ## Key facts
 
 - **What it is:** a Rust project, one static binary for linux/amd64 and linux/arm64. The
-  `Dockerfile` builds a minimal non-root image of it; no image is published. No chart yet: only
-  the Remediation's schema, which the chart will include.
+  `Dockerfile` builds a minimal non-root image of it; no image is published. A Helm chart in
+  `charts/kurita`, checked in CI with no cluster and never installed
+  ([Helm chart](reference/helm-chart.md)).
 - **URL:** none: kurita is meant to run in its users' clusters.
 - **Repository:** [`fedeam/kurita`](https://github.com/fedeam/kurita) on GitHub, private as of
   2026-11-24. A private copy on the maintainer's Gitea instance runs the arm64 CI.
@@ -42,8 +44,9 @@ work.
   linux/amd64 (linux/arm64 too once the repository is public); Gitea Actions (linux/arm64) checks
   `main` after each sync and once a week.
 - **Dependency updates:** Dependabot on GitHub, weekly, for Cargo, GitHub Actions, and the `rust`
-  image together with `rust-toolchain.toml`. By hand: the three tools pinned by `ARG` in the
-  `Dockerfile` and the digest of the distroless image of its `runtime` target.
+  image together with `rust-toolchain.toml`. By hand: the four tools pinned by `ARG` in the
+  `Dockerfile` (cargo-deny, cargo-audit, gitleaks and helm) and the digest of the distroless
+  image of its `runtime` target.
 - **Changelog:** [`CHANGELOG.md`](../CHANGELOG.md), in the Keep a Changelog format.
 - **Deploy:** none from this repository.
 - **Secrets:** none needed to build or test. CI uses the automatic job token.
@@ -82,6 +85,9 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   and bound, what is never retried, the shutdown, and which metric each event moves.
 - [Leader election](reference/leader-election.md): how the one replica that proposes is
   elected on one Lease, its timings, its two permissions, its metrics and `/readyz`.
+- [Helm chart](reference/helm-chart.md): the chart's values, objects and permissions, each rule
+  against the request it allows, the memory limit against the stated bounds, what an uninstall
+  deletes, and what is not checked yet.
 - [Why kurita is a separate project](explanation/why-a-separate-project.md): why remediation does
   not live inside kausa.
 - [Security policy](../SECURITY.md): reporting, the threat model today, and the design
@@ -106,9 +112,11 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   cases](research/2026-11-24-decider-measurement.md).
 - [2026-11-24 — Repository setup](journal/2026-11-24-repository-setup.md): what was set up first
   and what is pending.
-- [2026-11-25 — The Incident reader, the metrics, the election, the requests and the
-  source](journal/2026-11-25-reading-incidents-review.md): what the review of the Incident parse
-  found, and what was decided; the arguments of `kurita run`, the metrics, their endpoint, the log
-  line, the leader election, the requests about the record and the source of Incidents.
+- [2026-11-25 — The Incident reader, the metrics, the election, the requests, the source and the
+  Helm chart](journal/2026-11-25-reading-incidents-review.md): what the review of the Incident
+  parse found, and what was decided; the arguments of `kurita run`, the metrics, their endpoint,
+  the log line, the leader election, the requests about the record, the source of Incidents, and
+  the chart of v0.1 with its render test.
 - [2026-11-28 — The loop of `kurita run`](journal/2026-11-28-the-loop.md): the loop that wires
-  the modules, what it decided where no ADR speaks, and what waits for the kind tests.
+  the modules, what it decided where no ADR speaks, what waits for the kind tests, and the chart
+  merged into it.

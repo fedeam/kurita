@@ -23,9 +23,10 @@ spend time on it.
 ## Build and test
 
 You need Rust through [rustup](https://rustup.rs), which installs the toolchain pinned in
-`rust-toolchain.toml`. For the full check you also need `cargo-deny`, `cargo-audit`, `gitleaks`
-and Docker ([Set up a development environment and run the checks](docs/how-to/develop.md)). The
-tests need no cluster and no credentials.
+`rust-toolchain.toml`. For the full check you also need `cargo-deny`, `cargo-audit`, `gitleaks`,
+`helm`, `jq` and Docker
+([Set up a development environment and run the checks](docs/how-to/develop.md)). The tests need
+no cluster and no credentials.
 
 ```sh
 cargo build --locked

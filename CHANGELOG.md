@@ -126,6 +126,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   binary against a fake API server on a loopback port; the term and the driver are tested against
   scripted answers, and every request the loop sends is checked against the permissions of ADR 0006
   point 11 and ADR 0008.
+- The Helm chart of v0.1 in `charts/kurita`, which runs `kurita run` but has never been installed
+  and has no published image: the Remediation CustomResourceDefinition with its schema file and
+  its reader ClusterRole aggregated to `view`, the Lease and its Role, the permissions of ADR 0006
+  point 11 and ADR 0008 point 7 in a required `rbac.scope` (`cluster` or `namespaced`), the
+  Deployment, a metrics Service, a PodDisruptionBudget with two replicas and an optional
+  NetworkPolicy, with every value checked when it renders
+  ([Helm chart](docs/reference/helm-chart.md)).
+  `tests/chart/render.sh` checks the render, and the `ci` target installs helm and jq and runs
+  `helm lint --strict` in both scopes and that script. `tests/chart.rs` parses the arguments the
+  chart renders, kept in `tests/chart/args.json`, with `kurita run`'s parser, and pins the chart's
+  Remediation and Incident rules and its CustomResourceDefinition to the binary's group and plural.
 
 ### Changed
 

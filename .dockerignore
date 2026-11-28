@@ -10,13 +10,15 @@
 !clippy.toml
 !src/
 # The integration tests: Cargo.toml names tests/memory.rs, so the manifest needs it in the ci and
-# build stages. tests/cases/ comes along, which nothing in the build reads.
+# build stages, and the ci stage runs tests/chart/render.sh. tests/cases/ comes along, which
+# nothing in the build reads.
 !tests/
 # The license texts, which a test in src/main.rs compares.
 !LICENSE-MIT
 !LICENSE-APACHE
 !LICENSES/
-# The Remediation's schema, which the tests in src/remediation/ read.
+# The chart, which the ci stage lints and renders, and the Remediation's schema in it, which the
+# tests in src/remediation/ read.
 !charts/
 # The two documents whose text the tests in src/remediation/tests/event.rs compare with the code
 # (the_text_tables_are_pinned, the_reference_page_shows_the_same_text); not the rest of docs/.

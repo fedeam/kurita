@@ -244,7 +244,7 @@ request they see against this table, and that none reads a Secret.
 
 ## Not verified
 
-Everything that needs a real API server waits for the chart and the kind tests:
+Everything that needs a real API server waits for the kind tests, which install the chart:
 
 - **The start in a Pod:** the service account's files, TLS to the API server, and the token's
   rotation.

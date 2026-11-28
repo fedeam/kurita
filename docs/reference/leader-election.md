@@ -192,4 +192,6 @@ leaves them behind the term.
 
 - **Nothing here ran against a cluster.** The requests are checked against a fake API server, and
   the Role's behavior with `resourceNames` is kausa's measurement in kind, not kurita's.
-- **The chart that installs the Lease and the Role does not exist yet.**
+- **The chart that installs the Lease and the Role has never been installed.**
+  `tests/chart/render.sh` checks the Lease, the Role and its `resourceNames` as rendered, with no
+  cluster ([Helm chart](helm-chart.md)).

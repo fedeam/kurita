@@ -24,9 +24,13 @@ reads must be listed there, or `cargo test` in the image does not compile. The e
 answer clients on a loopback listener, and the metrics' tests compare the whole exposition with
 `tests/golden/metrics.prom`; after an intended change to the registry, regenerate it with
 `KURITA_UPDATE_GOLDEN=1 cargo test --locked --lib the_exposition_matches_its_golden_file` and read
-its diff before committing it. There is no chart and no cluster to test against yet, so there is
-no `helm`, `promtool` or kind step; they arrive with v0.1. The first build downloads the
-dependencies from crates.io.
+its diff before committing it. The chart in `charts/kurita` is linted and rendered with no cluster
+by `tests/chart/render.sh` ([Helm chart](../reference/helm-chart.md)), which also compares the
+arguments it renders with `tests/chart/args.json`; `tests/chart.rs` parses each of them with
+`kurita run`'s parser. After an intended change to the chart's arguments, regenerate that file with
+`KURITA_UPDATE_GOLDEN=1 tests/chart/render.sh` and read its diff before committing it. There is no
+cluster to test against and no alerting rules yet, so there is no kind or `promtool` step. The
+first build downloads the dependencies from crates.io.
 
 ## Before you start
 
@@ -36,6 +40,7 @@ dependencies from crates.io.
   `rust-toolchain.toml` leaves nothing behind.
 - **cargo-deny** and **cargo-audit**, for the dependency policy and the RustSec advisories.
 - **gitleaks**, for the secret scan.
+- **helm** and **jq**, for the chart's lint and `tests/chart/render.sh`.
 - **Docker** (BuildKit or the classic builder), for the CI target.
 
 Use the versions the CI image pins: the `*_VERSION` `ARG`s in the `Dockerfile`. This page does
@@ -101,6 +106,11 @@ Every command in steps 2 to 4 exits with code `0`. `gitleaks` ends with `no leak
 - **`gitleaks` finds something** → do not commit it. If it is a real secret, remove it and rotate
   it at its source, because it may already be in the history. If it is a false positive in a
   fixture, replace the value with an obviously fake one instead of allowlisting it.
+- **`tests/chart/render.sh` prints `FAIL:` lines** → a template no longer renders what
+  [Helm chart](../reference/helm-chart.md) says, or a value is no longer refused as it says → fix
+  the template, or, for a change the ADRs decide, change the page and the expectation in the
+  script together. A rule more or a verb more fails on purpose: permissions change only with their
+  ADR.
 - **The test `the_licenses_directory_matches_the_license_files` fails** → a file in `LICENSES/`
   no longer matches `LICENSE-MIT` or `LICENSE-APACHE` → copy the root file over it.
 - **`docker build --target ci .` fails with `secret scan: the build context has no readable git

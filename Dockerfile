@@ -12,8 +12,8 @@
 #     docker build --target runtime -t kurita .
 #
 # As of 2026-11-28 that binary prints its version (the image's default argument), its help, or
-# runs `kurita run`, the loop. Nothing is published: releases, a signed image and a chart come with
-# v0.1, each with its decision record.
+# runs `kurita run`, the loop. Nothing is published: releases and a signed image come with v0.1,
+# each with its decision record. The chart in charts/kurita is checked here but not published.
 #
 # It comes after the ci target on purpose: the classic builder builds every stage up to the target,
 # so `--target ci` never compiles the release binary, and `--target runtime` runs the checks first.
@@ -25,8 +25,8 @@
 # BuildKit sets, falls back to the architecture of the build container.
 #
 # The same file as kausa's (https://github.com/fedeam/kausa), less what kurita does not have yet:
-# no chart, so no helm; no alerting rules or metrics, so no promtool; no release, so no
-# cargo-auditable. Each comes back with the change that needs it.
+# no alerting rules or metrics, so no promtool; no release, so no cargo-auditable. Each comes back
+# with the change that needs it.
 
 # Same release as rust-toolchain.toml: Dependabot moves both in one pull request (the "rust" group
 # in .github/dependabot.yml). The slim variant keeps the image small on the runner's shared disk.
@@ -36,10 +36,11 @@ ARG TARGETARCH
 
 # curl downloads the pinned tools below, retrying, and the checksum still decides. git is needed
 # by cargo-deny 0.20 (it fetches the advisory database with the git command) and by gitleaks (it
-# reads the history with git log). apt checks the signatures of the Debian packages.
+# reads the history with git log). jq reads the rendered chart in tests/chart/render.sh. apt
+# checks the signatures of the Debian packages.
 RUN set -eu; \
     apt-get update; \
-    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl git; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl git jq; \
     rm -rf /var/lib/apt/lists/*
 
 # The image ships rustup's minimal profile; clippy and rustfmt come from the same release.
@@ -113,6 +114,27 @@ RUN set -eu; \
     rm -f /tmp/gitleaks.tar.gz /tmp/gitleaks; \
     gitleaks version
 
+# helm: lints and renders the chart in charts/. Checksums: the .sha256sum file published next to
+# each archive, https://github.com/helm/helm/releases (the archives are on get.helm.sh). Helm 3,
+# not kausa's 4: tests/chart/render.sh was written and run against 3.16.1.
+ARG HELM_VERSION=3.16.1
+ARG HELM_SHA256_AMD64=e57e826410269d72be3113333dbfaac0d8dfdd1b0cc4e9cb08bdf97722731ca9
+ARG HELM_SHA256_ARM64=780b5b86f0db5546769b3e9f0204713bbdd2f6696dfdaac122fbe7f2f31541d2
+RUN set -eu; \
+    arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
+    case "$arch" in \
+      amd64) sum="$HELM_SHA256_AMD64" ;; \
+      arm64) sum="$HELM_SHA256_ARM64" ;; \
+      *) echo "no pinned helm for architecture '$arch'" >&2; exit 1 ;; \
+    esac; \
+    curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 20 --retry 5 --retry-all-errors -o /tmp/helm.tar.gz \
+      "https://get.helm.sh/helm-v$HELM_VERSION-linux-$arch.tar.gz"; \
+    echo "$sum  /tmp/helm.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/helm.tar.gz -C /tmp "linux-$arch/helm"; \
+    install -m 0755 "/tmp/linux-$arch/helm" /usr/local/bin/helm; \
+    rm -rf /tmp/helm.tar.gz "/tmp/linux-$arch"; \
+    helm version --short
+
 # The checks run as an unprivileged user.
 RUN groupadd --gid 10001 ci \
  && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin ci \
@@ -132,8 +154,8 @@ COPY --chown=10001:10001 . .
 # writes. The base image leaves $CARGO_HOME (whose bin/ comes first in PATH) and $RUSTUP_HOME
 # writable for every user, and cargo and the advisory checks write to $CARGO_HOME; the sources and
 # target/ belong to the ci user. So that code could replace the tools of every later step, and the
-# checks that run no crate code (secret scan, formatting, dependency policy, advisories) come
-# first; nothing but the tests runs after clippy.
+# checks that run no crate code (secret scan, formatting, dependency policy, advisories, the
+# chart) come first; nothing but the tests runs after clippy.
 #
 # The advisory checks download the RustSec database and cargo audit refreshes the crates.io
 # index; cargo downloads the crates of Cargo.lock from crates.io and checks them against its
@@ -160,6 +182,9 @@ RUN set -eu; \
 RUN cargo fmt --all -- --check
 RUN cargo deny --locked check
 RUN cargo audit
+RUN helm lint --strict charts/kurita --set rbac.scope=cluster
+RUN helm lint --strict charts/kurita --set rbac.scope=namespaced --set 'rbac.namespaces={team-a}'
+RUN tests/chart/render.sh
 RUN cargo clippy --locked --all-targets --all-features -- -D warnings
 RUN cargo test --locked --all-features
 

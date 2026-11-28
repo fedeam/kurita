@@ -10,8 +10,8 @@ The code is two libraries that `kurita run` calls ([The loop](loop.md)): `src/re
 makes the create body, checks it, counts the budget and selects what to delete, but sends no
 request; `src/record_requests/` sends the list, create and delete requests and the `Proposed`
 Event's create ([The requests](#the-requests)). No release ships them before 0008 is accepted.
-There is no chart yet: the schema is a file that the chart will include,
-`charts/kurita/files/remediation-schema.json`; the CRD template comes with the chart.
+The schema is a file, `charts/kurita/files/remediation-schema.json`, that the chart's
+CustomResourceDefinition includes as it is ([Helm chart](helm-chart.md), never installed).
 
 ## The resource
 
@@ -463,7 +463,9 @@ count every namespace, so it bounds neither by itself (0008's trust statement; n
   refused, run against the Rust validator that mirrors it, both ways. The mapping writes only
   values those validators passed. No test runs the schema's regular expressions themselves; the
   same test in kind would.
-- **Structural pruning and the CRD itself.** The CRD template comes with the chart.
+- **Structural pruning and the CRD itself.** The chart's CustomResourceDefinition carries the
+  schema file as it is (`charts/kurita/templates/remediation-crd.yaml`, checked by
+  `tests/chart/render.sh`); no API server has applied it yet.
 - **The memory bound.** Computed from the sizes of the types, not measured on a running process.
 - **kausa's half.** The bounds of `target` follow kausa's ADR 0028, `proposed`.
 - **The clocks.** The ledger compares kurita's `now` with the API server's `creationTimestamp`s.

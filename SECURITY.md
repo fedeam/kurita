@@ -36,9 +36,10 @@ their strict parse ([Reading incidents](docs/reference/reading-incidents.md)), t
 incident's objects ([Live reads](docs/reference/live-reads.md)), the record of a decision and the
 requests about it ([The Remediation resource](docs/reference/remediation-resource.md)), and the
 `Proposed` Event ([The `Proposed` Event](docs/reference/proposed-event.md)). No release ships it
-before 0008 is accepted, there is no chart, no image is published and no permission is
-requested, so nothing installed runs it; what `kurita run` would expose once installed is below
-the supply chain. The attack surface today is the build and the supply chain:
+before 0008 is accepted and no image is published. The chart in `charts/kurita` runs it and states
+the permissions v0.1 would request ([Helm chart](docs/reference/helm-chart.md#permissions)), but
+it has never been installed, so nothing installed runs it; what `kurita run` would expose once
+installed is below the supply chain. The attack surface today is the build and the supply chain:
 
 - **Dependencies:** the Kubernetes client `kube` (its `client` feature, which also compiles in
   kube-client's kubeconfig reader with its exec-plugin authentication and tokio's runtime,
@@ -59,11 +60,11 @@ the supply chain. The attack surface today is the build and the supply chain:
   `CDLA-Permissive-2.0` were added for some of them, each with its reason in the file) and no
   known advisory; `cargo audit` checks the RustSec database. The build downloads them from
   crates.io, checked against the checksums in `Cargo.lock`.
-- **Build tools:** the CI image pins its base image by digest and checks cargo-deny, cargo-audit
-  and gitleaks against SHA-256 checksums; GitHub Actions are pinned by commit SHA. The `CI` and
-  `PR title` workflows get a read-only token or none; the Scorecard job also gets
-  `security-events: write` and `id-token: write`, to upload its results to code scanning and
-  publish them.
+- **Build tools:** the CI image pins its base image by digest and checks cargo-deny, cargo-audit,
+  gitleaks and helm against SHA-256 checksums (jq comes from Debian's signed packages); GitHub
+  Actions are pinned by commit SHA. The `CI` and `PR title` workflows get a read-only token or
+  none; the Scorecard job also gets `security-events: write` and `id-token: write`, to upload its
+  results to code scanning and publish them.
 - **Secrets in the repository:** gitleaks scans the full history in CI.
 
 What `kurita run` exposes, once a chart installs it:
@@ -87,8 +88,9 @@ What `kurita run` exposes, once a chart installs it:
   request line within 2 seconds and writes within 2 seconds, at most 8 connections at once, the
   next waiting in the listener's backlog; a slow client never delays the Lease's renewal, which
   runs in the same `select!` ([Metrics and logs](docs/reference/metrics-and-logs.md)). Who can
-  reach the port learns the counts, not the cluster's text; the chart's network policy is not
-  written yet.
+  reach the port learns the counts, not the cluster's text; the chart's NetworkPolicy, off by
+  default (`networkPolicy.enabled`), limits ingress to that port and egress to the API server
+  ([Helm chart](docs/reference/helm-chart.md)).
 - **The three writes, only while this replica holds the Lease and each right after
   `Term::holds`:** a Remediation's create in the Incident's namespace, a Remediation's delete with
   the UID and `resourceVersion` preconditions (the retention sweep), and the `Proposed` Event's
