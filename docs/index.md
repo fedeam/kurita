@@ -112,11 +112,11 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   cases](research/2026-11-24-decider-measurement.md).
 - [2026-11-24 — Repository setup](journal/2026-11-24-repository-setup.md): what was set up first
   and what is pending.
-- [2026-11-25 — The Incident reader, the metrics, the election, the requests, the source and the
-  Helm chart](journal/2026-11-25-reading-incidents-review.md): what the review of the Incident
+- [2026-11-25 — The Incident reader, metrics, election, requests, source, Event and Helm
+  chart](journal/2026-11-25-reading-incidents-review.md): what the review of the Incident
   parse found, and what was decided; the arguments of `kurita run`, the metrics, their endpoint,
-  the log line, the leader election, the requests about the record, the source of Incidents, and
-  the chart of v0.1 with its render test.
+  the log line, the leader election, the requests about the record, the source of Incidents, the
+  `Proposed` Event, and the chart of v0.1 with its render test.
 - [2026-11-28 — The loop of `kurita run`](journal/2026-11-28-the-loop.md): the loop that wires
   the modules, what it decided where no ADR speaks, what waits for the kind tests, and the chart
   merged into it.
