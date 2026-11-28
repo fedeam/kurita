@@ -67,8 +67,8 @@ Desktop on an arm64 Mac). The k3s versions kurita supports are not tested here.
   never deleted, and neither is one whose create failed (kind removes its own on a failed
   create).
 
-On an arm64 Mac the checks took under 4 minutes after the install (225 s and 211 s in the final
-run of each scope), most of it waiting for Pods to crash-loop, for the Lease's timings and for
+On an arm64 Mac the checks took 3.5 to 4.5 minutes after the install (211 to 252 s over four
+runs, two of each scope), most of it waiting for Pods to crash-loop, for the Lease's timings and for
 the binary search of the largest Remediation. The whole runs took 13 and 21 minutes: the rest
 went to building the image, creating the cluster and loading the images, which depend on the
 build cache and the network.
