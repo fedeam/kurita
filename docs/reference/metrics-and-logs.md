@@ -1,14 +1,13 @@
 # Metrics and logs
 
 What kurita exposes about itself: its metrics, the endpoint that serves them, the log line, and
-the arguments of `kurita run`, as of 2026-11-25. This page fixes the names that
+the arguments of `kurita run`, as of 2026-11-28. This page fixes the names that
 [0008](../adr/0008-contract-with-kausa.md) proposes (points 1, 9 and 12). The code is
 `src/metrics/`, `src/log.rs` and `src/cli/`; their tests pin everything listed here, and
-`tests/golden/metrics.prom` holds a whole exposition. **Nothing serves or writes them yet:** the
-binary does not open the endpoint, write the log or route `run`
-([Command line](command-line.md) is unchanged), and only the leader election, which nothing runs
-either, counts or sets any of these metrics: the three of the Lease and readiness
-([Leader election](leader-election.md)).
+`tests/golden/metrics.prom` holds a whole exposition. `kurita run` serves the endpoint and writes
+the log on stdout ([Command line](command-line.md)); the leader election counts and sets the three
+metrics of the Lease and readiness ([Leader election](leader-election.md)), and the loop all the
+others ([The loop](loop.md#metrics-per-event)). No release ships it before 0008 is accepted.
 
 ## Metrics
 
@@ -64,8 +63,10 @@ closed:
 | `GET` of another path | `404 Not Found` | `not found` |
 | Another method | `405 Method Not Allowed` | `method not allowed` |
 
-The bodies end with a line end. The code that accepts connections must bound how many it answers
-at once: each holds its stream, a 1 KiB buffer and one rendering for up to 4 seconds.
+The bodies end with a line end. Each connection holds its stream, a 1 KiB buffer and one
+rendering for up to 4 seconds; the loop answers at most 8 at once (`MAX_CONNECTIONS`), in the same
+`select!` as the Lease's renewals, and the next waits in the listener's backlog until one ends
+([The loop](loop.md#the-endpoint)).
 
 ## Log line
 
@@ -86,7 +87,7 @@ One JSON object per line, as kausa's, written in a single write:
 
 ## `kurita run`
 
-The arguments `kurita run` will take once the binary routes it. A value is the next argument
+The arguments `kurita run` takes. A value is the next argument
 (`--namespace dev`), as in kausa; `--namespace=dev` is refused with an error that says so.
 
 | Argument | Value | Default | From |
@@ -114,4 +115,5 @@ kurita's own, more than twice the six keys it knows by itself.
   rests on reading `answer`. The read limit is tested: a client that sends one byte every 200 ms
   is closed within one limit.
 - **The exposition against `promtool`,** which waits for the chart's CI step.
-- **The endpoint behind a kubelet probe or a scraper,** which waits for the part that serves it.
+- **The endpoint behind a kubelet probe or a scraper,** which waits for the chart and the kind
+  tests; the loop serves it, tested over loopback only.
