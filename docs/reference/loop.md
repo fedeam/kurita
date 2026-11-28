@@ -95,6 +95,7 @@ starts from step 1 with a fresh list.
 | `SWEEP_INTERVAL` | 600 s | Between two sweeps of a term's ledger | `src/run/mod.rs`; a reading, 0008 is silent |
 | `STATE_LOG_INTERVAL` | 60 s | A source not ready, a full queue, an Incident too large: logged again at most this often, with the count of the lines not logged | `src/run/mod.rs` |
 | `MAX_CONNECTIONS` | 8 | Connections to the endpoint answered at once | `src/run/mod.rs` |
+| `ACCEPT_RETRY` | 1 s | After an accept that failed (`EMFILE`, for one), the listener is left this long; the election, the work and the open connections go on | `src/run/mod.rs` |
 | `IO_TIMEOUT` | 2 s | Reading a request line, and again writing the answer | `src/metrics/mod.rs`; 0008 point 12, as kausa's |
 | `PAGE_LIMIT` | 5 | Remediations asked of one page | `src/record_requests/mod.rs`; 0008 point 8 |
 | Remediations' `PAGE_TIMEOUT` | 10 s | One page of the Remediations' list | `src/record_requests/mod.rs`; 0008 point 8 |
@@ -191,13 +192,14 @@ logged.
 
 ## The endpoint
 
-The endpoint's connections run in the same `select!` as the renewals, at most `MAX_CONNECTIONS`
-at once; the next waits in the listener's backlog until one ends. Each is bounded by twice
+The endpoint's connections run in the same `select!` as the renewals, at most `MAX_CONNECTIONS` at
+once; the next waits in the listener's backlog until one ends. Each is bounded by twice
 `IO_TIMEOUT`, so a slow client holds a slot, never the loop, and never delays a renewal. A
-connection that fails before it is accepted is ignored. `/readyz` answers `503` until this
-replica takes the Lease or a standby's read leaves it a standby, then `200` (`ready` or
-`standby`); `/healthz` answers once the address is bound
-([Metrics and logs](metrics-and-logs.md#endpoint)).
+connection that fails before it is accepted is not answered, and the listener is left for
+`ACCEPT_RETRY` before the next accept, so a lasting error such as `EMFILE` does not spin the thread.
+`/readyz` answers `503` until this replica takes the Lease or a standby's read leaves it a standby,
+then `200` (`ready` or `standby`); `/healthz` answers once the address is bound ([Metrics and
+logs](metrics-and-logs.md#endpoint)).
 
 ## Requests and permissions
 

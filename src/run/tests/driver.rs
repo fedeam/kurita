@@ -26,8 +26,8 @@ use crate::cli::{RunConfig, parse_run};
 use crate::leader::KubeLease;
 use crate::live_reads::LiveClient;
 use crate::metrics::IO_TIMEOUT;
-use crate::run::driver::{Cluster, Exit, Parts};
-use crate::run::{MAX_CONNECTIONS, SHUTDOWN_BOUND};
+use crate::run::driver::{Cluster, Exit, Listen, Parts};
+use crate::run::{ACCEPT_RETRY, MAX_CONNECTIONS, SHUTDOWN_BOUND};
 use crate::source::Source;
 
 const ME: &str = "kurita-0";
@@ -335,14 +335,26 @@ async fn drive<F: Future<Output = ()>>(
     metrics: &Metrics,
     script: impl FnOnce(SocketAddr) -> F,
 ) -> (Exit, Duration) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    drive_on(server, listener, stop, log, metrics, script(address)).await
+}
+
+/// [`drive`] with the endpoint's connections from `listener`, beside `script`.
+async fn drive_on(
+    server: &Server,
+    listener: impl Listen,
+    stop: Duration,
+    log: &Log,
+    metrics: &Metrics,
+    script: impl Future<Output = ()>,
+) -> (Exit, Duration) {
     let begin = Instant::now();
     let client = server.client();
     let config = config();
     let lease = KubeLease::from_live(&client, config.leader_lease());
     let cluster = Cluster::new(&client, config.namespaces(), config.gitops_markers(), wall);
     let start = || Source::new(&client, config.namespaces());
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
     let parts = Parts {
         api: &cluster,
         lease_api: &lease,
@@ -359,7 +371,7 @@ async fn drive<F: Future<Output = ()>>(
         (exit, Instant::now() - begin)
     };
     let limit = stop + SHUTDOWN_BOUND + secs(60);
-    let (ended, ()) = tokio::join!(timeout(limit, serve), script(address));
+    let (ended, ()) = tokio::join!(timeout(limit, serve), script);
     ended.expect("the loop ends after its shutdown")
 }
 
@@ -761,6 +773,62 @@ async fn the_ninth_connection_waits_and_none_delays_a_renewal() {
         [Duration::ZERO, secs(5), secs(10), secs(15), secs(16)]
     );
     assert!(!log.messages().contains(&"leadership lost".to_owned()));
+}
+
+/// A listener whose every accept fails, as on `EMFILE`, keeping when each was polled. After
+/// [`Failing::TRIES`] it never answers again, so a loop that does not wait cannot spin forever.
+struct Failing {
+    begin: Instant,
+    polled: RefCell<Vec<Duration>>,
+}
+
+impl Failing {
+    const TRIES: usize = 20;
+
+    fn new() -> Failing {
+        Failing {
+            begin: Instant::now(),
+            polled: RefCell::new(Vec::new()),
+        }
+    }
+}
+
+impl Listen for Failing {
+    // `select!` builds the future even while its branch is off: what counts is its first poll.
+    async fn accept(&self) -> io::Result<TcpStream> {
+        let tries = {
+            let mut polled = self.polled.borrow_mut();
+            polled.push(Instant::now() - self.begin);
+            polled.len()
+        };
+        if tries <= Failing::TRIES {
+            Err(io::Error::from_raw_os_error(24))
+        } else {
+            std::future::pending().await
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failing_accept_waits_and_delays_nothing_else() {
+    let server = Server::new();
+    let log = Log::default();
+    let metrics = &Metrics::default();
+    let failing = Failing::new();
+    let (exit, ended) = drive_on(&server, &failing, secs(7), &log, metrics, async {}).await;
+    assert_eq!((exit, ended), (Exit::Stopped, secs(7)));
+    assert_eq!(ACCEPT_RETRY, secs(1));
+    let polled = failing.polled.borrow();
+    // One accept a second, the last before the shutdown at 7 s.
+    assert_eq!(polled[..7], (0..7).map(secs).collect::<Vec<_>>());
+    assert!(polled.windows(2).all(|w| w[1] - w[0] >= ACCEPT_RETRY));
+    // The election and the work went on through the failed accepts: the first Remediation at
+    // once, a renewal at 5 s and the release at the shutdown.
+    let mut expected = first_remediation();
+    expected.extend([lease_patch(), lease_patch()]);
+    assert_eq!(server.lines(), expected);
+    let times: Vec<Duration> = server.seen().iter().map(|s| s.at).collect();
+    assert_eq!(times[8..], [secs(5), secs(7)]);
 }
 
 #[tokio::test(start_paused = true)]

@@ -35,6 +35,11 @@ pub const SWEEP_INTERVAL: Duration = Duration::from_secs(600);
 /// [`crate::metrics::IO_TIMEOUT`].
 pub const MAX_CONNECTIONS: usize = 8;
 
+/// How long the endpoint stops accepting after an accept that failed, such as `EMFILE` when the
+/// process is out of file descriptors, so that a lasting error does not spin the one thread. The
+/// election, the work and the connections already accepted go on meanwhile.
+pub const ACCEPT_RETRY: Duration = Duration::from_secs(1);
+
 /// How often a line is logged again about a state that lasts: the source not ready, a queue
 /// overflow, Incidents too large to read.
 pub const STATE_LOG_INTERVAL: Duration = Duration::from_secs(60);

@@ -5,18 +5,18 @@
 use std::cell::RefCell;
 use std::future::{Future, poll_fn};
 use std::io::{self, Write};
-use std::net::SocketAddr;
 use std::pin::{Pin, pin};
 use std::process::ExitCode;
 use std::task::Poll;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::signal::unix::{SignalKind, signal};
+use tokio::time::Instant;
 
-use super::MAX_CONNECTIONS;
 use super::term::{Api, Gate, Incidents, Work};
+use super::{ACCEPT_RETRY, MAX_CONNECTIONS};
 use crate::cli::{LeaderLease, Namespaces, RunConfig};
 use crate::decision::{Namespace, ObjectName};
 use crate::incidents::Parsed;
@@ -219,6 +219,24 @@ impl Api for Cluster<'_> {
     }
 }
 
+/// Where the endpoint's connections come from: the bound listener, or a test's.
+pub(crate) trait Listen {
+    /// The next connection, or the error of an accept that failed.
+    fn accept(&self) -> impl Future<Output = io::Result<TcpStream>>;
+}
+
+impl Listen for TcpListener {
+    async fn accept(&self) -> io::Result<TcpStream> {
+        TcpListener::accept(self).await.map(|(stream, _)| stream)
+    }
+}
+
+impl<T: Listen> Listen for &T {
+    fn accept(&self) -> impl Future<Output = io::Result<TcpStream>> {
+        (**self).accept()
+    }
+}
+
 type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
 
 /// Where the election is.
@@ -239,7 +257,9 @@ enum Woke {
     /// The work returned, or, once stopping, was dropped with no write in flight (`None`).
     Work(Option<io::Result<()>>),
     Served,
-    Accepted(io::Result<(TcpStream, SocketAddr)>),
+    /// The wait after a failed accept ended.
+    AcceptAgain,
+    Accepted(io::Result<TcpStream>),
 }
 
 /// What the loop runs with, so that tests can give it a fake API server, a scripted Incident
@@ -257,13 +277,14 @@ pub(crate) struct Parts<'a, A, L, W> {
 impl<A: Api, L: LeaseApi, W: Write + Clone> Parts<'_, A, L, W> {
     /// The loop, until `shutdown` resolves: a standby until the Lease is taken, then the term's
     /// work beside the renewals, back to a standby when the term is lost, and the endpoint on
-    /// `listener` throughout, at most [`MAX_CONNECTIONS`] at once.
+    /// `listener` throughout, at most [`MAX_CONNECTIONS`] at once. After an accept that failed,
+    /// the listener is left for [`ACCEPT_RETRY`] while the rest goes on.
     ///
     /// On `shutdown`, no Incident is taken and no write starts; a write in flight ends within its
     /// bound, then the Lease is released and the loop returns [`Exit::Stopped`].
     pub(crate) async fn serve<I: Incidents>(
         self,
-        listener: TcpListener,
+        listener: impl Listen,
         shutdown: impl Future<Output = ()>,
         start: &dyn Fn() -> I,
     ) -> Exit {
@@ -289,6 +310,8 @@ impl<A: Api, L: LeaseApi, W: Write + Clone> Parts<'_, A, L, W> {
         let mut running: Option<Boxed<'_, io::Result<()>>> = None;
         let mut conns: [Option<Boxed<'_, ()>>; MAX_CONNECTIONS] = std::array::from_fn(|_| None);
         let mut shutdown = pin!(shutdown);
+        let mut accept_wait = pin!(tokio::time::sleep(Duration::ZERO));
+        let mut accept_waits = false;
         loop {
             if gate.stopping() && running.is_none() {
                 // The renewals stop before the release, which closes the term first.
@@ -305,7 +328,8 @@ impl<A: Api, L: LeaseApi, W: Write + Clone> Parts<'_, A, L, W> {
                 elected = poll_phase(&mut phase) => Woke::Election(elected),
                 done = poll_work(&mut running, &gate) => Woke::Work(done),
                 () = poll_conns(&mut conns) => Woke::Served,
-                accepted = listener.accept(), if free => Woke::Accepted(accepted),
+                () = &mut accept_wait, if accept_waits => Woke::AcceptAgain,
+                accepted = listener.accept(), if free && !accept_waits => Woke::Accepted(accepted),
             };
             match woke {
                 Woke::Signal => {
@@ -339,13 +363,18 @@ impl<A: Api, L: LeaseApi, W: Write + Clone> Parts<'_, A, L, W> {
                 Woke::Work(Some(Err(error))) => return log_failed(&error),
                 Woke::Work(Some(Ok(())) | None) => running = None,
                 Woke::Served => {}
-                Woke::Accepted(Ok((stream, _))) => {
+                Woke::AcceptAgain => accept_waits = false,
+                Woke::Accepted(Ok(stream)) => {
                     if let Some(slot) = conns.iter_mut().find(|slot| slot.is_none()) {
                         *slot = Some(Box::pin(metrics::answer(stream, self.metrics)));
                     }
                 }
-                // A connection that failed before it was accepted: nothing to answer.
-                Woke::Accepted(Err(_)) => {}
+                // Nothing to answer. A lasting error (`EMFILE`) would fail every accept at once:
+                // the listener is left alone for a while, not polled again straight away.
+                Woke::Accepted(Err(_)) => {
+                    accept_wait.as_mut().reset(Instant::now() + ACCEPT_RETRY);
+                    accept_waits = true;
+                }
             }
         }
     }
