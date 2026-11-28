@@ -11,8 +11,9 @@
 #
 #     docker build --target runtime -t kurita .
 #
-# As of 2026-11-24 that binary only prints its version. Nothing is published: releases, a signed
-# image and a chart come with v0.1, each with its decision record.
+# As of 2026-11-28 that binary prints its version (the image's default argument), its help, or
+# runs `kurita run`, the loop. Nothing is published: releases, a signed image and a chart come with
+# v0.1, each with its decision record.
 #
 # It comes after the ci target on purpose: the classic builder builds every stage up to the target,
 # so `--target ci` never compiles the release binary, and `--target runtime` runs the checks first.
