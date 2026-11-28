@@ -71,9 +71,12 @@ What `kurita run` exposes, once a chart installs it:
 - **What it reads from its host:** its arguments and `POD_NAME`; in a Pod,
   `KUBERNETES_SERVICE_HOST`, `KUBERNETES_SERVICE_PORT` and the service account's token, CA
   certificate and namespace under `/var/run/secrets/kubernetes.io/serviceaccount/`; outside a Pod,
-  the kubeconfig of `KUBECONFIG` or `~/.kube/config`, the files and exec plugin it names, and
-  `HTTPS_PROXY` (a proxy makes the start fail: kube's proxy features are not compiled in). Never
-  kube's `KUBE_RS_DEBUG_*` overrides, which only `Config::infer` applies and kurita does not call.
+  the kubeconfig of `KUBECONFIG` or `~/.kube/config`, the files and exec plugin it names,
+  `HTTPS_PROXY` or `https_proxy` (a proxy makes the start fail: kube's proxy features are not
+  compiled in), and, with no CA in the kubeconfig, what the platform's verifier reads: on Linux
+  `SSL_CERT_FILE`, `SSL_CERT_DIR` and the system's certificate paths. In a Pod none of this
+  applies. Never kube's `KUBE_RS_DEBUG_*` overrides, which only `Config::infer` applies and kurita
+  does not call.
 - **The token:** the service account's token, which kube-client holds in memory and reads again
   from its file as it rotates; it goes only to the configured API server, over TLS for an
   `https` URL. No log line, metric or error text carries it: a start that fails logs one fixed

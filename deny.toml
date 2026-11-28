@@ -28,8 +28,10 @@ allow = [
     # every procedural macro of the graph (kube-core's derive_more among them). The same entry as
     # kausa's.
     "Unicode-3.0",
-    # The root certificates bundled by webpki-root-certs, used by rustls-platform-verifier. The
-    # same entry as kausa's.
+    # The root certificates bundled by webpki-root-certs. rustls-platform-verifier (under
+    # kube-client) depends on it only on wasm32 and as a dev-dependency, so no Linux build has it:
+    # `cargo tree --target x86_64-unknown-linux-gnu -i webpki-root-certs` prints nothing. It is
+    # here because the graph is checked for every target. The same entry as kausa's.
     "CDLA-Permissive-2.0",
 ]
 confidence-threshold = 0.93
