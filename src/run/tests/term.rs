@@ -132,7 +132,13 @@ fn not_failed() -> Reading {
 #[tokio::test(start_paused = true)]
 async fn one_incident_runs_every_step_in_order() {
     let setup = Setup::new(NOW);
-    assert!(setup.run(Feed::of(incidents([7])), SECOND).await.is_none());
+    setup.fake.read_takes.set(Duration::from_secs(3));
+    assert!(
+        setup
+            .run(Feed::of(incidents([7])), SECOND * 5)
+            .await
+            .is_none()
+    );
     let record = record_name(7);
     let event = setup.fake.event_bodies.borrow()[0]["metadata"]["name"]
         .as_str()
@@ -155,11 +161,13 @@ async fn one_incident_runs_every_step_in_order() {
     assert_eq!(events(&setup, "created"), 1);
     assert_eq!(setup.value("kurita_ledger_ready"), 1);
     assert_eq!(setup.value("kurita_remediations_listed"), 1);
-    // The Event is built from the body sent, at the Incident's `now`.
+    // The Event is built from the body sent, at the time its create answered: after the reads'
+    // 3 s, while the record's `proposedAt` is the Incident's `now`.
     let body = &setup.fake.bodies.borrow()[0];
+    assert_eq!(body["spec"]["proposedAt"], time(NOW).to_string());
     assert_eq!(
         setup.fake.event_bodies.borrow()[0],
-        crate::remediation::proposed_event(body, time(NOW)).unwrap()
+        crate::remediation::proposed_event(body, time(NOW + 3)).unwrap()
     );
     assert_eq!(
         setup.messages(),

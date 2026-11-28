@@ -379,7 +379,8 @@ impl<A: Api, H: Hold, W: Write> Work<'_, A, H, W> {
     }
 
     /// One Incident: the age, the claim, the slot, the reads, the decision, the create and, for
-    /// a created proposal, its Event. `now` is read once.
+    /// a created proposal, its Event. `now` is read once, before the age; the Event's time is the
+    /// wall clock once its Remediation's create answered `Created`.
     async fn decide<I: Incidents>(
         &self,
         ledger: &mut Ledger,
@@ -460,7 +461,7 @@ impl<A: Api, H: Hold, W: Write> Work<'_, A, H, W> {
         )?;
         if matches!(answer, CreateAnswer::Created(_))
             && action.spends_budget()
-            && let Some(event) = proposed_event(&body, now)
+            && let Some(event) = proposed_event(&body, self.api.now()?)
             && self.may_write()
         {
             let outcome = self
