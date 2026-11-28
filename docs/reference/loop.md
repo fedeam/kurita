@@ -244,15 +244,34 @@ none reads a Secret ([Helm chart](helm-chart.md#each-request-its-rule)).
 - The wall clock, for the ages, the windows and the log's times; the monotonic clock, for every
   wait and timeout above.
 
+## Seen in kind
+
+The kind tests ([Run the end-to-end tests in kind](../how-to/run-the-kind-tests.md)) install the
+chart and run the loop in a Pod. Seen on 2026-11-28, kind v0.33.0, node image
+`kindest/node:v1.36.4`, in both scopes:
+
+- **The start in a Pod:** with the service account's files and TLS to the API server, kurita
+  took the Lease, listed the Remediations and the Incidents, and served `/readyz`. Before the
+  Incident resource existed it was ready, its source gauge `0`, its list answered `404`, and it
+  logged that the resource is not installed; applied after it, the source was ready within one
+  `RETRY_INTERVAL` of 60 s (26 to 29 s after the apply, in eight runs).
+- **One term, end to end:** a `D001` Incident about a crash-looping Deployment gave one record,
+  `inspect{previous-logs}` of the sample Pod, and one `Proposed` Event; the same Incident
+  delivered again gave no request (`skipped{claimed}`); an Incident whose Pod or metadata carry
+  hostile strings gave a record and nothing of those strings in the log, the record or an Event.
+- **A handover between two replicas:** the leader's Pod deleted, the other took the Lease within
+  the 40 s bound, in 1 to 2 s: the deleted Pod releases the Lease at shutdown. A leader that
+  crashes or is cut off, with no release, was not tried.
+- **The chart's rules against this table,** with `kubectl auth can-i`: every rule allowed, every
+  row of the "Never" list refused ([Helm chart](helm-chart.md#checks)).
+
 ## Not verified
 
-Everything that needs a real API server waits for the kind tests, which install the chart:
+Everything else that needs a real API server:
 
-- **The start in a Pod:** the service account's files, TLS to the API server, and the token's
-  rotation.
-- **A handover between two replicas,** and what the previous holder still creates after it (0008,
-  "Not verified").
-- **The chart's rules against this table,** with `kubectl auth can-i`.
+- **The token's rotation:** no run lasted until the kubelet rotated the token.
+- **What the previous holder still creates after a handover** (0008, "Not verified"): the kind
+  tests delete the leader's Pod, they do not pause it while it decides.
 - **How long the passes over a list of more than 2,000 take** in kind; the scripted tests pin one
   list each `LIST_RETRY`.
 - **That a write cut by the loss of a term commits or not** as the table above says: a reading of

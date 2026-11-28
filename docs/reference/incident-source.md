@@ -19,8 +19,8 @@ Two, and no other: `list` and `watch` of `incidents` of `kausa.fedeam.com`, the 
 point 7, never `get`. Across namespaces the source has one stream; in listed namespaces, one per
 namespace, at most 32 (`MAX_STREAMS`, the bound of `kurita run`'s namespaces). Each stream sends
 one request at a time. Every path is built from `API_VERSION`, `PLURAL` (`incidents`) and checked
-names; the queries are as kube 4.2 writes them, with the leading empty pair of the live reads'
-hypothesis H4 ([Live reads](live-reads.md#hypotheses)). Each request is sent once and never
+names; the queries are as kube 4.2 writes them, with a leading empty pair, which the API server
+ignores ([Live reads](live-reads.md#seen-in-kind)). Each request is sent once and never
 retried by the client: `Source::new` takes a `LiveClient`, which only `live_reads::client` builds,
 with kube's retry layer off. A stream that fails waits before it sends again. The body of an answer
 other than `200` is never read.
@@ -222,13 +222,26 @@ Where 0008 is silent:
 - **A `resourceVersion` is digits only, at most 20,** as every API server kurita supports writes
   it; any other is not sent back.
 
+## Seen in kind
+
+Seen on 2026-11-28 by the kind tests ([Run the end-to-end tests in
+kind](../how-to/run-the-kind-tests.md)): kind v0.33.0, node image `kindest/node:v1.36.4`, kausa's
+Incident CustomResourceDefinition applied from a copy. Not on the supported k3s versions.
+
+- **The start before the resource exists:** kurita's list got `404`, the source stayed not ready
+  and `kurita_incident_source_ready` read `0`; once the resource was applied, the gauge read `1`
+  within about 30 s and kurita logged `incident source ready` once.
+- **The URLs:** kurita's lists (`?&limit=10`) and watches (`?&watch=true&timeoutSeconds=290&…`,
+  with bookmarks and a `resourceVersion`) of Incidents got `200`, the empty pair ignored.
+- **`limit` and `continue` on a custom resource:** a list of six Remediations, another
+  CustomResourceDefinition, with `limit=5` gave five items and a `continue` token, then one.
+
 ## Not verified
 
 - A real API server's watch: that bookmarks come with `allowWatchBookmarks`, that the server ends
-  a watch at `timeoutSeconds` with a clean end, the body of the `ERROR` event of a `410`, how the
-  API server treats a watcher that does not read, and that `limit` and `continue` page a list of a
-  CustomResourceDefinition. These wait for the tests in kind.
-- The empty query pair (`?&limit=10`, `?&watch=true`), the live reads' H4.
+  a watch at `timeoutSeconds` with a clean end (no completed watch in the kind tests lasted
+  290 s), the body of the `ERROR` event of a `410`, and how the API server treats a watcher that
+  does not read.
 - The memory above, which is computed: in kind, a relist of Incidents with about 1.5 MiB of
   `metadata` each, with kurita's peak memory read.
 - How large a frame hyper hands the source, and how much of a page it buffers while the source

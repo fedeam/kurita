@@ -252,18 +252,29 @@ read more than 500 pages or 4 owners, or read longer than 30 s per incident, and
 read of another namespace, another resource or another verb. Concurrency across incidents is the
 caller's, in a later part.
 
+## Seen in kind
+
+- **The empty query pair** in kube 4.2's list path (`?&limit=10`), H4 until 2026-11-28: the API
+  server ignores it, as Go's query parser does. In kind (v0.33.0, node image
+  `kindest/node:v1.36.4`), `replicasets?&limit=10` with kurita's token got `200`, and so did
+  kurita's own lists of Incidents and Remediations, which start with the same pair ([Run the
+  end-to-end tests in kind](../how-to/run-the-kind-tests.md)).
+
 ## Hypotheses
 
-Not measured without a cluster; kind comes in a later part. None of them bears on the memory bound
-above, which follows from the code; each decides only whether an object is read or `Failed`, or
-how long a read takes.
+Not measured in a cluster yet; the kind tests do not cover them. None of them bears on the memory
+bound above, which follows from the code; each decides only whether an object is read or `Failed`,
+or how long a read takes.
 
 - **H1. An object's JSON is at most 4 MiB, and a page of ten ordinary ReplicaSets at most 8 MiB.**
   etcd rejects a write over 1.5 MiB by default (`--max-request-bytes`), and the JSON the API
   server returns can be larger than the stored form: the field names, and string escaping. If it
   is false, a larger object, or a page of ten objects of more than about 800 KiB, fails its read.
   Measure: in kind, create a ReplicaSet as large as the server accepts (environment variables or
-  arguments), and record the size of its JSON in a `list` page and in a `get`.
+  arguments), and record the size of its JSON in a `list` page and in a `get`. Not a ReplicaSet,
+  but a sign: in kind, the largest Remediation the API server accepted read 1,570,444 bytes in a
+  `get` ([Remediation resource](remediation-resource.md#seen-in-kind)); a Remediation is stored
+  as JSON, a ReplicaSet as protobuf, whose JSON can be larger than what is stored.
 - **H2. The value of an ordinary object takes a few times its JSON, well under `MAX_VALUE_BYTES`.**
   The budget stops values built to expand (50 to 80 times their JSON); an ordinary object of
   1.5 MiB that expanded as much would fail its read too. Measure: `tests/memory.rs`'s counting
@@ -271,8 +282,6 @@ how long a read takes.
   with fake values), recording each value's budget used against its JSON size.
 - **H3. A page of 10 ReplicaSets comes back in well under 60 ms**, so that 5000 ReplicaSets fit
   in the deadline. Measure: in kind, time a full list of 5000 ReplicaSets through the module.
-- **H4. The API server ignores the empty query pair** in kube 4.2's list path (`?&limit=10`), as
-  Go's query parser does. Measure: in kind, any list through the module.
 
 ## Choices the ADRs leave open
 

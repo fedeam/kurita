@@ -112,10 +112,16 @@ kurita's own, more than twice the six keys it knows by itself.
 - **The limit on writing the answer has no test.** It needs a client that stops reading while the
   answer is still being written. On loopback the kernel takes the whole answer, about 4 KiB, at
   once, even with a send buffer of 1 byte asked for on the listening socket and a receive buffer
-  of 1 byte on the client's (tried on macOS), and the answer is not grown for a test. The limit
-  rests on reading `answer`. The read limit is tested: a client that sends one byte every 200 ms
-  is closed within one limit.
+  of 1 byte on the client's (tried on macOS), and the answer is not grown for a test. The kind
+  tests tried it across the Pod network, on Linux, with the same result: a client in another Pod
+  that asked for a receive buffer of 1 byte (the kernel gave it 2,304), sent one request and read
+  nothing for 10 s had 1,152 bytes queued unread, the connection still open, and then read the
+  whole answer, 4,430 bytes; the rest had waited in kurita's send buffer, so the write never
+  blocked and the limit was not reached. The limit rests on reading `answer`. The read limit is
+  tested: a client that sends one byte every 200 ms is closed within one limit.
 - **The exposition against a Prometheus server,** which CI does not run: the `ci` image runs
   `promtool check metrics` on the golden file, which lints names and types, not a scrape.
-- **The endpoint behind a kubelet probe or a scraper,** which waits for the chart and the kind
-  tests; the loop serves it, tested over loopback only.
+- **The endpoint behind a scraper.** Behind the kubelet's probes it was seen in kind (node
+  v1.36.4): the chart's probes passed on both replicas, and `/readyz` answered `200` with
+  `ready` on the leader and `standby` on the other, and `ready` before the Incident resource
+  existed; the checks read `/metrics` through the API server's proxy.

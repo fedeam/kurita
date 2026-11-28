@@ -11,7 +11,7 @@ makes the create body, checks it, counts the budget and selects what to delete, 
 request; `src/record_requests/` sends the list, create and delete requests and the `Proposed`
 Event's create ([The requests](#the-requests)). No release ships them before 0008 is accepted.
 The schema is a file, `charts/kurita/files/remediation-schema.json`, that the chart's
-CustomResourceDefinition includes as it is ([Helm chart](helm-chart.md), never installed).
+CustomResourceDefinition includes as it is ([Helm chart](helm-chart.md), installed in kind).
 
 ## The resource
 
@@ -208,13 +208,13 @@ is 500 or more, `reserve` returns `AtCap` and nothing is created.
 | `AlreadyExists` | The entry is removed, the name is claimed, and the record is not counted this term |
 | Unknown: any answer but a create or `AlreadyExists`, a refusal (403, 404, 422) or no answer (a timeout, a reset) included, or no commit | The entry counted since `Slot::decide`, at `now`, which spends when the decision spends; the Incident is decided for the term, and the next term's list corrects the count |
 
-`Unknown` is everything that is not a create or an `AlreadyExists`, as `CreateResult::Unknown`
-says: a refusal too, such as a 403 from a missing permission or from a ResourceQuota on
-Remediations that is full in the namespace (not verified), a 404 from a resource not installed or
-a 422 from a record the schema refuses. Such a create spends for the term although no record
-exists: in the windows when its decision spends, and in the cap's count whatever its decision.
-The next term's list corrects it: a refused create left no record to count, and one answered
-with a timeout counts by its `creationTimestamp` if it was created (0008 point 8).
+`Unknown` is everything that is not a create or an `AlreadyExists`, as `CreateResult::Unknown` says:
+a refusal too, such as a 403 from a missing permission or from a ResourceQuota on Remediations that
+is full in the namespace (seen in kind, [below](#seen-in-kind)), a 404 from a resource not installed
+or a 422 from a record the schema refuses. Such a create spends for the term although no record
+exists: in the windows when its decision spends, and in the cap's count whatever its decision. The
+next term's list corrects it: a refused create left no record to count, and one answered with a
+timeout counts by its `creationTimestamp` if it was created (0008 point 8).
 
 An answer dated before `now` (a server whose clock is behind kurita's, or one that lies) would
 otherwise free the budget early and let the sweep take the record young; at the later of the two,
@@ -303,8 +303,8 @@ With the live reads' requests ([Live reads](live-reads.md#permissions)), the lis
 kausa's Incidents ([The Incident source](incident-source.md#the-requests)) and the leader
 election's ([Leader election](leader-election.md)), these are every request of v0.1. The list's and
 the delete's paths are as kube 4.2 writes them. The list's query starts with an empty pair
-(`?&limit=5`), the form of the live reads' hypothesis H4; the delete's URL ends in an empty query,
-a `?` with no pair after it, which is its own form and is not verified against a server either.
+(`?&limit=5`); the delete's URL ends in an empty query, a `?` with no pair after it. An API
+server in kind took both ([Seen in kind](#seen-in-kind)).
 Each is sent once, never retried, and the type holds it: `RecordClient::new` takes a
 `LiveClient`, which only `live_reads::client` builds, with kube's retry layer off. Each path is
 built from `API_VERSION`, `PLURAL` (`remediations`), checked names and constants. They keep
@@ -453,19 +453,43 @@ count every namespace, so it bounds neither by itself (0008's trust statement; n
 - An unknown result of a `needs-human` create does not spend: such a record counts in no window
   whatever its result.
 
+## Seen in kind
+
+Seen on 2026-11-28 by the kind tests ([Run the end-to-end tests in
+kind](../how-to/run-the-kind-tests.md)): kind v0.33.0, node image `kindest/node:v1.36.4`, the
+chart installed, each request sent with a token of kurita's service account. Not on the
+supported k3s versions.
+
+- **The CustomResourceDefinition, its CEL rules and its patterns.** The chart applied it. A
+  Remediation that breaks each of the 20 CEL rules got `422`, a Status with `reason: Invalid`
+  and one cause, `FieldValueInvalid`, carrying that rule's message; a change of `spec` got the
+  message `spec is immutable`. A value that breaks a `pattern` got the same answer. A test in
+  Rust still pins every pattern against its mirror, both ways.
+- **Structural pruning.** A create with an unknown field got `201`, the field dropped. With
+  `fieldValidation=Strict` the same create got `400`, `reason: BadRequest`, with no `details`
+  and no cause: not the `422` of a schema refusal.
+- **The answers of the requests.** A create: `201`. A create of a taken name: `409`,
+  `reason: AlreadyExists`, no cause. A delete with a stale `resourceVersion`, and one with
+  another UID: `409`, `reason: Conflict`. A delete carried out: `200` with a Status, and the
+  object gone. A create past a ResourceQuota on `count/remediations.kurita.fedeam.com`: `403`,
+  `reason: Forbidden`, with kurita's token and to kurita itself, which counted it `unknown`,
+  logged `result: unknown` and sent no Event, as the table above says. No `409` with
+  `reason: Conflict` from a quota was seen.
+- **A `200` to a delete may leave the record.** On a Remediation with a finalizer, the delete
+  got `200` with the Remediation itself in the body, not a Status, and the object stayed, with a
+  `deletionTimestamp`.
+- **The forms of the URLs.** `?&limit=5` in a namespace of 6 records got `200`, 5 items and a
+  `continue` token, then the sixth; across all namespaces, `200` and 5 items. kurita's own list
+  was `/apis/kurita.fedeam.com/v1alpha1/remediations?&limit=5`. The delete's empty query: the
+  audit log records the delete's URI ending with `?`, and the delete was carried out.
+- **The page the loop holds.** The largest Remediation the API server accepted, its labels
+  grown in steps of 25 until etcd refused the write: a request of 1,587,323 bytes, read back as
+  1,570,444 bytes by a `get`, `managedFields` included. A page of five such records,
+  `?limit=5`, was 7,852,351 bytes: under the 8 MiB cap (8,388,608), by about 6%. Labels are
+  one way to fill a record, not every way: strings the JSON escapes were not tried.
+
 ## Not verified
 
-- **The CEL rules on an API server.** The tests pin their texts and check the Rust mirror, not
-  CEL's evaluation; that waits for the chart's test in kind, which applies the CRD and creates a
-  Remediation that breaks each rule.
-- **The patterns.** A test pins every `pattern` of the schema by its path, and fails when the file
-  gains one it does not list; for each, strings written by hand from the pattern, admitted and
-  refused, run against the Rust validator that mirrors it, both ways. The mapping writes only
-  values those validators passed. No test runs the schema's regular expressions themselves; the
-  same test in kind would.
-- **Structural pruning and the CRD itself.** The chart's CustomResourceDefinition carries the
-  schema file as it is (`charts/kurita/templates/remediation-crd.yaml`, checked by
-  `tests/chart/render.sh`); no API server has applied it yet.
 - **The memory bound.** Computed from the sizes of the types, not measured on a running process.
 - **kausa's half.** The bounds of `target` follow kausa's ADR 0028, `proposed`.
 - **The clocks.** The ledger compares kurita's `now` with the API server's `creationTimestamp`s.
@@ -478,30 +502,19 @@ count every namespace, so it bounds neither by itself (0008's trust statement; n
   are on the safe side either way (above). The library takes `now` as an argument: the loop
   gives it the wall clock, read once per list, per sweep and per Incident, and checks no skew
   against the API server.
-- **The page the loop holds.** A `ListReader` takes one item at a time, and the list's request
-  reads one page of at most 5 items under a cap of 8 MiB, each item reduced to the ledger's
-  fields where it is parsed ([The requests](#the-requests)); the memory above excludes that
-  page. That a Remediation's JSON in a page is no larger than the 1.5 MiB etcd stores by default
-  is not measured, and the page of 5 rests on that limit of the datastore: a CRD's object is
-  stored as JSON, but if a page of five large records came back over 8 MiB, from a datastore that
-  stores larger objects or otherwise, every list would be incomplete, from which nothing is swept
-  but by age. Measure: on the supported k3s with its default datastore, and in kind, create five
-  Remediations as large as the server accepts, and record whether their page passes 8 MiB.
-- **The answers of the requests.** The bodies of a `409` of a create (`AlreadyExists`, and
-  `Conflict` from a ResourceQuota's update), of a delete whose precondition fails (`409`), and of
-  a create the schema refuses (`422`), and that a delete answers `200` or `202`, are from the
-  client's constants and the API server's conventions, not from a server: the tests feed a fake
-  one. Test: in kind, create a Remediation twice, delete one with a stale `resourceVersion`, and
-  create one the schema refuses, and record each answer.
-- **A `200` to a delete may leave the record.** On a Remediation with a finalizer, which a writer
-  of Remediations can add, the API server answers `200` and keeps the object, with a
-  `deletionTimestamp`: a reading of the API server's behaviour, not checked here. If so, the
-  ledger counts one fewer for the rest of the term while the object stays, and each next term's
-  list counts it and its sweep deletes it again. Test: in kind, add a finalizer to a
-  Remediation, delete it with the module's delete, and record the status and whether the object
-  remains.
-- **The forms of the URLs:** the list's leading empty pair (`?&limit=5`, the live reads' H4) and
-  the delete's empty query (a `?` with no pair). Test: send both to an API server in kind.
+- **The page the loop holds, on k3s.** A `ListReader` takes one item at a time, and the list's
+  request reads one page of at most 5 items under a cap of 8 MiB, each item reduced to the
+  ledger's fields where it is parsed ([The requests](#the-requests)); the memory above excludes
+  that page. The page of 5 rests on the datastore's limit on one object: in kind, with etcd's
+  default, five of the largest records came to 7,852,351 bytes ([Seen in kind](#seen-in-kind)),
+  but from a datastore that stores larger objects, a page of five could pass 8 MiB, and every
+  list would then be incomplete, from which nothing is swept but by age. Measure: on the
+  supported k3s with its default datastore, create five Remediations as large as the server
+  accepts, and record whether their page passes 8 MiB.
+- **A `202` to a delete,** which kurita takes as carried out: no delete in kind got one.
+- **What a record left by its finalizer costs** (seen in kind, above): the ledger counts one
+  fewer for the rest of the term while the object stays, and each next term's list counts it and
+  its sweep deletes it again. Not run through kurita's loop.
 - **The interval between passes** while the list is over 2,000: the loop lists again 60 s
   (`LIST_RETRY`) after a pass's deletes, so the silence of "What a writer of Remediations can
   stop" lasts that plus each list and its deletes, a pass; tested with scripted answers, not

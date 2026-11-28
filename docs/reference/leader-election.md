@@ -38,9 +38,9 @@ expiry. `leaseTransitions` is not written.
 **The precondition.** A patch of the Lease carries the `resourceVersion` only, as
 [0008](../adr/0008-contract-with-kausa.md) point 3 says (0006's last update records it). A merge
 patch with a stale one gets `409` (kausa's ADR 0019, checked in kind on 2026-10-29); a Lease
-deleted and installed again has a new one, so a patch built from the old one gets `409` too, a
-hypothesis below. The UID would add nothing the version does not refuse already, and reading it
-would take a third field from the Lease.
+deleted and installed again has a new one, so a patch built from the old one gets `409` too, as
+seen in kind ([below](#seen-in-kind)). The UID would add nothing the version does not refuse
+already, and reading it would take a third field from the Lease.
 
 ## Permissions
 
@@ -168,11 +168,26 @@ of range. The term is then left as it is and ends by its own clock; the caller s
 change is counted and `kurita_leader` set before each line is written, so a failed line never
 leaves them behind the term.
 
+## Seen in kind
+
+Seen on 2026-11-28 by the kind tests ([Run the end-to-end tests in
+kind](../how-to/run-the-kind-tests.md)): kind v0.33.0, node image `kindest/node:v1.36.4`, the
+chart installed with two replicas, in each `rbac.scope`. Not on the supported k3s versions.
+
+- **One leader:** exactly one replica answered `/readyz` with `ready`, the other `standby`, both
+  `200`.
+- **`helm upgrade` with no change** kept `holderIdentity` and both Pods.
+- **The leader's Pod deleted** (the drained case: the Pod gets its termination signal): the other
+  replica held the Lease 2 s later, within the 40 s bound. The crashed or partitioned case, with
+  no release, was not tried.
+- **A Lease deleted and installed again,** a hypothesis until then: its `resourceVersion` was
+  higher than the old one's (1486, then 1499 in one run), the leader's next renewal got `409`,
+  and a replica led the new Lease. kurita's patches of the Lease got `200` otherwise.
+- **The Role:** kurita's service account can `get` and `patch` its Lease and no other
+  (`kubectl auth can-i`).
+
 ## Hypotheses
 
-- **A Lease deleted and installed again has a new `resourceVersion`,** different from every one
-  the old Lease had, so a patch built from the old one gets `409`. It rests on the API server's
-  versions coming from one counter for all objects; not checked against a cluster here.
 - **A `resourceVersion` of `"0"` is no precondition:** the API server reads a version of 0 in an
   update as unconditional, on a resource that allows unconditional updates, so a patch carrying
   it could overwrite whatever is stored. Read in the API server's source, not run; no API server
@@ -190,8 +205,7 @@ leaves them behind the term.
 
 ## Not verified
 
-- **Nothing here ran against a cluster.** The requests are checked against a fake API server, and
-  the Role's behavior with `resourceNames` is kausa's measurement in kind, not kurita's.
-- **The chart that installs the Lease and the Role has never been installed.**
-  `tests/chart/render.sh` checks the Lease, the Role and its `resourceNames` as rendered, with no
-  cluster ([Helm chart](helm-chart.md)).
+- **The handover of a crashed or partitioned leader** within 40 s: kind tried only a deleted Pod,
+  which releases the Lease.
+- **What the previous holder still creates after a handover** (0008 point 8).
+- **The supported k3s versions:** the kind tests run one Kubernetes version.

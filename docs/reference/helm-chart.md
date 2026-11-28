@@ -3,13 +3,14 @@
 The values of the chart in `charts/kurita`, what each one turns into, the objects it creates and
 the permissions it grants, as of 2026-11-28.
 
-**Never installed.** The Deployment runs `kurita run` ([Command line](command-line.md),
-[The loop](loop.md)), which has run only against fake API servers. No image is published:
+**Installed only in kind, by hand.** The Deployment runs `kurita run` ([Command
+line](command-line.md), [The loop](loop.md)). No image is published:
 `ghcr.io/fedeam/kurita`, the default repository, does not exist until the first release, so an
 install needs `image.repository` set to your own build. The chart is in the repository so that
 its permissions and its record can be reviewed and checked before kurita runs. It is checked by
 `helm lint --strict` in both scopes, by `tests/chart/render.sh` and by `tests/chart.rs`, in the
-CI image ([Checks](#checks)); it has never been installed on a cluster.
+CI image ([Checks](#checks)), and installed by the end-to-end tests in kind, which are run by
+hand ([Checks](#checks)).
 
 The design: [0006. Propose from a closed, typed catalog checked again on live objects, and leave
 execution to a later ADR bounded by an admission
@@ -47,6 +48,13 @@ kurita v0.1 only proposes, from kausa's Incidents: it needs kausa with its Incid
 most 53 characters, so only a release name of 49 or more without `kurita` is cut: `-kurita` is
 then cut short. The other suffixed names, `-leader` and `-remediation-reader`, name objects whose
 names may have 253 characters.
+
+The chart does not check the release name; the API server does, on each object's name. In kind,
+on Kubernetes v1.36.4, seen on 2026-11-28: a release name that starts with a digit (`1e2e`)
+installed and became ready, its Service named `1e2e-kurita-metrics`; one with a dot
+(`e2e.kurita`) was refused, its metrics Service's name invalid, and nothing ran. An API server
+that takes a Service's name as a DNS-1035 label, which must start with a letter, would refuse
+the first as well: not tried on the supported k3s versions.
 
 | Object | Name | Notes |
 |---|---|---|
@@ -253,18 +261,23 @@ A standby replica is ready: `/readyz` answers `200` with `standby`, so a rollout
 for the Lease. The endpoint takes `GET` only, a request line of at most 1,024 bytes within 2
 seconds and the answer within 2 seconds (`MAX_REQUEST_LINE`, `IO_TIMEOUT`); the probes' 3-second
 timeout is above either bound alone. A connection that used both to the end would take 4
-seconds, but a probe's request and its answer are a few bytes. No probe has run against kurita:
-the endpoint is tested over loopback only.
+seconds, but a probe's request and its answer are a few bytes. In the kind tests the chart's
+probes passed on every replica, the leader and a standby.
 
 The Pod runs as user and group 65532 (`runAsNonRoot`), with the `RuntimeDefault` seccomp
 profile; the container has no privilege escalation, a read-only root filesystem and drops every
 capability. This is the restricted Pod Security Standard's set, as kausa's chart has it; no
-admission has checked it, because the chart has never been installed.
+admission has checked it: the kind tests install the chart in namespaces with no Pod Security
+label.
 
 ## Memory
 
 The container asks for `48Mi` and is limited to `256Mi` (`resources`). Both are placeholders:
-nothing measured kurita's memory. The pages below state the worst case of each part, computed
+nothing measured kurita's memory under load. At rest, in kind, after the end-to-end checks with
+a handful of namespaces and Incidents (seen on 2026-11-28, Kubernetes v1.36.4, linux/arm64): the
+container's working set was 844 KiB and the process's resident set 3,644 kB, its peak
+(`VmHWM`) the same, far under the request; that bounds none of the worst cases below. The pages
+below state the worst case of each part, computed
 from the code; added up, as asked of the allocator (MiB, 1,048,576 bytes):
 
 | Part | Worst case | Page |
@@ -298,18 +311,18 @@ watched namespace can push one incident's live reads toward their bound.
 
 If kurita passes the limit, the kernel kills it (OOMKilled) and the Pod restarts, in a crash loop
 while the load stays. That fails closed: while it is down, kurita proposes nothing and writes
-nothing. The cost is availability only, and W10 and W11 measure it.
+nothing. The cost is availability only, and W11 measures it.
 
 On top of these, and in no figure above: fragmentation, the frames hyper has in flight beyond
 its read buffers, the runtime, the binary itself, and the factor of musl's allocator in the
 image. The limit stays at `256Mi`: the 32-namespace case is at the limit or over it, and that is
 for a measurement to settle, not a guess.
 
-To be measured in kind (W10 and W11), each a hypothesis until then: the factor of 1.3 and
-musl's; every figure in the table, which is computed; hyper's read buffers; the source's 138.3
-MiB, with every stream in the middle of a 4 MiB line at once; whether a crash loop at the limit
-happens, and how it looks; the resident memory at rest, against the `48Mi` request; and the
-peak of a relist of Incidents of about 1.5 MiB each ([0008, "Not
+To be measured (W11), each a hypothesis until then: the factor of 1.3 and musl's; every figure
+in the table, which is computed; hyper's read buffers; the source's 138.3 MiB, with every stream
+in the middle of a 4 MiB line at once; whether a crash loop at the limit happens, and how it
+looks; the resident memory at rest with many Incidents and namespaces; and the peak of a relist
+of Incidents of about 1.5 MiB each ([0008, "Not
 verified"](../adr/0008-contract-with-kausa.md#not-verified)).
 
 ## Upgrade and uninstall
@@ -359,9 +372,19 @@ CustomResourceDefinition (`record_requests::PLURAL`, and the group and version o
 before the crate is built in the CI image and runs no code of it, and `cargo test` needs no
 `helm`.
 
-Not checked: an install, a server-side dry run, an admission, and the `kubectl auth can-i` test
-in kind that 0008 point 7 asks of the chart; they need a cluster and an image. No
-install has run with the NetworkPolicy on, so nothing has shown that kurita needs no other egress.
+The kind tests ([Run the end-to-end tests in kind](../how-to/run-the-kind-tests.md)) install
+the chart in each scope, by hand, not in CI. On kind v0.33.0 with the node image
+`kindest/node:v1.36.4`, seen on 2026-11-28: the install with the default values succeeded and
+kurita became ready; `kubectl auth can-i` as kurita's service account answered as the rules
+above say for every rule, in a watched namespace and, in the cluster scope only, across all
+namespaces, and refused every row of the "Never" list, the Lease's `get` and `patch` on another
+Lease, and `* *`; no binding but the chart's names the service account; the reader ClusterRole
+has its one rule, and `view`, `edit` and `admin` bound in a namespace read Remediations and
+cannot write them or their status; a release named with a leading digit installed, and one
+with a dot was refused ([Objects](#objects)).
+
+Not checked: a server-side dry run, an admission, the supported k3s versions, and an install
+with the NetworkPolicy on, so nothing has shown that kurita needs no other egress.
 
 ## Not verified
 
