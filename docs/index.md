@@ -9,10 +9,11 @@ Status as of 2026-11-28: **in development, not released.** The repository holds 
 `kurita run` wires the modules into one loop ([The loop](reference/loop.md)): the leader election
 on one Lease, the list of the Remediations, the source of Incidents (a paged list and a watch)
 and their parse, the live reads, the decision library, the record and its `Proposed` Event, the
-metrics with their endpoint and the log line; it has run only against fake API servers. With
-it, a Helm chart that runs it, which CI checks with no cluster (`helm lint --strict` in each
-scope and `tests/chart/render.sh`) but which has never been installed ([Helm
-chart](reference/helm-chart.md)), the CI checks, the
+metrics with their endpoint and the log line. With it, a Helm chart that runs it, which CI
+checks with no cluster (`helm lint --strict` in each scope and `tests/chart/render.sh`) ([Helm
+chart](reference/helm-chart.md)), and end-to-end tests that install the chart in kind with
+kausa's Incident resource and hand-made Incidents, run by hand only, not by CI ([Run the
+end-to-end tests in kind](how-to/run-the-kind-tests.md)); the CI checks, the
 community files and the first ADRs (scope, language and license, English, the name, the
 publication checklist, the security model, the
 decider). The scope and positioning are decided ([0001](adr/0001-scope-and-positioning.md)), after a
@@ -31,7 +32,7 @@ work.
 
 - **What it is:** a Rust project, one static binary for linux/amd64 and linux/arm64. The
   `Dockerfile` builds a minimal non-root image of it; no image is published. A Helm chart in
-  `charts/kurita`, checked in CI with no cluster and never installed
+  `charts/kurita`, checked in CI with no cluster, and installed by the kind tests, run by hand
   ([Helm chart](reference/helm-chart.md)).
 - **URL:** none: kurita is meant to run in its users' clusters.
 - **Repository:** [`fedeam/kurita`](https://github.com/fedeam/kurita) on GitHub, private as of
@@ -64,9 +65,11 @@ tests/chart/render.sh
 docker build --target ci .
 ```
 
-`--help` lists the options of `kurita run`, the loop, which needs a cluster and `POD_NAME`; it
-has run only against fake API servers. The chart's two checks need `helm` and `jq`, and no
-cluster ([Helm chart](reference/helm-chart.md#checks)).
+`--help` lists the options of `kurita run`, the loop, which needs a cluster and `POD_NAME`. The
+chart's two checks need `helm` and `jq`, and no cluster ([Helm
+chart](reference/helm-chart.md#checks)). [Run the end-to-end tests in
+kind](how-to/run-the-kind-tests.md) installs the chart in a kind cluster and checks what kurita
+reads, decides and writes; it needs Docker and kind, and takes minutes.
 [Set up a development environment and run the checks](how-to/develop.md) has the full list and the
 tools; [Command line](reference/command-line.md) lists every argument and exit status.
 
@@ -126,5 +129,5 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   the log line, the leader election, the requests about the record, the source of Incidents, the
   `Proposed` Event, and the chart of v0.1 with its render test.
 - [2026-11-28 — The loop of `kurita run`](journal/2026-11-28-the-loop.md): the loop that wires
-  the modules, what it decided where no ADR speaks, what waits for the kind tests, and the chart
-  merged into it.
+  the modules, what it decided where no ADR speaks, the chart merged into it, and the end-to-end
+  tests in kind with what they saw.

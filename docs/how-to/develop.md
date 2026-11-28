@@ -28,9 +28,11 @@ its diff before committing it. The chart in `charts/kurita` is linted and render
 by `tests/chart/render.sh` ([Helm chart](../reference/helm-chart.md)), which also compares the
 arguments it renders with `tests/chart/args.json`; `tests/chart.rs` parses each of them with
 `kurita run`'s parser. After an intended change to the chart's arguments, regenerate that file with
-`KURITA_UPDATE_GOLDEN=1 tests/chart/render.sh` and read its diff before committing it. There is no
-cluster to test against, so there is no kind step, and no alerting rules yet, so `promtool` only
-lints the exposition, with `promtool check metrics < tests/golden/metrics.prom`. The
+`KURITA_UPDATE_GOLDEN=1 tests/chart/render.sh` and read its diff before committing it. The tests
+in kind, which install the chart and run kurita's image against an API server, are not among
+these checks and no pull request runs them: they are run by hand ([Run the end-to-end tests in
+kind](run-the-kind-tests.md)). There are no alerting rules yet, so `promtool` only lints the
+exposition, with `promtool check metrics < tests/golden/metrics.prom`. The
 first build downloads the dependencies from crates.io.
 
 ## Before you start
