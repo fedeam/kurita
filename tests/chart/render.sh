@@ -325,11 +325,12 @@ check_render() {
         \"labelSelector\": {\"matchLabels\": $SELECTOR}}}]}}"
   fi
   same "$name: the Pod" "$(printf '%s' "$pod" | jq -c '{keys: keys, serviceAccountName,
-      automountServiceAccountToken, securityContext, containers: (.containers | length),
-      affinity}')" \
+      automountServiceAccountToken, enableServiceLinks, securityContext,
+      containers: (.containers | length), affinity}')" \
     "{\"keys\": [$([ "$replicas" = 2 ] && printf '"affinity", ')\"automountServiceAccountToken\",
-        \"containers\", \"securityContext\", \"serviceAccountName\"],
+        \"containers\", \"enableServiceLinks\", \"securityContext\", \"serviceAccountName\"],
       \"serviceAccountName\": \"kurita\", \"automountServiceAccountToken\": true,
+      \"enableServiceLinks\": false,
       \"securityContext\": {\"runAsNonRoot\": true, \"runAsUser\": 65532, \"runAsGroup\": 65532,
         \"seccompProfile\": {\"type\": \"RuntimeDefault\"}},
       \"containers\": 1, \"affinity\": $affinity}"

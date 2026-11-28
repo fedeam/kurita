@@ -230,7 +230,9 @@ run
 
 Its only environment variable is `POD_NAME`, from the downward API (`metadata.name`): the Lease
 holder's identity. It mounts the ServiceAccount token, and nothing else; it reads no Secret and
-no ConfigMap.
+no ConfigMap. `enableServiceLinks: false` keeps the namespace's Services out of its environment:
+kurita reads none of their variables. The in-cluster configuration reads `KUBERNETES_SERVICE_HOST`
+and `KUBERNETES_SERVICE_PORT`, which the kubelet sets whatever that field says.
 
 ### Port and probes
 
@@ -270,26 +272,42 @@ from the code; added up, as asked of the allocator (MiB, 1,048,576 bytes):
 | The Incident source, in 32 namespaces | 32 × 4 + 8 + 2.28, about 138.3 | [Incident source](incident-source.md) |
 | The ledger, while it sweeps | about 3.6 | [Remediation resource](remediation-resource.md) |
 | The endpoint | one request line of 1 KiB at a time | [Metrics and logs](metrics-and-logs.md) |
+| hyper's read buffer per connection, unverified estimate | about 33 connections with 32 watches, up to about 400 KiB each: about 13 | none |
 
 The list of Remediations runs before the source starts and before any live read ([The
-loop](loop.md#the-order-of-a-term)), so its page does not add to them. The source's streams keep
-their partial lines while an incident's live reads run, so those two add up.
+loop](loop.md#the-order-of-a-term)), so its page does not add to them. The loop runs on a
+`current_thread` runtime, so the source parsing a line and the live reads parsing a page never
+run at the same moment: their parse peaks do not overlap. The source's streams keep their partial
+lines while an incident's live reads run, so those add up. The sums below still count the
+source's whole worst case beside the live reads', which errs high.
+
+The live reads' 72 MiB includes `K`, the kept ReplicaSets, which is an estimate held by type
+bounds (names of at most 253 bytes, at most eight owners, at most 5,000 ReplicaSets), not a
+budget the code enforces ([Live reads](live-reads.md)). A tenant who can create objects in a
+watched namespace can push one incident's live reads toward their bound.
 
 - **`rbac.scope=cluster`:** 72 + 14.3 + 3.6, about 90 MiB asked; about 117 MiB with the factor
   of 1.3 on all of it. It fits under `256Mi`.
 - **`rbac.scope=namespaced` with 32 namespaces:** 72 + 138.3 + 3.6, about 214 MiB asked. With
-  the factor on the live reads only, about 236 MiB: 20 MiB under the limit. With the factor on
-  all of it, about 278 MiB: over the limit. It may not fit.
+  the factor on the live reads only, about 236 MiB. With hyper's read buffers added, an
+  unverified estimate of about 13 MiB, about 249 MiB, before the runtime, the binary and the
+  factor of musl's allocator. With the factor on all of it, about 278 MiB: over the limit. It
+  may not fit.
 
-On top of these, and in no figure above: fragmentation, the frames hyper has in flight, the
-runtime, the binary itself, and the factor of musl's allocator in the image. The limit is not
-changed here: the 32-namespace case is at the limit or over it, and that is for a measurement
-to settle, not a guess.
+If kurita passes the limit, the kernel kills it (OOMKilled) and the Pod restarts, in a crash loop
+while the load stays. That fails closed: while it is down, kurita proposes nothing and writes
+nothing. The cost is availability only, and W10 and W11 measure it.
+
+On top of these, and in no figure above: fragmentation, the frames hyper has in flight beyond
+its read buffers, the runtime, the binary itself, and the factor of musl's allocator in the
+image. The limit stays at `256Mi`: the 32-namespace case is at the limit or over it, and that is
+for a measurement to settle, not a guess.
 
 To be measured in kind (W10 and W11), each a hypothesis until then: the factor of 1.3 and
-musl's; every figure in the table, which is computed; the source's 138.3 MiB, with every stream
-in the middle of a 4 MiB line at once; the resident memory at rest, against the `48Mi` request;
-and the peak of a relist of Incidents of about 1.5 MiB each ([0008, "Not
+musl's; every figure in the table, which is computed; hyper's read buffers; the source's 138.3
+MiB, with every stream in the middle of a 4 MiB line at once; whether a crash loop at the limit
+happens, and how it looks; the resident memory at rest, against the `48Mi` request; and the
+peak of a relist of Incidents of about 1.5 MiB each ([0008, "Not
 verified"](../adr/0008-contract-with-kausa.md#not-verified)).
 
 ## Upgrade and uninstall
@@ -342,3 +360,14 @@ before the crate is built in the CI image and runs no code of it, and `cargo tes
 Not checked: an install, a server-side dry run, an admission, and the `kubectl auth can-i` test
 in kind that 0008 point 7 asks of the chart; they need a cluster and an image. No
 install has run with the NetworkPolicy on, so nothing has shown that kurita needs no other egress.
+
+## Not verified
+
+Beyond the checks above, these have not been tried, and each is a hypothesis:
+
+- The probes and `networkPolicy.metricsFrom`. The kubelet's liveness and readiness probes reach
+  port 9090, the port the NetworkPolicy restricts. On a CNI that applies policy to traffic from
+  the node, a non-empty `metricsFrom` may block the probes, and the kubelet would restart a
+  healthy Pod. An empty list allows any peer.
+- Binding `[::]:9090` on a node booted with IPv6 disabled. There the bind may fail; kurita then
+  exits at start (`cannot_start("bind")`), and the chart has no value to change the address.

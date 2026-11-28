@@ -135,7 +135,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   NetworkPolicy, with every value checked when it renders
   ([Helm chart](docs/reference/helm-chart.md)). On Pods it grants `get` only, less than ADR 0006
   point 11, since nothing in v0.1 lists them; `tests/chart/render.sh` fails on `list` or `watch`
-  on Pods.
+  on Pods. The Pod sets `enableServiceLinks: false`: kurita reads no Service's variables.
   `tests/chart/render.sh` checks the render, and the `ci` target installs helm and jq and runs
   `helm lint --strict` in both scopes and that script. `tests/chart.rs` parses the arguments the
   chart renders, kept in `tests/chart/args.json`, with `kurita run`'s parser, and pins the chart's

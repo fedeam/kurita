@@ -87,7 +87,9 @@ networkPolicy:
   apiServer:
     cidrs: []
     port: 6443
-  # NetworkPolicy peers (from:) allowed to reach the metrics port; empty allows any.
+  # NetworkPolicy peers (from:) allowed to reach the metrics port; empty allows any. The kubelet's
+  # liveness and readiness probes use the same port, 9090: on a CNI that applies policy to traffic
+  # from the node, a non-empty list may block them (not verified).
   metricsFrom: []
 
 podAnnotations: {}
