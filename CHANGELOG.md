@@ -119,6 +119,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ADR 0008 point 10 says the Event is a core `v1` Event whose `involvedObject` is the target, and
   that `none` and `needs-human` get none, with the cost: a person who watches only Events does not
   see a `needs-human`.
+- `kurita run`, the loop that wires the modules, which no release ships before
+  [ADR 0008](docs/adr/0008-contract-with-kausa.md) is accepted (`src/run/`): on one thread and in
+  one task, it handles SIGTERM and SIGINT, reads the in-cluster configuration or a kubeconfig,
+  builds one client, serves `/metrics`, `/healthz` and `/readyz`, and runs the election; each term
+  lists the Remediations into the ledger, sweeps it every 10 minutes, starts the Incident source
+  and decides each Incident in order (age, claim, cap, reads, core, create, then the `Proposed`
+  Event once the create answered `Created`), asking the term before every write. At a signal no
+  Incident is taken and no write starts, a write already sent ends within 10 s, and the Lease is
+  released within 2 s, all within 12 s. Every wait and bound is in
+  [The loop](docs/reference/loop.md), the arguments and exit statuses in
+  [Command line](docs/reference/command-line.md).
+  `KubeLease::from_live` builds the election's client from the live reads' `LiveClient`, so the
+  Lease's calls too are sent once. `tests/run.rs` runs the binary against a fake API server on a
+  loopback port; the term and the driver are tested against scripted answers, and every request
+  the loop sends is checked against the permissions of ADR 0006 point 11 and ADR 0008.
 
 ### Changed
 
@@ -126,6 +141,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   server over HTTPS: rustls with ring, no OpenSSL and no aws-lc (`tests/dependencies.rs` checks
   `Cargo.lock`). 38 crates enter the lock; `deny.toml` allows `ISC` and `CDLA-Permissive-2.0`
   for them, the same entries as kausa's.
+- tokio gets its `rt` and `signal` features, for the loop's runtime on the current thread and its
+  SIGTERM and SIGINT; `Cargo.lock` does not change.
+- `kurita run` is no longer a usage error, and the help no longer says that nothing is proposed.
+- ADR 0008 point 8 says how often a pass lists (60 s after a pass with no counts ends its deletes;
+  once a term otherwise, with a sweep every 10 minutes) and that the loop bounds no list by time
+  but drops one still going when the term ends; point 9 says that without the Incident resource
+  kurita creates nothing and still lists and sweeps its Remediations; "Not verified" says the
+  loop's tests check the pace of the passes against scripted answers only.
 - ADR 0008 point 8 bounds `remediations.days` at 65,535, the most the ledger's count of days holds.
 - ADR 0008 says that `AlreadyExists` is a `409` whose `reason` is `AlreadyExists` (any other `409`
   is an answer not known), that only a delete answered `200` or `202` counts as kurita's own, and
