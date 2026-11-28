@@ -1,0 +1,22 @@
+# The API server's audit policy of the kind cluster of tests/e2e/run.sh: every request sent with a
+# token of a service account of the release namespace, kurita-e2e-system, which is kurita's. Its
+# writes of Remediations, Events and the Lease with their bodies and answers; every other request
+# with its verb, URI and status; nothing of anyone else's.
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages:
+  - RequestReceived
+rules:
+  - level: RequestResponse
+    userGroups: ["system:serviceaccounts:kurita-e2e-system"]
+    verbs: ["create", "delete", "patch", "update"]
+    resources:
+      - group: kurita.fedeam.com
+        resources: ["remediations"]
+      - group: ""
+        resources: ["events"]
+      - group: coordination.k8s.io
+        resources: ["leases"]
+  - level: Metadata
+    userGroups: ["system:serviceaccounts:kurita-e2e-system"]
+  - level: None
