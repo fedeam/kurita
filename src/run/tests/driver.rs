@@ -554,9 +554,9 @@ async fn a_failed_lease_read_is_counted_and_not_ready() {
     assert!(!metrics.is_ready(), "no Lease was read");
 }
 
-/// What `kurita run` may ask of the API server: the chart's Role and ClusterRole
-/// (docs/reference/loop.md), as resource and verb.
-const PERMITTED: [(&str, &str); 17] = [
+/// What `kurita run` may ask of the API server, as resource and verb: 0006 point 11 and 0008
+/// point 7, the rules the chart will carry (docs/reference/loop.md).
+const PERMITTED: [(&str, &str); 16] = [
     ("leases", "get"),
     ("leases", "patch"),
     ("remediations", "list"),
@@ -573,7 +573,6 @@ const PERMITTED: [(&str, &str); 17] = [
     ("jobs", "get"),
     ("persistentvolumeclaims", "get"),
     ("horizontalpodautoscalers", "get"),
-    ("cronjobs", "get"),
 ];
 
 /// A request line's resource and verb, as RBAC names them.
