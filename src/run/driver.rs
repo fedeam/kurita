@@ -96,15 +96,17 @@ pub(crate) async fn main(config: &RunConfig) -> ExitCode {
 /// (`KUBERNETES_SERVICE_HOST`, `KUBERNETES_SERVICE_PORT`, and the token, CA certificate and
 /// namespace under `/var/run/secrets/kubernetes.io/serviceaccount/`); elsewhere the kubeconfig
 /// of `KUBECONFIG` or `~/.kube/config`. Never `Config::infer`, which also applies kube's debug
-/// overrides from the environment.
+/// overrides from the environment. A configuration that would not verify the server's
+/// certificate (the kubeconfig's `insecure-skip-tls-verify`) is refused: `None`.
 async fn cluster_config() -> Option<kube::Config> {
-    if std::env::var_os("KUBERNETES_SERVICE_HOST").is_some() {
+    let config = if std::env::var_os("KUBERNETES_SERVICE_HOST").is_some() {
         kube::Config::incluster().ok()
     } else {
         kube::Config::from_kubeconfig(&kube::config::KubeConfigOptions::default())
             .await
             .ok()
-    }
+    };
+    config.filter(|config| !config.accept_invalid_certs)
 }
 
 /// A start that failed: one `error` line with the step's word, and `1`. Nothing of the error's

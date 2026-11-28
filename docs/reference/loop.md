@@ -26,6 +26,8 @@ One Incident is decided at a time, so no two decisions read the same counts (000
    handled by the loop and not by the default action.
 2. The cluster's configuration: in a Pod (`KUBERNETES_SERVICE_HOST` set), the service account's;
    elsewhere the kubeconfig of `KUBECONFIG` or `~/.kube/config` ([What it reads](#what-it-reads)).
+   A configuration that would not verify the server's certificate, a kubeconfig whose cluster
+   sets `insecure-skip-tls-verify: true`, fails this step.
 3. The client, built once with kube's retry layer off; every request below goes through it.
 4. The endpoint's address, `--metrics-address`, bound.
 5. A closed term, and a standby on the Lease.

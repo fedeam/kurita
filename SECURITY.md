@@ -43,8 +43,10 @@ the supply chain. The attack surface today is the build and the supply chain:
 - **Dependencies:** the Kubernetes client `kube` (its `client` feature, which also compiles in
   kube-client's kubeconfig reader with its exec-plugin authentication and tokio's runtime,
   network and signal parts, and its `rustls-tls` and `ring` features, as kausa's: TLS through
-  rustls with ring, which verifies the server with the cluster's CA or the platform's roots; no
-  OpenSSL and no aws-lc, which `tests/dependencies.rs` checks in `Cargo.lock`) with
+  rustls with ring, which verifies the server with the cluster's CA or the platform's roots, and
+  a kubeconfig whose cluster sets `insecure-skip-tls-verify` fails the start at `configuration`,
+  so the server is always verified; no OpenSSL and no aws-lc, which `tests/dependencies.rs`
+  checks in `Cargo.lock`) with
   `k8s-openapi`, `tokio` (kurita asks only for `time`, `net`, `io-util`, `macros`, `rt` and
   `signal`, for the timeouts, the metrics endpoint, the leader election's race against its
   deadline, and the loop's one-thread runtime, its `select!` and its SIGTERM and SIGINT; kube

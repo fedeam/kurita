@@ -2,8 +2,9 @@
 //! loopback port (plain HTTP, threads of the standard library), `POD_NAME`, and a SIGTERM. The
 //! Lease is free, the Remediations list is empty and kausa's Incident resource is not installed:
 //! the process takes the Lease, lists, and on the signal releases the Lease and exits `0` within
-//! its bound. A usage error exits `2`, and an address already in use exits `1` at `bind`, both
-//! without a request.
+//! its bound. A usage error exits `2`, an address already in use exits `1` at `bind`, and a
+//! kubeconfig that skips the server's verification exits `1` at `configuration`, each without a
+//! request.
 //!
 //! No cluster and no network but loopback. The environment that would point the client elsewhere
 //! (`KUBERNETES_SERVICE_HOST`, the proxies) is removed from the child's.
@@ -165,12 +166,17 @@ fn route(
 
 /// A kubeconfig for `server`, with no credentials, in a directory of this test's own.
 fn kubeconfig(server: &str, name: &str) -> PathBuf {
+    kubeconfig_with(server, name, "")
+}
+
+/// [`kubeconfig`] with `more` lines in the cluster's entry.
+fn kubeconfig_with(server: &str, name: &str, more: &str) -> PathBuf {
     let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("run-{name}"));
     std::fs::create_dir_all(&directory).unwrap();
     let path = directory.join("kubeconfig");
     let text = format!(
         "apiVersion: v1\nkind: Config\nclusters:\n- name: fake\n  cluster:\n    server: {server}\n\
-         contexts:\n- name: fake\n  context:\n    cluster: fake\n    user: fake\n\
+         {more}contexts:\n- name: fake\n  context:\n    cluster: fake\n    user: fake\n\
          current-context: fake\nusers:\n- name: fake\n  user: {{}}\n"
     );
     std::fs::write(&path, text).unwrap();
@@ -324,4 +330,25 @@ fn an_address_in_use_cannot_start_and_sends_no_request() {
     assert!(output.stderr.is_empty());
     assert!(state.lock().unwrap().seen.is_empty());
     drop(taken);
+}
+
+#[test]
+fn a_kubeconfig_that_skips_tls_verification_cannot_start() {
+    let (server, state) = serve();
+    let config = kubeconfig_with(&server, "insecure", "    insecure-skip-tls-verify: true\n");
+    let child = kurita(&["run", "--leader-lease", "kurita/kurita-leader"], &config)
+        .spawn()
+        .unwrap();
+    let (output, _) = exit_within(child, STOP_LIMIT);
+    assert_eq!(output.status.code(), Some(1));
+    let lines: Vec<Value> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("one JSON object per line"))
+        .collect();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_eq!(lines[0]["level"], "error");
+    assert_eq!(lines[0]["msg"], "kurita cannot start");
+    assert_eq!(lines[0]["step"], "configuration");
+    assert!(output.stderr.is_empty());
+    assert!(state.lock().unwrap().seen.is_empty());
 }
