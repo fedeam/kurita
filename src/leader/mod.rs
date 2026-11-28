@@ -1,8 +1,8 @@
 //! The election of the one replica that proposes (0006 point 10), on one Lease, as kausa's (its
 //! ADR 0019): a standby waits until this replica holds the Lease, a leader holds it while it
 //! renews, and the term says, before every write, whether this replica may act. The decisions
-//! are in [`pure`]; this module makes the calls, keeps the time, counts and logs. Nothing runs it
-//! yet: the binary does not call it.
+//! are in [`pure`]; this module makes the calls, keeps the time, counts and logs. The loop of
+//! `kurita run` ([`crate::run`]) runs it.
 //!
 //! The contract:
 //!

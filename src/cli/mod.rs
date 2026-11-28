@@ -8,8 +8,8 @@
 //! and escapes its control characters, so an error is one bounded line whatever was passed.
 //!
 //! As in kausa, a value is the next argument (`--namespace dev`); `--namespace=dev` is refused,
-//! with an error that says so. The binary does not call this yet: `kurita run` stays a usage error
-//! until the change that writes the loop.
+//! with an error that says so. The binary calls [`parse_run`] for `kurita run`, before it starts
+//! the loop.
 
 use std::ffi::{OsStr, OsString};
 use std::fmt;
@@ -49,8 +49,8 @@ pub const FLAGS: [&str; 5] = [
     "--metrics-address",
 ];
 
-/// The help of `kurita run`, for the binary's help once it routes `run`. A test keeps it equal to
-/// [`FLAGS`] and to the bounds and defaults above.
+/// The help of `kurita run`, part of the binary's help. A test keeps it equal to [`FLAGS`] and to
+/// the bounds and defaults above.
 pub const RUN_HELP: &str = concat!(
     "Options of kurita run:\n",
     "  --leader-lease <NAMESPACE>/<NAME>  Act only while holding this Lease\n",

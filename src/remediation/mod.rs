@@ -3,8 +3,9 @@
 //! point 2, the budget ledger of points 3 and 8, and the sweep's selection of point 8.
 //!
 //! Pure like the decision core: no I/O, no clock (`now` is always a parameter), and no free text
-//! in any value or error. The binary does not call it; the list, create and delete requests come
-//! with the wiring, which no release has before 0008 is accepted.
+//! in any value or error. The loop of `kurita run` ([`crate::run`]) calls it, and sends its list,
+//! create and delete through [`crate::record_requests`]; no release ships it before 0008 is
+//! accepted.
 //!
 //! - [`RecordContext`] holds what the record needs and the [`Decision`](crate::decision::Decision)
 //!   does not carry: the Incident's name, UID and fingerprint, the namespace, the target and

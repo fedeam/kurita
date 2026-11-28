@@ -8,9 +8,9 @@
 //! [`Counter`], [`Flag`] and [`Gauge`], whose label values are `&'static str` constants of those
 //! lists, so a namespace, a name or any text read from an object has no way in.
 //!
-//! [`Metrics`] is not `Sync`, as kausa's: the loop that will own it runs its tasks on one thread.
-//! Nothing here opens a socket: [`answer`] answers one connection its caller accepted, and the
-//! binary does not call it yet.
+//! [`Metrics`] is not `Sync`, as kausa's: the loop that owns it, [`crate::run`], runs on one
+//! thread. Nothing here opens a socket: [`answer`] answers one connection its caller accepted,
+//! and the loop is that caller.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;

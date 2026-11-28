@@ -5,8 +5,8 @@
 //! [`read`] takes one incident, the names it carries and a Kubernetes client, and makes only the
 //! reads the incident's row in the core uses, in the core's order: a read the core would not reach,
 //! because an earlier one already decides the outcome, is not made. The read plan per detection is
-//! in `docs/reference/live-reads.md`; the `tests` module pins it request by request. Nothing runs
-//! these reads yet: the binary does not call them, and no release wires them before 0008 is
+//! in `docs/reference/live-reads.md`; the `tests` module pins it request by request. The loop of
+//! `kurita run` ([`crate::run`]) makes these reads; no release ships them before 0008 is
 //! accepted.
 //!
 //! The contract:

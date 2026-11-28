@@ -2,8 +2,8 @@
 //! proposal: the list a term starts from, a Remediation's create and delete, and an Event's create
 //! (0006 point 11, 0008 points 3, 7 and 8). Thin adapters: every choice is the record's
 //! ([`crate::remediation`]); they keep nothing between calls, count nothing and log nothing, and
-//! each answer is a closed value for the loop to count. Nothing runs them yet: the binary does
-//! not call this module.
+//! each answer is a closed value for the loop to count. The loop of `kurita run`
+//! ([`crate::run`]) sends them.
 //!
 //! The contract:
 //!

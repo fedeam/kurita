@@ -1,7 +1,7 @@
 //! The source of kausa's Incidents: a list of `incidents.kausa.fedeam.com`, page by page, then a
 //! watch from the list's `resourceVersion`, kept going, and every Incident read through
-//! [`parse`](crate::incidents::parse) into a bounded queue (0008 points 1, 7 and 9). Nothing
-//! runs it yet: the binary does not call this module.
+//! [`parse`](crate::incidents::parse) into a bounded queue (0008 points 1, 7 and 9). The loop
+//! of `kurita run` ([`crate::run`]) runs it once per term.
 //!
 //! The contract:
 //!
