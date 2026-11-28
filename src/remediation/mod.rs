@@ -58,4 +58,4 @@ pub use ledger::{
     SWEEP_BATCH, Skip, Slot, Unledgered, decidable, sweep_by_age, sweep_too_long,
 };
 pub use record::{API_VERSION, Action, KIND, Reason, Refused, Rule, check};
-pub use time::{DAY, HOUR, SIX_HOURS, Time};
+pub use time::{DAY, HOUR, SIX_HOURS, Time, clock_out_of_range, is_clock_out_of_range};

@@ -29,7 +29,7 @@ The image's entry point is the binary and its default argument is `--version`, s
 | Status | Meaning |
 |---|---|
 | `0` | The output was written, or the reader closed the pipe first (`kurita --help \| head -n 1`); for `kurita run`, a shutdown on SIGTERM or SIGINT, the Lease released when this replica held it |
-| `1` | `kurita run` could not start (the runtime, the signals, the cluster's configuration, the client or the endpoint's address: one `error` line `kurita cannot start` with that step's word), or its log could not be written (said on stderr; the Lease is not released and expires) |
+| `1` | `kurita run` could not start (the runtime, the signals, the cluster's configuration, the client or the endpoint's address: one `error` line `kurita cannot start` with that step's word), or its log could not be written (`error: cannot write the log: ` and the write's error on stderr) or the wall clock is outside the years 1970 to 9999 (`error: the wall clock is outside the years 1970 to 9999` on stderr); in both the Lease is not released and expires |
 | `2` | A usage error, or stdout could not be written for the version or the help |
 
 ## Signals

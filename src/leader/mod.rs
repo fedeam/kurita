@@ -56,7 +56,7 @@ use crate::live_reads::LiveClient;
 use crate::live_reads::api::read_capped;
 use crate::log::{self, Field, Level};
 use crate::metrics::{Counter, LeaseCall, Metrics, Role};
-use crate::remediation::Time;
+use crate::remediation::{Time, clock_out_of_range};
 use pure::{AfterConflict, Observed, Stamp, Standby};
 pub use pure::{
     CALL_TIMEOUT, LEASE_DURATION, RELEASE_TIMEOUT, RENEW_DEADLINE, RETRY_PERIOD, WRITE_BOUND,
@@ -634,7 +634,7 @@ fn log_time() -> io::Result<Time> {
         .duration_since(SystemTime::UNIX_EPOCH)
         .ok()
         .and_then(|since| Time::from_unix(since.as_secs()))
-        .ok_or_else(out_of_range)
+        .ok_or_else(clock_out_of_range)
 }
 
 /// The wall clock's time for the Lease's `renewTime` and `acquireTime`.
@@ -642,9 +642,5 @@ fn stamp() -> io::Result<Stamp> {
     Timestamp::try_from(SystemTime::now())
         .ok()
         .and_then(Stamp::new)
-        .ok_or_else(out_of_range)
-}
-
-fn out_of_range() -> io::Error {
-    io::Error::other("the wall clock is outside the years 1970 to 9999")
+        .ok_or_else(clock_out_of_range)
 }

@@ -154,7 +154,7 @@ dropped at the exit.
 | The shutdown, with no write in flight | Nothing is in flight: the list, the reads and the waits are dropped |
 | The shutdown, during a write | Not dropped: the write ends first |
 | A create dropped unsent at step 8 | Nothing is sent; the ledger, which ends with the term, counts it as an unknown result |
-| The log cannot be written, or the wall clock is out of range | Said on stderr; the process exits `1` with no release, and the Lease expires `LEASE_DURATION` after its last renewal |
+| The log cannot be written, or the wall clock is out of range | Said on stderr, `error: cannot write the log: ` with the write's error, or `error: the wall clock is outside the years 1970 to 9999`; the process exits `1` with no release, and the Lease expires `LEASE_DURATION` after its last renewal |
 
 Every write was sent while the term held, right after `Term::holds`, and is bounded by
 `WRITE_BOUND`, so it ends by the time a standby may take a Lease it has seen unchanged

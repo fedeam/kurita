@@ -26,7 +26,8 @@ use crate::cli::{RunConfig, parse_run};
 use crate::leader::KubeLease;
 use crate::live_reads::LiveClient;
 use crate::metrics::IO_TIMEOUT;
-use crate::run::driver::{Cluster, Exit, Listen, Parts};
+use crate::remediation::{clock_out_of_range, is_clock_out_of_range};
+use crate::run::driver::{Cluster, Exit, Listen, Parts, failure_text};
 use crate::run::{ACCEPT_RETRY, MAX_CONNECTIONS, SHUTDOWN_BOUND};
 use crate::source::Source;
 
@@ -692,6 +693,22 @@ async fn a_log_that_cannot_be_written_ends_the_loop() {
         [lease_get(), lease_patch()],
         "the election's line failed: nothing more is sent, not even the release"
     );
+}
+
+#[test]
+fn a_wall_clock_out_of_range_has_its_own_stderr_line() {
+    assert_eq!(
+        failure_text(&clock_out_of_range()),
+        "error: the wall clock is outside the years 1970 to 9999"
+    );
+    assert_eq!(
+        failure_text(&io::Error::other("the log is full")),
+        "error: cannot write the log: the log is full"
+    );
+    // The same text, made apart, is still a failed write: only the clock's own error is the
+    // clock's.
+    let lookalike = io::Error::other("the wall clock is outside the years 1970 to 9999");
+    assert!(!is_clock_out_of_range(&lookalike));
 }
 
 #[tokio::test(start_paused = true)]

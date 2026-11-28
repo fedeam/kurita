@@ -25,7 +25,9 @@ use crate::live_reads::{self, LiveClient, MarkerKey, Reading};
 use crate::log::{self, Field, Level};
 use crate::metrics::{self, EventOutcome, Flag, Gauge, Metrics};
 use crate::record_requests::{CreateAnswer, DeleteResult, ListEnd, RecordClient};
-use crate::remediation::{Create, Deletion, ListReader, RetentionDays, Time};
+use crate::remediation::{
+    Create, Deletion, ListReader, RetentionDays, Time, clock_out_of_range, is_clock_out_of_range,
+};
 use crate::source::Source;
 
 /// How the loop ended.
@@ -122,16 +124,26 @@ pub(crate) fn cannot_start(step: &'static str) -> ExitCode {
         )
     });
     if let Err(error) = written {
-        log_failed(&error);
+        failed(&error);
     }
     ExitCode::FAILURE
 }
 
-/// The log could not be written: said on stderr, the only place left.
-fn log_failed(error: &io::Error) -> Exit {
+/// The log could not be written, or the wall clock is out of range: said on stderr, the only
+/// place left.
+fn failed(error: &io::Error) -> Exit {
     // If stderr itself cannot be written there is nowhere left to report it.
-    let _ = writeln!(io::stderr().lock(), "error: cannot write the log: {error}");
+    let _ = writeln!(io::stderr().lock(), "{}", failure_text(error));
     Exit::Failed
+}
+
+/// The stderr line of [`failed`]: a fixed text for the wall clock, else the write's error.
+pub(crate) fn failure_text(error: &io::Error) -> String {
+    if is_clock_out_of_range(error) {
+        "error: the wall clock is outside the years 1970 to 9999".to_owned()
+    } else {
+        format!("error: cannot write the log: {error}")
+    }
 }
 
 /// The wall clock in whole seconds, or an error outside the years 1970 to 9999.
@@ -140,7 +152,7 @@ pub(crate) fn wall_clock() -> io::Result<Time> {
         .duration_since(UNIX_EPOCH)
         .ok()
         .and_then(|since| Time::from_unix(since.as_secs()))
-        .ok_or_else(|| io::Error::other("the wall clock is outside the years 1970 to 9999"))
+        .ok_or_else(clock_out_of_range)
 }
 
 /// The log's writer: standard output, one line per write.
@@ -320,7 +332,7 @@ impl<A: Api, L: LeaseApi, W: Write + Clone> Parts<'_, A, L, W> {
                 drop(phase.take());
                 return match election.release(&term).await {
                     Ok(()) => Exit::Stopped,
-                    Err(error) => log_failed(&error),
+                    Err(error) => failed(&error),
                 };
             }
             let free = conns.iter().any(Option::is_none);
@@ -341,7 +353,7 @@ impl<A: Api, L: LeaseApi, W: Write + Clone> Parts<'_, A, L, W> {
                         "stopping: no Incident is taken and no write starts",
                         &[],
                     ) {
-                        return log_failed(&error);
+                        return failed(&error);
                     }
                 }
                 Woke::Election(Elected::Acquired(Ok(acquired))) => {
@@ -360,9 +372,9 @@ impl<A: Api, L: LeaseApi, W: Write + Clone> Parts<'_, A, L, W> {
                     phase = Some(Phase::Standby(Box::pin(election.standby(&term))));
                 }
                 Woke::Election(Elected::Acquired(Err(error)) | Elected::Lost(Err(error))) => {
-                    return log_failed(&error);
+                    return failed(&error);
                 }
-                Woke::Work(Some(Err(error))) => return log_failed(&error),
+                Woke::Work(Some(Err(error))) => return failed(&error),
                 Woke::Work(Some(Ok(())) | None) => running = None,
                 Woke::Served => {}
                 Woke::AcceptAgain => accept_waits = false,
