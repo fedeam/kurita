@@ -115,6 +115,7 @@ kurita's own, more than twice the six keys it knows by itself.
   of 1 byte on the client's (tried on macOS), and the answer is not grown for a test. The limit
   rests on reading `answer`. The read limit is tested: a client that sends one byte every 200 ms
   is closed within one limit.
-- **The exposition against `promtool`,** which CI does not run: it comes with alerting rules.
+- **The exposition against a Prometheus server,** which CI does not run: the `ci` image runs
+  `promtool check metrics` on the golden file, which lints names and types, not a scrape.
 - **The endpoint behind a kubelet probe or a scraper,** which waits for the chart and the kind
   tests; the loop serves it, tested over loopback only.

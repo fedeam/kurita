@@ -29,7 +29,8 @@ by `tests/chart/render.sh` ([Helm chart](../reference/helm-chart.md)), which als
 arguments it renders with `tests/chart/args.json`; `tests/chart.rs` parses each of them with
 `kurita run`'s parser. After an intended change to the chart's arguments, regenerate that file with
 `KURITA_UPDATE_GOLDEN=1 tests/chart/render.sh` and read its diff before committing it. There is no
-cluster to test against and no alerting rules yet, so there is no kind or `promtool` step. The
+cluster to test against, so there is no kind step, and no alerting rules yet, so `promtool` only
+lints the exposition, with `promtool check metrics < tests/golden/metrics.prom`. The
 first build downloads the dependencies from crates.io.
 
 ## Before you start
@@ -41,6 +42,8 @@ first build downloads the dependencies from crates.io.
 - **cargo-deny** and **cargo-audit**, for the dependency policy and the RustSec advisories.
 - **gitleaks**, for the secret scan.
 - **helm** and **jq**, for the chart's lint and `tests/chart/render.sh`.
+- **promtool**, for the metrics exposition. It comes in the Prometheus release archive, not as a
+  cargo tool; the `PROMETHEUS_VERSION` `ARG` in the `Dockerfile` is the version.
 - **Docker** (BuildKit or the classic builder), for the CI target.
 
 Use the versions the CI image pins: the `*_VERSION` `ARG`s in the `Dockerfile`. This page does

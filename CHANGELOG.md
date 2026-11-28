@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The `ci` image pins `promtool`, the release kausa pins, and runs `promtool check metrics` on
+  `tests/golden/metrics.prom`.
 - Repository skeleton: a binary that printed only its version until `kurita run` (below), the CI
   checks in the `Dockerfile`, the community files and the first decision records. Nothing is
   released.

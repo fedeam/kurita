@@ -127,15 +127,20 @@ cargo audit
 helm lint --strict charts/kurita --set rbac.scope=cluster
 helm lint --strict charts/kurita --set rbac.scope=namespaced --set 'rbac.namespaces={team-a}'
 tests/chart/render.sh
+promtool check metrics < tests/golden/metrics.prom
 cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked --all-features
 docker build --target ci .
 ```
 
-**Difference from kausa:** there is no `promtool` step, because kurita has no alerting rules yet;
-it comes back with them. The chart's checks are `helm lint --strict` in each scope and
-`tests/chart/render.sh` (helm and jq, no cluster); a bare `helm lint` passes a chart whose `fail`
-refuses the values, so the script renders with `helm template` instead. There is no kind test.
+**Difference from kausa:** `promtool` only lints the metrics exposition
+(`tests/golden/metrics.prom`), because kurita has no alerting rules yet; the rule checks come back
+with them. `promtool` is not a cargo tool: the CI image pins it (the `PROMETHEUS_VERSION` `ARG`),
+and the line runs there. To run it locally, install a Prometheus release, which ships `promtool`,
+and run the line from the top of the checkout. The chart's checks are `helm lint --strict` in each
+scope and `tests/chart/render.sh` (helm and jq, no cluster); a bare `helm lint` passes a chart
+whose `fail` refuses the values, so the script renders with `helm template` instead. There is no
+kind test.
 The image is `docker build --target runtime .`; it only runs `kurita --version`.
 
 The checks that run no code from the crate or its dependencies come first: clippy and the tests

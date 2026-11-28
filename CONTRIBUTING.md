@@ -24,7 +24,7 @@ spend time on it.
 
 You need Rust through [rustup](https://rustup.rs), which installs the toolchain pinned in
 `rust-toolchain.toml`. For the full check you also need `cargo-deny`, `cargo-audit`, `gitleaks`,
-`helm`, `jq` and Docker
+`helm`, `jq`, `promtool` and Docker
 ([Set up a development environment and run the checks](docs/how-to/develop.md)). The tests need
 no cluster and no credentials.
 
