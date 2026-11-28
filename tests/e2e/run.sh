@@ -82,7 +82,9 @@ EOF
   # Only now, after a create that succeeded, is the cluster this run's to delete.
   CREATED=1
   require_context
-  seen "cluster: kind node $(k get nodes -o jsonpath='{.items[0].status.nodeInfo.kubeletVersion}')"
+  node=$(k get nodes -o jsonpath='{.items[0].status.nodeInfo.kubeletVersion}')
+  client=$(kubectl version --client -o json | jq -r .clientVersion.gitVersion)
+  seen "cluster: kind node $node, kubectl client $client"
 }
 
 build_images() {
@@ -1123,6 +1125,10 @@ check_lease() {
 
   wait_for 60 leader_ready || fail "the new leader must be ready"
   conflicts0=$(audit_count patch leases "$SYSTEM" 409)
+  # Which replica sends the 409: the audit log's source address against the Pods' addresses.
+  renewer=$(holder)
+  ips=$(k -n "$SYSTEM" get pods -l app.kubernetes.io/name=kurita -o json |
+    jq -c '[.items[] | select(.status.podIP != null) | {(.status.podIP): .metadata.name}] | add')
   old=$(k -n "$SYSTEM" get lease "$LEASE" -o json)
   old_rv=$(jq -r .metadata.resourceVersion <<< "$old")
   jq '{apiVersion, kind, spec: {},
@@ -1133,12 +1139,20 @@ check_lease() {
   new_rv=$(k -n "$SYSTEM" get lease "$LEASE" -o 'jsonpath={.metadata.resourceVersion}')
   conflict() { [ "$(audit_count patch leases "$SYSTEM" 409)" -gt "$conflicts0" ]; }
   wait_for 30 conflict || fail "the old leader's renewal must get 409 on the new Lease"
+  from=$(audit | jq -s -r --argjson ips "$ips" --argjson skip "$conflicts0" '[.[]
+    | select(.objectRef.resource == "leases" and .verb == "patch"
+      and .responseStatus.code == 409)][$skip:]
+    | map($ips[.sourceIPs[0]] // "an address of no kurita Pod (\(.sourceIPs[0]))") | unique
+    | join(", ")')
+  [ "$from" = "$renewer" ] ||
+    fail "the 409 must come from the holder before the delete, $renewer; it came from $from"
   wait_for 60 leader_ready || fail "a replica must lead the new Lease"
   others=$(audit | jq -s -c '[.[] | select(.objectRef.resource == "leases" and .verb == "patch")
     | .responseStatus.code] | group_by(.) | map({code: .[0], n: length})')
   seen "lease: deleted and installed again (resourceVersion $old_rv -> $new_rv, new is" \
-    "$([ "$new_rv" -gt "$old_rv" ] && echo higher || echo 'not higher')); the renewal got 409;" \
-    "a replica leads again; patches by code $others"
+    "$([ "$new_rv" -gt "$old_rv" ] && echo higher || echo 'not higher')); the renewal got 409," \
+    "sent from the holder before the delete (by its Pod's address); a replica leads again;" \
+    "patches by code $others"
   install_kurita --reuse-values --set replicaCount=1
 }
 
