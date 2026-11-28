@@ -1,25 +1,27 @@
 # The `Proposed` Event
 
-The core Event kurita would write after the create of a Remediation that proposes something, so
+The core Event kurita writes after the create of a Remediation that proposes something, so
 that a person who runs `kubectl describe` or `kubectl get events` sees the proposal, as of
 2026-11-25. The design is [0008](../adr/0008-contract-with-kausa.md) point 10, with the fixed
 command of each `inspect.what` that point 2 places in the reference; what a proposal shows is
 [0006](../adr/0006-security-model-and-action-catalog.md) point 8. 0008 is `proposed`, not
 accepted, and where this page and 0008 differ, 0008 holds.
 
-**Nothing runs any of this.** The code is `src/remediation/event.rs`, part of the record's
-library, which the binary does not call: it makes the body of the Event's create from the body of
-the Remediation's create, and sends nothing. The create request, and what the writer does with its
-answer, come with the wiring, which no release has before 0008 is accepted.
+The code is `src/remediation/event.rs`, part of the record's library: it makes the body of the
+Event's create from the body of the Remediation's create, and sends nothing. `kurita run` sends
+it once the Remediation's create answered `Created`, after asking the term again, and counts its
+answer ([The loop](loop.md#the-order-of-a-term)); it is never sent again. No release ships it
+before 0008 is accepted.
 
 ## The functions
 
 - `remediation::proposed_event(record, time)`: from the JSON body that `record` returns for a
   Remediation's create, and the `Time` the caller passes, the JSON body of the Event's create, or
   `None`. It reads no clock: `time` is the caller's, the time of the Remediation's successful
-  create in the wiring. The input is the body kurita sent, which the caller still holds when the
-  create answers, not the object the API server stores: a Remediation read back from the API
-  server, with its `uid`, `resourceVersion`, `managedFields` or `status`, gets no Event.
+  create, the wall clock once that create answered, in the loop. The input is the body kurita sent,
+  which the caller still holds when the create answers, not the object the API server stores: a
+  Remediation read back from the API server, with its `uid`, `resourceVersion`, `managedFields` or
+  `status`, gets no Event.
 - `remediation::event_name(incident)`: the Event's name for the record of an Incident (below).
 
 The function parses the record again, strictly, rather than trusting it: the keys at each level
@@ -382,7 +384,7 @@ and that section, never from an Event.
 
 - **Nothing here ran against an API server.** The fields, the validation path and the kubectl
   behaviour above are read in the Kubernetes source at v1.34.0, not run. Test: the chart's kind
-  test, once the wiring exists, creates the Event of each action with kurita's service account,
+  test creates the Event of each action with kurita's service account,
   which has `create` on core Events only, and checks the `201`, the `409` of a second create,
   `kubectl describe` of the target, and `kubectl get events`.
 - **That each command works as written,** in a POSIX shell with the `kubectl` of the supported

@@ -3,8 +3,8 @@
 How the one replica that proposes is elected, on one Lease, as of 2026-11-25:
 [0006](../adr/0006-security-model-and-action-catalog.md) point 10 adopts kausa's election
 (kausa's ADR 0019), and kurita's follows it. The code is `src/leader/`; its tests pin everything
-listed here. **Nothing runs the election yet:** the binary does not call it, and no release wires
-it before [0008](../adr/0008-contract-with-kausa.md) is accepted.
+listed here. `kurita run` runs it ([The loop](loop.md)); no release ships it before
+[0008](../adr/0008-contract-with-kausa.md) is accepted.
 
 ## The Lease
 
@@ -119,7 +119,7 @@ The metrics are those of [Metrics and logs](metrics-and-logs.md), as 0008 point 
 `/readyz` answers `standby` once a standby's read has left it a standby (a wait, or a conflict on
 its acquire), and `ready` while it is ready and holds the Lease. A refused or failed read never
 makes the replica ready. The election does not mark a replica ready when it takes the Lease at its
-first read: the loop that runs it does, once its own start is done.
+first read: the loop does, on every acquire, its own start being done by then.
 
 Every line names the Lease by the flag's value, `"lease":"<namespace>/<name>"`, and carries
 nothing read from the Lease:
@@ -154,13 +154,14 @@ that hostile text in a Lease or an answer never reaches the log.
 
 ## How the loop runs it
 
-The loop that will run the election, not written yet, calls it in this order:
+The loop (`src/run/driver.rs`, [The loop](loop.md)) calls it in this order:
 
 1. A closed term (`Term::closed()`); `kurita_leader` starts at 0.
 2. `Election::standby(&term)`, until it returns the Lease taken.
 3. `Election::hold(acquired, &term)`, while the replica acts; `Term::holds()` before every write.
 4. Back to 2 when `hold` returns why it lost the Lease.
-5. At shutdown: stop the writes, then `Election::release(&term)`.
+5. At shutdown: stop the writes, drop the standby or the renewals, then
+   `Election::release(&term)`.
 
 `standby` and `hold` return an `Err` only when the log cannot be written or the wall clock is out
 of range. The term is then left as it is and ends by its own clock; the caller stops writing. The

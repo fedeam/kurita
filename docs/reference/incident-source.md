@@ -1,16 +1,17 @@
 # The Incident source
 
-How kurita would read kausa's Incidents from the cluster, as of 2026-11-25: the two requests, the
+How kurita reads kausa's Incidents from the cluster, as of 2026-11-25: the two requests, the
 bounds with their sources, the states of a stream, the events the loop gets, and the queue. The
 design is [0008](../adr/0008-contract-with-kausa.md) points 1, 7 and 9, `proposed`, not accepted;
 where this page and 0008 differ, 0008 holds. Each Incident read goes through the parse of
 [Reading incidents](reading-incidents.md).
 
-**Nothing runs any of this.** The code is a library, `src/source/`, that the binary does not call:
-it lists and watches when a caller polls it, and nothing polls it yet. It counts nothing, logs
-nothing and decides nothing about an Incident's age, the cap or a claimed name: it hands closed
-events to the loop, which no release has before 0008 is accepted. Nothing here ran against an API
-server: the tests feed a fake one, a function behind the Kubernetes client with no socket.
+The code is a library, `src/source/`, that `kurita run` polls once a term's list gave its ledger
+([The loop](loop.md#the-order-of-a-term)): it lists and watches only while polled. It counts
+nothing, logs nothing and decides nothing about an Incident's age, the cap or a claimed name: it
+hands closed events to the loop, which counts and logs them. No release ships it before 0008 is
+accepted. Nothing here ran against an API server: the tests feed a fake one, a function behind
+the Kubernetes client with no socket.
 
 ## The requests
 
@@ -159,12 +160,12 @@ bounded too: a stream reads at most one line or item before its event is handed 
 
 ## Cancel safety
 
-The loop is to poll `next` in one `select!` beside a decision, and drop its future whenever
-another branch wins. `next`'s future holds nothing: the request being sent, the body, the frame
-and how much of it is read, the timer, every byte of a partial line or item, and every event not
-yet handed out live in the `Source`. Dropping the future at any poll, between two frames, in the
-middle of a line, between two pages or during a wait, loses nothing and sends nothing twice. The
-source spawns no task.
+The loop polls `next` in one `select!` beside its timers (`Take::All`), and beside a decision's
+reads and writes (`Take::NoIncident`), and drops its future whenever another branch wins. `next`'s
+future holds nothing: the request being sent, the body, the frame and how much of it is read, the
+timer, every byte of a partial line or item, and every event not yet handed out live in the
+`Source`. Dropping the future at any poll, between two frames, in the middle of a line, between two
+pages or during a wait, loses nothing and sends nothing twice. The source spawns no task.
 
 Two tests show it: `dropping_the_future_after_each_poll_changes_nothing` runs every script of the
 fake API server with the future dropped after each single poll, and

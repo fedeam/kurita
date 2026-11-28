@@ -2,9 +2,9 @@
 
 What the live reads of one incident request from the Kubernetes API, in which order, with which
 bounds, and what each answer becomes for the decision core, as of 2026-11-24. The code is
-`src/live_reads/`; its `tests` module pins every request listed here. **Nothing runs these reads
-yet:** the binary does not call them, and no release wires them before
-[0008](../adr/0008-contract-with-kausa.md) is accepted.
+`src/live_reads/`; its `tests` module pins every request listed here. `kurita run` makes them
+for each Incident it decides, within the loop's order ([The loop](loop.md#the-order-of-a-term));
+no release ships them before [0008](../adr/0008-contract-with-kausa.md) is accepted.
 
 `live_reads::read` takes one typed incident, the names the incident carries (`Names`: the object,
 the sample Pod, the object `regarding` names, which the Incident parse gives:
@@ -43,7 +43,7 @@ to the fake API server (when the test reads the requests and when the fake is dr
 verb, the resource, the namespace and the name of each request.
 
 The requests kurita sends about its own record, the Remediation, and the `Proposed` Event (a
-list, two creates and a delete, which nothing runs either) are in the table of
+list, two creates and a delete) are in the table of
 [The Remediation resource](remediation-resource.md#the-requests); with the ones above, the list
 and the watch of kausa's Incidents ([The Incident source](incident-source.md#the-requests)) and
 the leader election's on its Lease ([Leader election](leader-election.md)), they are every request

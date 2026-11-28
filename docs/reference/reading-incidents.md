@@ -8,12 +8,12 @@ Remediation that only kurita writes, whose create is the claim](../adr/0008-cont
 point 1, and the schema it copies is kausa's ADR 0028, point 2; both are `proposed`, not
 accepted, and where this page and 0008 differ, 0008 holds.
 
-**Nothing runs any of this.** The code is a library, `src/incidents/`, that the binary does not
-call: it parses one Incident as a watch or a list delivers it, and decides which ignored Incidents
-are logged, but it watches nothing, logs nothing and counts nothing. The list and the watch that
-feed it, with their requests, are [The Incident source](incident-source.md), which nothing runs
-either; the counters and the log lines come with the wiring, which no release has before 0008 is
-accepted. The parse was
+The code is a library, `src/incidents/`, that `kurita run` calls through
+[The Incident source](incident-source.md), the list and the watch that feed it: it parses one
+Incident as a watch or a list delivers it, and decides which ignored Incidents are logged, but it
+watches nothing, logs nothing and counts nothing; the loop counts and logs
+([The loop](loop.md#metrics-per-event)). No release ships it before 0008 is accepted. The parse
+was
 checked against the text of kausa's ADR 0028 and kausa's code at commit `25e048d`, not against an
 Incident kausa wrote: kausa's Incident is being written at the same time.
 
@@ -165,13 +165,13 @@ The names 0008 proposes, fixed here with the code (`src/incidents/mod.rs`):
 | `kurita_incident_source_ready` | gauge, 0 while the Incident resource is not installed | :653-654 |
 | `kausa's Incident resource is not installed: install kausa with incidents.enabled=true` | the log line while it is not installed | :652-653 |
 
-**Two more values of `reason`, which the loop supplies later.** 0008 counts two skips in point
+**Two more values of `reason`, which the loop supplies.** 0008 counts two skips in point
 1's counter with their own reason: an Incident 6 hours old or more (point 3, :377-380) and one met
 while the count of Remediations is at the cap (point 8, :579-581). They come from the ledger's
 `Skip::TooOld` and `Skip::AtCap` in `src/remediation/ledger.rs`, not from the parse, so they are
 not in `Ignored`: they are the constants `TOO_OLD_LABEL` (`too-old`) and `AT_CAP_LABEL`
-(`at-cap`), and a test checks that they differ from every label above. The loop that wires the
-parse to the ledger counts them.
+(`at-cap`), and a test checks that they differ from every label above. The loop counts them, from
+the ledger's `Skip`.
 
 ## The log rate
 
@@ -241,5 +241,8 @@ Where 0008 and 0028 leave a choice, the parse takes one:
   against kausa's list at a newer commit would find it.
 - **How the API server writes integers.** The parse reads JSON integers only; that the API server
   writes `podsSeen`, `exitCode` and the revisions as integers, never as `1.0`, was not checked.
-- **The metric names and the log.** They are constants with no registry and no logger behind them
-  yet; the wiring uses them.
+- **The counter of skipped fields.** `kurita_incident_fields_skipped_total` is a constant here,
+  but the registry of [Metrics and logs](metrics-and-logs.md) has no such series and 0008 point
+  12 does not list it: the loop gets each Incident's count of skipped fields and counts it
+  nowhere yet, though 0008 point 1 says a field kurita does not know is skipped and counted.
+  The other names are the registry's and the log's.

@@ -6,12 +6,11 @@ Incident that only kausa writes, and record every outcome in an immutable Remedi
 kurita writes, whose create is the claim](../adr/0008-contract-with-kausa.md), points 2, 3 and 8;
 0008 is `proposed`, not accepted, and where this page and 0008 differ, 0008 holds.
 
-**Nothing runs any of this.** The code is two libraries that the binary does not call:
-`src/remediation/` makes the create body, checks it, counts the budget and selects what to
-delete, but sends no request; `src/record_requests/` sends the list, create and delete requests
-and the `Proposed` Event's create ([The requests](#the-requests)), but nothing calls it. The loop
-that runs them comes with the wiring, which no release has before 0008 is accepted. There is no
-chart yet: the schema is a file that the chart will include,
+The code is two libraries that `kurita run` calls ([The loop](loop.md)): `src/remediation/`
+makes the create body, checks it, counts the budget and selects what to delete, but sends no
+request; `src/record_requests/` sends the list, create and delete requests and the `Proposed`
+Event's create ([The requests](#the-requests)). No release ships them before 0008 is accepted.
+There is no chart yet: the schema is a file that the chart will include,
 `charts/kurita/files/remediation-schema.json`; the CRD template comes with the chart.
 
 ## The resource
@@ -164,17 +163,17 @@ pair. It compares nothing else: the core's `Incident` carries no name, so that t
 is the Incident's object's is the caller's to hold.
 
 What the types do not enforce: two walks of the same list (`ListReader` or `Ledger::from_list`)
-give two independent ledgers, each with its own slot, as a clone would. The wiring builds one
+give two independent ledgers, each with its own slot, as a clone would. The loop builds one
 ledger per term, after it holds the Lease, and decides only through it.
 
 ## The ledger
 
 A `ListReader` walks one list of Remediations, made at the start of the holder's term, one item
-at a time (`read`), so the wiring can read the list page by page and drop each page once read;
+at a time (`read`), so the loop can read the list page by page and drop each page once read;
 the pages come from the network, so the walk is fed, not an iterator over the whole list. When
 the last page is read, `complete` gives the `Ledger` or, without one, `Unledgered`: why
 (`NoLedger`) and the sweep's selection from a list too long (below). When a page fails or the
-wiring stops early, `incomplete` gives `NoLedger::Incomplete`. `Ledger::from_list` and
+list stops early, `incomplete` gives `NoLedger::Incomplete`. `Ledger::from_list` and
 `sweep_too_long` are the same walk over a list held whole. The walk reads items into compact
 entries: the namespace, name and `creationTimestamp`, which the API server
 sets, are required; the action, fingerprint, UID and `resourceVersion` are read leniently. During
@@ -258,7 +257,7 @@ about 3.6 MiB, 0.18% of 2 GiB. A walk that also gathers `sweep_by_age`'s selecti
 for a list that turns out to give no ledger, holds at most 2,560,000 + 1,152,000 = 3,712,000, and
 a list that gave none at most 512,000 + 1,440,000. The bound is computed, not measured; a test
 pins one entry's, one candidate's and one delete's size against `ENTRY_BYTES` and
-`DELETION_BYTES`, and the totals. One page of the list the wiring reads is not counted here (see
+`DELETION_BYTES`, and the totals. One page of the list the loop reads is not counted here (see
 "Not verified").
 
 ### When there is no ledger
@@ -293,13 +292,13 @@ never selects it.
 `remediations.days` old or more that carry their namespace, name, `creationTimestamp`, UID and
 `resourceVersion`, at most 2,000. Never "the oldest", which needs the whole view. From a list too
 long, it and `sweep_too_long` can select the same record; the second delete finds it gone. It
-looks at each item alone, so the wiring can call it on each page and stop at 2,000 in all; a test
+looks at each item alone, so the loop can call it on each page and stop at 2,000 in all; a test
 checks that page by page it selects what it selects from the whole list.
 
 ## The requests
 
 The requests kurita sends about its record and the `Proposed` Event, from `src/record_requests/`
-(`RecordClient`). **As of 2026-11-25 nothing runs them:** the binary does not call the module.
+(`RecordClient`), which `kurita run` sends ([The loop](loop.md)).
 With the live reads' requests ([Live reads](live-reads.md#permissions)), the list and the watch of
 kausa's Incidents ([The Incident source](incident-source.md#the-requests)) and the leader
 election's ([Leader election](leader-election.md)), these are every request of v0.1. The list's and
@@ -340,8 +339,8 @@ The bounds:
 - **A list of more than 20,000 records** ends after the page that passes the record bound,
   incomplete: no ledger, no `sweep_too_long`, and only the sweep by age, from the records read,
   the first in the list's order (see "What a writer of Remediations can stop"). A full list takes
-  at most 4,032 pages of 10 s, 40,320 s, about 11.2 hours; how a term bounds that is the loop's
-  to settle.
+  at most 4,032 pages of 10 s, 40,320 s, about 11.2 hours. The loop does not bound it by time:
+  the list is dropped when the term ends ([The loop](loop.md#dropped-futures)).
 - **A listed scope with no namespace** ends incomplete, with no request: nothing read gives no
   ledger. Only `RunConfig` checks that a list names at least one namespace, and `Namespaces` can
   be built without it.
@@ -357,10 +356,12 @@ The bounds:
 - **What reaches a returned value:** of every answer, only the created object's ledger fields
   (`CreateAnswer::Created`); a status code reaches `DeleteResult::Other`. The tests check that no
   other text of an answer does, a hostile one included.
-- **The order the loop calls them in:** at the start of a term, holding the Lease, `list` with a
-  new `ListReader`. For each Incident: `Ledger::reserve`, `Slot::decide`, `Term::holds`, `create`,
-  then `Create::commit` with `CreateAnswer::result`; only on `Created`, the Event built from
-  `Create::body`, `Term::holds` and `create_event`. For the sweep, for each `Deletion`:
+- **The order the loop calls them in** ([The loop](loop.md#the-order-of-a-term)): at the start
+  of a term, holding the Lease, `list` with a new `ListReader`, then `Ledger::sweep`. For each
+  Incident: `decidable`, `Ledger::is_claimed`, the context, `Ledger::reserve`, the live reads,
+  `Slot::decide`, `Term::holds`, `create`, then `Create::commit` with `CreateAnswer::result`;
+  only on `Created` and for a proposal, the Event built from `Create::body` at the wall clock,
+  `Term::holds` and `create_event`. For the sweep, for each `Deletion`:
   `Term::holds`, `delete`, and `Ledger::deleted` only on `Deleted`, since during a term the ledger
   counts the list and kurita's own deletes, and others' count from the next term's list (0008
   point 8): a `NotFound`, a `PreconditionFailed` or an unknown answer keeps the record counted,
@@ -388,8 +389,8 @@ make kurita stop deciding, in every namespace, in three ways. kausa still notifi
   between passes, and L has no bound but a ResourceQuota (below). Those passes delete records of
   any namespace younger than `remediations.days`: with the eviction at the cap, the only deletes
   of such records (0008 point 8). A writer that keeps more than 2,000 records younger than 6
-  hours, one every 10.8 seconds, holds it for as long as it goes on. How often a pass lists is
-  the wiring's (0008, "Not verified").
+  hours, one every 10.8 seconds, holds it for as long as it goes on. A pass that gives no ledger
+  lists again 60 s (`LIST_RETRY`) after its deletes ([The loop](loop.md)).
 - **A list over 20,000,** a case of the one above: it ends at its record bound, incomplete
   ([The requests](#the-requests)): no `sweep_too_long`, only the sweep by age, at most 2,000
   records `remediations.days` old or more a pass, from the records read. Those are the first in
@@ -472,9 +473,10 @@ count every namespace, so it bounds neither by itself (0008's trust statement; n
   early. A clock behind makes them look younger: they count longer and are swept later, an
   Incident stays decidable past 6 hours by up to the skew, and a record dated after `now` counts
   in every window and is never swept until `now` passes it. kurita's own creates within a term
-  are on the safe side either way (above). The library takes `now` as an argument: where it comes
-  from, and whether the skew against the API server is checked, is the wiring's to settle.
-- **The page the wiring holds.** A `ListReader` takes one item at a time, and the list's request
+  are on the safe side either way (above). The library takes `now` as an argument: the loop
+  gives it the wall clock, read once per list, per sweep and per Incident, and checks no skew
+  against the API server.
+- **The page the loop holds.** A `ListReader` takes one item at a time, and the list's request
   reads one page of at most 5 items under a cap of 8 MiB, each item reduced to the ledger's
   fields where it is parsed ([The requests](#the-requests)); the memory above excludes that
   page. That a Remediation's JSON in a page is no larger than the 1.5 MiB etcd stores by default
@@ -498,18 +500,20 @@ count every namespace, so it bounds neither by itself (0008's trust statement; n
   remains.
 - **The forms of the URLs:** the list's leading empty pair (`?&limit=5`, the live reads' H4) and
   the delete's empty query (a `?` with no pair). Test: send both to an API server in kind.
-- **The interval between passes** while the list is over 2,000, and so how long the silence of
-  "What a writer of Remediations can stop" lasts in time, is the wiring's to settle (0008, "Not
-  verified").
+- **The interval between passes** while the list is over 2,000: the loop lists again 60 s
+  (`LIST_RETRY`) after a pass's deletes, so the silence of "What a writer of Remediations can
+  stop" lasts that plus each list and its deletes, a pass; tested with scripted answers, not
+  measured in kind (0008, "Not verified").
 - **The context of a decision that names no object.** For `none`, `needs-human`,
   `raise-memory-limit` and `set-image-pull-policy` the `Decision` carries neither namespace nor
   object, so the mapping cannot tell a context built for another Incident; it asks only for an
   `apps/v1` Deployment with a UID. `Slot::decide` compares the Incident's namespace, its object's
   kind and its object's UID with the context's; the core's `Incident` carries no name or
   fingerprint to compare, and with no UID on either side only the namespace and the kind are
-  compared. The wiring must build the context from the Incident it decides.
+  compared. The loop builds the context from the Incident it decides.
 - **One ledger per term.** Nothing stops a caller from building two ledgers from one list (see
-  the writer's rules); the wiring builds one per term, after it holds the Lease.
+  the writer's rules); the loop builds one per term, after it holds the Lease, and drops it with
+  the term.
 - **A record dated far in the future.** It counts in every window for ever and is never swept.
   Only an API server that lies, or one whose clock is far ahead, can produce it; `future_dated`
   gives how many the ledger holds.
