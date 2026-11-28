@@ -38,7 +38,11 @@ fn every_counter() -> Vec<Counter> {
     all.extend(EventOutcome::ALL.iter().map(|v| Counter::EventsCreated(*v)));
     all.extend(Role::ALL.iter().map(|v| Counter::LeadershipChanges(*v)));
     all.extend(LeaseCall::ALL.iter().map(|v| Counter::LeaseErrors(*v)));
-    all.extend([Counter::WatchRelists, Counter::WatchRestarts]);
+    all.extend([
+        Counter::WatchRelists,
+        Counter::WatchRestarts,
+        Counter::IncidentFieldsSkipped,
+    ]);
     all
 }
 
@@ -62,6 +66,7 @@ fn sample() -> Metrics {
     m.inc(Counter::LeadershipChanges(Role::Leader));
     m.inc(Counter::LeaseErrors(LeaseCall::Patch));
     m.inc(Counter::WatchRestarts);
+    m.add(Counter::IncidentFieldsSkipped, 2);
     m.set_leading(true);
     m.set_flag(Flag::IncidentSourceReady, true);
     m.set_flag(Flag::LedgerReady, true);

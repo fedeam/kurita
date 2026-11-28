@@ -258,6 +258,8 @@ impl<A: Api, H: Hold, W: Write> Work<'_, A, H, W> {
                 }
                 Step::Relog => self.relog(&mut side)?,
                 Step::Event(Event::Incident(parsed)) => {
+                    let skipped = u64::try_from(parsed.skipped).unwrap_or(u64::MAX);
+                    self.metrics.add(Counter::IncidentFieldsSkipped, skipped);
                     self.decide(&mut ledger, &mut side, &parsed).await?;
                 }
                 Step::Event(event) => self.notice(&mut side, event)?,

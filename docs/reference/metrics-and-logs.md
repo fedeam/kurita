@@ -30,6 +30,7 @@ counters and gauges whose values are constants of those lists.
 | `kurita_lease_errors_total` | `call`: `get`, `patch` | Failed calls on the Lease; conflicts are not errors |
 | `kurita_watch_relists_total` | none | Lists of the Incidents after the first of a term (0008 bar 4), but the list after a wait for `404` or `403` |
 | `kurita_watch_restarts_total` | none | Watches of the Incidents started again after one failed: an error, a refusal or an early end, not the renewal at a watch's timeout or at its lifetime of 330 s (bar 4) |
+| `kurita_incident_fields_skipped_total` | none | Fields of `spec` kurita does not know, skipped by the Incident parse, summed over the Incidents the source hands to the loop, decided or not (0008 point 1, [Reading incidents](reading-incidents.md#unknown-fields)) |
 
 A counter saturates at 2^64 − 1.
 

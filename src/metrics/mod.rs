@@ -21,7 +21,7 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-use crate::incidents::Reason;
+use crate::incidents::{Reason, SKIPPED_FIELDS_METRIC};
 use crate::remediation::{Action, CreateResult, Skip};
 
 /// Whether a family only goes up or is set.
@@ -94,7 +94,7 @@ pub const ACTION_IDS: [&str; 7] = [
 ];
 
 /// Every family, in the order rendered: the counters, then the gauges.
-pub const FAMILIES: [Family; 15] = [
+pub const FAMILIES: [Family; 16] = [
     Family {
         name: "kurita_incidents_ignored_total",
         help: "Incidents set aside without a decision, by `reason`.",
@@ -180,6 +180,12 @@ pub const FAMILIES: [Family; 15] = [
     Family {
         name: "kurita_watch_restarts_total",
         help: "Watches of the Incidents started again after one failed.",
+        kind: Kind::Counter,
+        label: None,
+    },
+    Family {
+        name: "kurita_incident_fields_skipped_total",
+        help: "Fields of an Incident's spec kurita does not know, skipped by the parse.",
         kind: Kind::Counter,
         label: None,
     },
@@ -383,6 +389,8 @@ pub enum Counter {
     WatchRelists,
     /// `kurita_watch_restarts_total`.
     WatchRestarts,
+    /// `kurita_incident_fields_skipped_total` (ADR 0008 point 1).
+    IncidentFieldsSkipped,
 }
 
 impl Counter {
@@ -410,6 +418,7 @@ impl Counter {
             Counter::LeaseErrors(c) => ("kurita_lease_errors_total", Some(c.id())),
             Counter::WatchRelists => ("kurita_watch_relists_total", None),
             Counter::WatchRestarts => ("kurita_watch_restarts_total", None),
+            Counter::IncidentFieldsSkipped => (SKIPPED_FIELDS_METRIC, None),
         }
     }
 }

@@ -176,6 +176,7 @@ sooner, on kurita's side.
 | A `Proposed` Event answered | `kurita_events_created_total{result}`: `created`, `exists`, `failed` |
 | An Incident the source set aside | `kurita_incidents_ignored_total{reason}`, by the parse's reason or `too-large` |
 | A relist, a watch restarted | `kurita_watch_relists_total`, `kurita_watch_restarts_total` |
+| An Incident handed over, before its checks | `kurita_incident_fields_skipped_total`, by its count of unknown fields of `spec` |
 | The source's state | `kurita_incident_source_ready`: 1 when ready |
 
 A fingerprint that differs, a record that cannot be written and a create dropped unsent move no

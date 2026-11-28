@@ -243,6 +243,26 @@ async fn already_exists_claims_the_name_and_sends_no_event() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_unknown_fields_of_every_incident_handed_over_are_counted() {
+    let setup = Setup::new(NOW);
+    let mut value = incident(7);
+    value["spec"]["severity"] = Value::from("high");
+    value["spec"]["facts"]["restarts"] = Value::from(3);
+    let parsed = crate::incidents::parse(&value).expect("a good Incident");
+    assert_eq!(parsed.skipped, 2);
+    // The second is claimed and decides nothing: its fields are counted all the same.
+    let feed = [
+        Event::Incident(Box::new(parsed.clone())),
+        Event::Relisted,
+        Event::Incident(Box::new(parsed)),
+    ];
+    assert!(setup.run(Feed::of(feed), SECOND).await.is_none());
+    assert_eq!(setup.fake.count("create "), 1);
+    assert_eq!(skipped(&setup, "claimed"), 1);
+    assert_eq!(setup.value("kurita_incident_fields_skipped_total"), 4);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_created_record_without_a_proposal_sends_no_event() {
     for (reading, action) in [(needs_human(), "needs-human"), (not_failed(), "none")] {
         let setup = Setup::new(NOW);
@@ -630,7 +650,7 @@ fn the_incident_fixture_is_a_good_d008() {
 }
 
 /// Every family and the test that shows the event that moves it.
-const FAMILY_EVENTS: [(&str, &str); 15] = [
+const FAMILY_EVENTS: [(&str, &str); 16] = [
     (
         "kurita_incidents_ignored_total",
         "term::the_source_events_are_counted_and_logged_at_their_rates, \
@@ -676,6 +696,10 @@ const FAMILY_EVENTS: [(&str, &str); 15] = [
     (
         "kurita_watch_restarts_total",
         "term::the_source_events_are_counted_and_logged_at_their_rates",
+    ),
+    (
+        "kurita_incident_fields_skipped_total",
+        "term::the_unknown_fields_of_every_incident_handed_over_are_counted",
     ),
     (
         "kurita_leader",

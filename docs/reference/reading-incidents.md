@@ -138,7 +138,9 @@ A key the parse does not know inside `spec` is skipped and counted in `Parsed::s
 kausa can add fields within `v1alpha1` (0008:223-224, 0028:273). It is counted at every level of
 `spec`: `spec`, `object`, `facts`, `sample`, `sample.pod`, `sample.controller`, `deployment` and
 `regarding`. Keys at the root and in `metadata` are neither read nor counted. An ignored Incident
-counts none.
+counts none. The loop adds each Incident's count to `kurita_incident_fields_skipped_total` when
+the source hands it over, before the age and claim checks, so an Incident that decides nothing
+counts its fields too.
 
 ## The reasons
 
@@ -171,7 +173,8 @@ while the count of Remediations is at the cap (point 8, :579-581). They come fro
 `Skip::TooOld` and `Skip::AtCap` in `src/remediation/ledger.rs`, not from the parse, so they are
 not in `Ignored`: they are the constants `TOO_OLD_LABEL` (`too-old`) and `AT_CAP_LABEL`
 (`at-cap`), and a test checks that they differ from every label above. The loop counts them, from
-the ledger's `Skip`.
+the ledger's `Skip`. The four names in the table are the registry's and the log's ([Metrics and
+logs](metrics-and-logs.md)).
 
 ## The log rate
 
@@ -241,8 +244,3 @@ Where 0008 and 0028 leave a choice, the parse takes one:
   against kausa's list at a newer commit would find it.
 - **How the API server writes integers.** The parse reads JSON integers only; that the API server
   writes `podsSeen`, `exitCode` and the revisions as integers, never as `1.0`, was not checked.
-- **The counter of skipped fields.** `kurita_incident_fields_skipped_total` is a constant here,
-  but the registry of [Metrics and logs](metrics-and-logs.md) has no such series and 0008 point
-  12 does not list it: the loop gets each Incident's count of skipped fields and counts it
-  nowhere yet, though 0008 point 1 says a field kurita does not know is skipped and counted.
-  The other names are the registry's and the log's.

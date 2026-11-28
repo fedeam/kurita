@@ -749,6 +749,8 @@ answer within 2 seconds. The reference page "Metrics and logs" fixes the names b
 - `kurita_leader`, `kurita_leadership_changes_total{to}`, `kurita_lease_errors_total{call}`: the
   Lease, as kausa's.
 - `kurita_watch_relists_total`, `kurita_watch_restarts_total`: bar 4's relists and restarts.
+- `kurita_incident_fields_skipped_total`: point 1's count of the unknown fields of `spec`, summed
+  over the Incidents the source hands over.
 - `kurita_incident_source_ready` (point 9), `kurita_ledger_ready` (the term's list gave a ledger,
   point 8), `kurita_remediations_listed` (the cap's count) and `kurita_remediations_future`
   (records dated after the list, point 8).

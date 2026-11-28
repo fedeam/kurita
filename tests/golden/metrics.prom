@@ -51,6 +51,9 @@ kurita_watch_relists_total 0
 # HELP kurita_watch_restarts_total Watches of the Incidents started again after one failed.
 # TYPE kurita_watch_restarts_total counter
 kurita_watch_restarts_total 1
+# HELP kurita_incident_fields_skipped_total Fields of an Incident's spec kurita does not know, skipped by the parse.
+# TYPE kurita_incident_fields_skipped_total counter
+kurita_incident_fields_skipped_total 2
 # HELP kurita_leader 1 while this process holds the Lease and acts, 0 on standby.
 # TYPE kurita_leader gauge
 kurita_leader 1
