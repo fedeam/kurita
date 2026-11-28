@@ -2,7 +2,8 @@
 //! loopback port (plain HTTP, threads of the standard library), `POD_NAME`, and a SIGTERM. The
 //! Lease is free, the Remediations list is empty and kausa's Incident resource is not installed:
 //! the process takes the Lease, lists, and on the signal releases the Lease and exits `0` within
-//! its bound. A usage error exits `2` without a request.
+//! its bound. A usage error exits `2`, and an address already in use exits `1` at `bind`, both
+//! without a request.
 //!
 //! No cluster and no network but loopback. The environment that would point the client elsewhere
 //! (`KUBERNETES_SERVICE_HOST`, the proxies) is removed from the child's.
@@ -291,4 +292,36 @@ fn a_usage_error_exits_two_without_a_request() {
     assert!(output.stdout.is_empty());
     assert!(String::from_utf8_lossy(&output.stderr).starts_with("error: "));
     assert!(state.lock().unwrap().seen.is_empty());
+}
+
+#[test]
+fn an_address_in_use_cannot_start_and_sends_no_request() {
+    let (server, state) = serve();
+    let config = kubeconfig(&server, "bind");
+    let taken = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = taken.local_addr().unwrap().to_string();
+    let output = kurita(
+        &[
+            "run",
+            "--leader-lease",
+            "kurita/kurita-leader",
+            "--metrics-address",
+            &address,
+        ],
+        &config,
+    )
+    .output()
+    .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let lines: Vec<Value> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("one JSON object per line"))
+        .collect();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_eq!(lines[0]["level"], "error");
+    assert_eq!(lines[0]["msg"], "kurita cannot start");
+    assert_eq!(lines[0]["step"], "bind");
+    assert!(output.stderr.is_empty());
+    assert!(state.lock().unwrap().seen.is_empty());
+    drop(taken);
 }
