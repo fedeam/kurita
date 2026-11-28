@@ -446,8 +446,11 @@ check_gitops() {
     "$(jq -r .spec.action <<< "$r"), Event yes"
 }
 
-# A forged Detected Event, with no Incident: nothing.
+# A forged Detected Event, with no Incident, about a Deployment that does crash-loop: nothing.
+# kurita reads no Event at all: its service account gets, lists and watches none, anywhere.
 check_forged() {
+  crashloop "$FORGED" web app '{}' '{}' '{}'
+  wait_for 120 crashlooping "$FORGED" web || fail "the Pod of web in $FORGED must crash-loop"
   now=$(iso "$(date +%s)")
   jq -n --arg ns "$FORGED" --arg now "$now" '{apiVersion: "v1", kind: "Event",
     metadata: {name: "web.forged", namespace: $ns},
@@ -461,7 +464,16 @@ check_forged() {
   n=$(audit | jq -s --arg n "$FORGED" '[.[] | select(.objectRef.namespace == $n
     and .verb != "list" and .verb != "watch")] | length')
   [ "$n" = 0 ] || fail "kurita must send no request about the forged Event, sent $n"
-  seen "forged Detected Event: records 0, events 0, kurita requests in the namespace 0"
+  # The audit log holds kurita's requests, so the count of its reads of Events below means
+  # something: its lists of Incidents are there.
+  listed=$(audit | jq -s '[.[] | select(.verb == "list" and .objectRef.resource == "incidents")]
+    | length')
+  [ "$listed" -gt 0 ] || fail "the audit log must hold kurita's lists of Incidents"
+  reads=$(audit | jq -s '[.[] | select(.objectRef.resource == "events"
+    and (.verb == "get" or .verb == "list" or .verb == "watch"))] | length')
+  [ "$reads" -eq 0 ] || fail "kurita's service account must read no Event, it sent $reads reads"
+  seen "forged Detected Event about a crash-looping Deployment: records 0, events 0, kurita" \
+    "requests in the namespace 0; its reads of Events anywhere 0 (its lists of Incidents $listed)"
 }
 
 # Hostile strings in the Incident's metadata, the Pod's annotations and labels and its container's
@@ -536,7 +548,14 @@ check_quota() {
     | {code: .responseStatus.code, reason: (.responseStatus.reason // null),
        body: ((.responseObject // {}) | {kind, reason, code})}]')
   [ "$(jq -r '.[0].code' <<< "$answer")" = 403 ] || fail "kurita's create must get 403"
-  line=$(log_lines 'remediation create' | jq -c 'del(.ts)' | tail -n 1)
+  line=$(log_lines 'remediation create' | jq -c --arg n "$QUOTA" 'select(.namespace == $n)
+    | del(.ts)' | tail -n 1)
+  jq -e '.result == "unknown"' <<< "${line:-null}" > /dev/null ||
+    fail "kurita's log must say result unknown for the refused create, it says: ${line:-nothing}"
+  unknown_up() {
+    [ "$(lmetric 'kurita_remediation_creates_total{result="unknown"}')" -eq $((unknown0 + 1)) ]
+  }
+  wait_for 30 unknown_up || fail "the unknown count must rise by one, from $unknown0"
   seen "quota, kurita's create: $answer"
   seen "quota, kurita's log: $line"
   seen "quota, kurita's counts: creates created $created0 -> $(lmetric \
@@ -619,7 +638,8 @@ check_writes() {
     fail "a change of spec must be refused"
   fi
   grep -qF 'spec is immutable' <<< "$out" || fail "a change of spec must be refused as immutable"
-  seen "writes, CEL: ${#CEL_SHAPES[@]} rules broken, each 422 with its message; shapes" \
+  seen "writes, CEL: ${#CEL_SHAPES[@]} creates that each break one rule, each 422 with its" \
+    "message; shapes" \
     "$(printf '%s\n' "${CEL_SHAPES[@]}" | sort -u | paste -sd ' ' -); spec change refused" \
     "'spec is immutable'"
 

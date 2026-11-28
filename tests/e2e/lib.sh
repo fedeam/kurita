@@ -227,5 +227,19 @@ body_shape() {
 # The messages of the last body's causes, one a line.
 body_messages() { jq -r '.details.causes[]?.message' "$WORK/body.json" 2>/dev/null || true; }
 
-# kubectl auth can-i as kurita's service account.
-can() { k auth can-i "$@" --as "$SUBJECT" >/dev/null 2>&1; }
+# kubectl auth can-i as kurita's service account: true on `yes`, false on `no`. Anything else, an
+# error, an empty answer or a resource the server does not have, fails the run with what it got:
+# a row the API server could not answer is not a refusal.
+can() {
+  ans=$(k auth can-i "$@" --as "$SUBJECT" 2> "$WORK/can.err") || true
+  if grep -q "doesn't have a resource type" "$WORK/can.err"; then
+    fail "can-i $*: the server has no such resource: $(tr '\n' ' ' < "$WORK/can.err" |
+      head -c 200)"
+  fi
+  case "$ans" in
+    yes) return 0 ;;
+    no) return 1 ;;
+    *) fail "can-i $*: neither yes nor no, got '${ans:-nothing}':" \
+      "$(tr '\n' ' ' < "$WORK/can.err" | head -c 200)" ;;
+  esac
+}
