@@ -119,6 +119,13 @@ impl LiveClient {
     pub(crate) fn kube(&self) -> &Client {
         &self.0
     }
+
+    /// The client of a test's fake API server, which has no retry layer. Not in a build without
+    /// tests.
+    #[cfg(test)]
+    pub(crate) fn from_client(client: Client) -> LiveClient {
+        LiveClient(client)
+    }
 }
 
 /// Builds the client [`read`] takes from `config`, with kube's retry layer off: the only way to

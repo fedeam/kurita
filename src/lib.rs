@@ -35,8 +35,10 @@
 //!   `resourceVersion`, of `incidents` only, each Incident through [`incidents::parse`] into a
 //!   bounded queue, and one cancel-safe call that hands the loop closed events. It counts nothing
 //!   and logs nothing.
+//! - [`run`], the loop of `kurita run` that wires them: the election, one term's list, sweep and
+//!   decisions, the Incident source, the endpoint and the signals, on one thread, in one task.
 //!
-//! Nothing runs any of them: the binary does not call them, and no release wires them before
+//! The binary runs [`run`] for `kurita run`. No release wires or ships these modules before
 //! [0008](https://github.com/fedeam/kurita/blob/main/docs/adr/0008-contract-with-kausa.md) is
 //! accepted.
 //!
@@ -54,4 +56,5 @@ pub mod log;
 pub mod metrics;
 pub mod record_requests;
 pub mod remediation;
+pub mod run;
 pub mod source;
