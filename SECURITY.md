@@ -67,7 +67,7 @@ installed is below the supply chain. The attack surface today is the build and t
   results to code scanning and publish them.
 - **Secrets in the repository:** gitleaks scans the full history in CI.
 
-What `kurita run` exposes, once a chart installs it:
+What `kurita run` exposes, once the chart is installed:
 
 - **What it reads from its host:** its arguments and `POD_NAME`; in a Pod,
   `KUBERNETES_SERVICE_HOST`, `KUBERNETES_SERVICE_PORT` and the service account's token, CA

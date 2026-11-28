@@ -10,8 +10,9 @@ Status as of 2026-11-28: **in development, not released.** The repository holds 
 on one Lease, the list of the Remediations, the source of Incidents (a paged list and a watch)
 and their parse, the live reads, the decision library, the record and its `Proposed` Event, the
 metrics with their endpoint and the log line; it has run only against fake API servers. With
-it, a Helm chart that runs it, which CI lints and renders but which has never been installed
-([Helm chart](reference/helm-chart.md)), the CI checks, the
+it, a Helm chart that runs it, which CI checks with no cluster (`helm lint --strict` in each
+scope and `tests/chart/render.sh`) but which has never been installed ([Helm
+chart](reference/helm-chart.md)), the CI checks, the
 community files and the first ADRs (scope, language and license, English, the name, the
 publication checklist, the security model, the
 decider). The scope and positioning are decided ([0001](adr/0001-scope-and-positioning.md)), after a
@@ -56,9 +57,16 @@ work.
 
 ```sh
 cargo run --locked -- --version
+cargo run --locked -- --help
+helm lint --strict charts/kurita --set rbac.scope=cluster
+helm lint --strict charts/kurita --set rbac.scope=namespaced --set 'rbac.namespaces={team-a}'
+tests/chart/render.sh
 docker build --target ci .
 ```
 
+`--help` lists the options of `kurita run`, the loop, which needs a cluster and `POD_NAME`; it
+has run only against fake API servers. The chart's two checks need `helm` and `jq`, and no
+cluster ([Helm chart](reference/helm-chart.md#checks)).
 [Set up a development environment and run the checks](how-to/develop.md) has the full list and the
 tools; [Command line](reference/command-line.md) lists every argument and exit status.
 

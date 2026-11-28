@@ -22,8 +22,10 @@ one Lease ([Leader election](docs/reference/leader-election.md)), and the reques
 about its record and its Event ([The Remediation
 resource](docs/reference/remediation-resource.md#the-requests)), and the source of kausa's
 Incidents, a paged list and a watch into a bounded queue ([The Incident
-source](docs/reference/incident-source.md)). No release wires or ships these modules before 0008 is
-accepted.
+source](docs/reference/incident-source.md)). `kurita run` wires them, and the chart in
+`charts/kurita` runs it: CI lints and renders the chart with no cluster, but it has never been
+installed and no image is published ([Helm chart](docs/reference/helm-chart.md)). No release
+ships `kurita run` before 0008 is accepted.
 
 ## Codemap
 

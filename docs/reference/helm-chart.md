@@ -178,8 +178,10 @@ API server and check every request it sends against them, by API group, resource
 across namespaces, the ClusterRole's case, and one with `--namespace`, where each request must
 also name the listed namespace, or the release namespace for the Lease. The requests those runs
 do not send, such as the sweep's delete and the live reads other than a Job's, are not checked
-against the fixture; the live reads' own tests check theirs ([Live
-reads](live-reads.md#permissions)).
+against the fixture. Each module's own tests check its requests against its own list of rules:
+the record's, the delete among them ([The Remediation
+resource](remediation-resource.md#the-requests)), the source's ([The Incident
+source](incident-source.md)) and the live reads' ([Live reads](live-reads.md#permissions)).
 
 | Request | Page | Rule |
 |---|---|---|
