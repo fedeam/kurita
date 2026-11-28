@@ -65,12 +65,16 @@ ALL_NAMESPACES=("$SYSTEM" "${WATCHED[@]}" "$INSPECTQ" "$BIG" "$OTHER" "$PROBE")
 TAKEOVER_BOUND=40
 SOURCE_RETRY=60
 
+CREATED=0
+SERVER=
 WORK=$(mktemp -d)
+# From here any exit, a failed check of a tool or a failed build too, runs the cleanup: it removes
+# the temporary directory, and the cluster only if this run created it.
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 # A kubeconfig of the run's own, removed with the temporary directory: kind writes the cluster's
 # context to it, not to yours, and leaves your current context alone.
 export KUBECONFIG="$WORK/kubeconfig"
-CREATED=0
-SERVER=
 
 # The context must be the kind cluster's own: the name the tests build, present in the
 # kubeconfig, and a cluster whose nodes kind made.

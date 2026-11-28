@@ -32,10 +32,21 @@ TOKEN=zq8hostile
 # ---------------------------------------------------------------------------------------------
 # The cluster, the images and the chart.
 
-create_cluster() {
-  if kind get clusters 2> /dev/null | grep -qxF "$CLUSTER"; then
+# The scope's cluster name must be free: a cluster of that name that exists already is an error,
+# never deleted. kind's own answer is checked first, so a kind that cannot list its clusters stops
+# the run rather than passing for an empty list.
+require_free_name() {
+  if ! clusters=$(kind get clusters 2> "$WORK/kind.err"); then
+    fail "kind get clusters failed: $(tr '\n' ' ' < "$WORK/kind.err" | head -c 200)"
+  fi
+  if grep -qxF "$CLUSTER" <<< "$clusters"; then
     fail "a kind cluster named $CLUSTER exists: delete it, the tests create their own"
   fi
+}
+
+create_cluster() {
+  # Again, since the image build takes minutes.
+  require_free_name
   cat > "$WORK/kind.yaml" << EOF
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
@@ -66,10 +77,10 @@ nodes:
               readOnly: false
               pathType: DirectoryOrCreate
 EOF
-  # From here a failure deletes the cluster: its name was free, so it is this run's.
-  CREATED=1
   kind create cluster --name "$CLUSTER" --image "$KIND_NODE_IMAGE" --config "$WORK/kind.yaml" \
     --wait 180s
+  # Only now, after a create that succeeded, is the cluster this run's to delete.
+  CREATED=1
   require_context
   seen "cluster: kind node $(k get nodes -o jsonpath='{.items[0].status.nodeInfo.kubeletVersion}')"
 }
@@ -1170,9 +1181,8 @@ check_memory() {
 }
 
 main() {
+  require_free_name
   build_images
-  trap cleanup EXIT
-  trap 'exit 130' INT TERM
   create_cluster
   load_images
   for ns in "${ALL_NAMESPACES[@]}" "$NAMES"; do k create namespace "$ns" > /dev/null; done
