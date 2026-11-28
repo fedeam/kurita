@@ -1,14 +1,14 @@
 # Architecture
 
 What kurita is meant to be, what it will not be, and how it is meant to work with kausa. Status as
-of 2026-11-25: **none of this runs.** The binary prints its version and exits; a decision library,
-the parse of kausa's Incidents and the live reads that feed it, the library of its record, and
-those of the arguments of `kurita run`, the metrics with their endpoint and the log line exist,
-which the binary does not call, so nothing running reads a cluster. The scope and positioning are
-decided in [0001. Remediate kausa's incidents in a separate controller that proposes first, from a
-fixed table](../adr/0001-scope-and-positioning.md); where this page and an ADR differ, the ADR
-holds. The rest of this page is the starting design, which later ADRs will confirm or change. The
-map of the code is in [ARCHITECTURE.md](../../ARCHITECTURE.md).
+of 2026-11-28: **not released.** `kurita run` wires the parse of kausa's Incidents, the live reads,
+the decision library, the record, the metrics, the log line and the leader election into one loop
+([The loop](../reference/loop.md)), which has run only against fake API servers; no release ships it
+before [0008](../adr/0008-contract-with-kausa.md) is accepted. The scope and positioning are decided
+in [0001. Remediate kausa's incidents in a separate controller that proposes first, from a fixed
+table](../adr/0001-scope-and-positioning.md); where this page and an ADR differ, the ADR holds. The
+rest of this page is the starting design, which later ADRs will confirm or change. The map of the
+code is in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 
 ## What kurita is
 
@@ -74,28 +74,27 @@ through kausa's webhook, travels in a resource that only the two controllers can
 Kubernetes Events stay as signals for people, because anyone allowed to create Events can forge
 one.
 
-**Written, not wired:** step 2 starts from a strict parse of the Incident, kurita's own copy of
-kausa's schema: a field whose shape or bounds differ, a name that does not follow from the
+**Written and wired, not released:** step 2 starts from a strict parse of the Incident, kurita's own
+copy of kausa's schema: a field whose shape or bounds differ, a name that does not follow from the
 `spec`, or a rule across fields that fails means the Incident is ignored whole and counted by a
-reason from a closed list, with nothing of its `spec` logged
-([Reading incidents](../reference/reading-incidents.md)). Step 2's check on the live objects
-reads, for one incident, only the objects its row of the table uses, with the `get` and `list`
-permissions of
-[0006](../adr/0006-security-model-and-action-catalog.md) point 11, in the incident's namespace,
-each request bounded in time and size, and finds whether a GitOps tool manages the target by
-walking its owners ([Live reads](../reference/live-reads.md)). Every value read is typed before
-the decision sees it.
+reason from a closed list, with nothing of its `spec` logged ([Reading
+incidents](../reference/reading-incidents.md)). Step 2's check on the live objects reads, for one
+incident, only the objects its row of the table uses, with the `get` and `list` permissions of
+[0006](../adr/0006-security-model-and-action-catalog.md) point 11, in the incident's namespace, each
+request bounded in time and size, and finds whether a GitOps tool manages the target by walking its
+owners ([Live reads](../reference/live-reads.md)). Every value read is typed before the decision
+sees it.
 
-The Remediation's schema, the mapping from a decision to its create body and the budget counted
-from the listed Remediations exist as code that nothing calls: [The Remediation
+The Remediation's schema, the mapping from a decision to its create body and the budget counted from
+the listed Remediations exist as code that `kurita run` calls: [The Remediation
 resource](../reference/remediation-resource.md) has the schema, its CEL rules, the writer's rules
 and the ledger's. Its create is the claim: one Remediation per Incident, named after it, so two
-replicas cannot both decide the same Incident. The proposal budget is counted from the records,
-by the time the API server gave them, so a restart does not refill it. The body of the
-`Proposed` Event that shows a proposal to a person is made from the Remediation's, also as code
-that nothing calls: one core Event per proposal, none for `none` or `needs-human`, with a fixed
-note per action and, for `inspect`, a fixed read-only command; it is a notice, and the
-Remediation stays the source of truth ([The `Proposed` Event](../reference/proposed-event.md)).
+replicas cannot both decide the same Incident. The proposal budget is counted from the records, by
+the time the API server gave them, so a restart does not refill it. The body of the `Proposed` Event
+that shows a proposal to a person is made from the Remediation's, and sent once its create answered:
+one core Event per proposal, none for `none` or `needs-human`, with a fixed note per action and, for
+`inspect`, a fixed read-only command; it is a notice, and the Remediation stays the source of truth
+([The `Proposed` Event](../reference/proposed-event.md)).
 
 **Decided in [0001](../adr/0001-scope-and-positioning.md):** a fixed table comes before any
 model. Each kind of incident has its allowed actions and their preconditions, written

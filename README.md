@@ -8,12 +8,12 @@
 > [kausa](https://github.com/fedeam/kausa) detects in a Kubernetes cluster, from a closed list of
 > actions, after checking the failure again on the live objects.
 >
-> **Status as of 2026-11-25: not released.** This is a repository skeleton. The binary prints its
-> version and exits; the strict parse of kausa's Incidents, the source that lists and watches
-> them, a decision library, the live reads that feed it, the library of its record, and those of
-> the arguments of `kurita run`, the metrics with their endpoint, the log line, the leader
-> election and the requests about the record exist, which the binary does not call, so nothing
-> running reads a cluster or serves anything, and nothing is proposed or applied yet.
+> **Status as of 2026-11-28: not released.** `kurita run` wires the modules into one loop: it
+> takes a Lease, lists its Remediations, reads kausa's Incidents, checks each again on the live
+> objects, decides with the rules table and records a proposal and its Event, while it serves its
+> metrics. It has run only against fake API servers: there is no chart, no image is published,
+> nothing is applied, and no release ships it before
+> [0008](docs/adr/0008-contract-with-kausa.md) is accepted.
 >
 > The `internet: no` badge means kurita is meant to run inside its users' clusters and serve
 > nothing on the internet.

@@ -5,10 +5,11 @@ built as in kausa, every check inside one pinned container build; why, in kausa'
 [Run CI in one pinned container build, on GitHub Actions and Gitea
 Actions](https://github.com/fedeam/kausa/blob/main/docs/adr/0003-ci-in-one-pinned-container-build.md).
 
-Status as of 2026-11-25: only the skeleton exists (`kurita --version` and `kurita --help`), with the
-strict parse of kausa's Incidents, a decision library, the live reads that feed it, the library of
-its record, and those of the arguments of `kurita run`, the metrics with their endpoint, the log
-line and the leader election, which the binary does not call, and the checks run over it. The live
+Status as of 2026-11-28: `kurita --version`, `kurita --help` and `kurita run`, the loop that wires
+the strict parse of kausa's Incidents, the live reads, the decision library, the record, the
+metrics, the log and the leader election ([The loop](../reference/loop.md)), and the checks run
+over it. The loop is tested with scripted answers and a fake API server behind the client, and
+as a process in `tests/run.rs`, against a fake API server on a loopback port. The live
 reads are tested with no cluster and no network but loopback: against a fake API service in the
 unit tests, three of which also send requests to a loopback listener (one of kube's retry layer,
 two of the Incident parse feeding the live reads), and in `tests/memory.rs`, its own test binary,

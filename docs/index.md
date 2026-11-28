@@ -5,12 +5,12 @@ controller that detects failing workloads: it is meant to take the incidents kau
 them again on the live objects, and propose one remediation from a closed list (v0.1), and later
 apply two of them, off by default and only for workloads that opt in (v0.2).
 
-Status as of 2026-11-25: **in development, not released.** The repository holds a skeleton: a binary
-that prints its version, a decision library, the parse of kausa's Incidents and the live reads
-that feed it, the library of its record, the arguments of `kurita run`, the metrics, their
-endpoint, the log line, the leader election on one Lease, the requests about the record and the
-source of Incidents (a paged list and a watch), which the binary does not call (nothing running
-reads a cluster or serves anything), the CI checks, the
+Status as of 2026-11-28: **in development, not released.** The repository holds a binary whose
+`kurita run` wires the modules into one loop ([The loop](reference/loop.md)): the leader election
+on one Lease, the list of the Remediations, the source of Incidents (a paged list and a watch)
+and their parse, the live reads, the decision library, the record and its `Proposed` Event, the
+metrics with their endpoint and the log line; it has run only against fake API servers. With
+it, the CI checks, the
 community files and the first ADRs (scope, language and license, English, the name, the
 publication checklist, the security model, the
 decider). The scope and positioning are decided ([0001](adr/0001-scope-and-positioning.md)), after a
@@ -64,21 +64,23 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
 - [Architecture](explanation/architecture.md): what kurita is meant to be and how it would work
   with kausa.
 - [ARCHITECTURE.md](../ARCHITECTURE.md): the map of the code and its invariants.
-- [Reading incidents](reference/reading-incidents.md): how kurita would parse one of kausa's
+- [Reading incidents](reference/reading-incidents.md): how kurita parses one of kausa's
   Incidents, each field's bound and source, the rules across fields, and why one is ignored.
-- [The Incident source](reference/incident-source.md): how kurita would list and watch kausa's
+- [The Incident source](reference/incident-source.md): how kurita lists and watches kausa's
   Incidents, its two requests, their bounds, the states of a stream, the events the loop gets and
   the queue.
-- [Live reads](reference/live-reads.md): what kurita would read from the cluster for one
+- [Live reads](reference/live-reads.md): what kurita reads from the cluster for one
   incident, with which permissions and bounds.
 - [The Remediation resource](reference/remediation-resource.md): the record kurita writes for
   every outcome, its schema and CEL rules, how the proposal budget is counted from it, and the
-  requests kurita would send about it and its Event.
+  requests kurita sends about it and its Event.
 - [The `Proposed` Event](reference/proposed-event.md): the Event that shows a proposal to a
   person, its fields and their sources, its name, each note, and the fixed `inspect` commands.
-- [Metrics and logs](reference/metrics-and-logs.md): what kurita would expose about itself, its
+- [Metrics and logs](reference/metrics-and-logs.md): what kurita exposes about itself, its
   metrics, their endpoint, the log line and the arguments of `kurita run`.
-- [Leader election](reference/leader-election.md): how the one replica that proposes would be
+- [The loop](reference/loop.md): what `kurita run` does, the order of a term, every wait, timeout
+  and bound, what is never retried, the shutdown, and which metric each event moves.
+- [Leader election](reference/leader-election.md): how the one replica that proposes is
   elected on one Lease, its timings, its two permissions, its metrics and `/readyz`.
 - [Why kurita is a separate project](explanation/why-a-separate-project.md): why remediation does
   not live inside kausa.

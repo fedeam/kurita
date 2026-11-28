@@ -54,8 +54,8 @@ jobs:
         run: docker build --target ci .
 
   # The image of the binary, built natively on each architecture (no emulation, no cross
-  # compiler). Nothing is tagged for a registry or pushed. As of 2026-11-24 the binary only prints
-  # its version, so this checks that the image runs, as the nonroot user, and reports its size.
+  # compiler). Nothing is tagged for a registry or pushed. The image's default argument is
+  # `--version`, so this checks that the image runs, as the nonroot user, and reports its size.
   image:
     needs: ci
     strategy:

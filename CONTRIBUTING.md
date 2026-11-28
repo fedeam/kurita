@@ -1,10 +1,9 @@
 # Contributing to kurita
 
-Thanks for your interest in kurita. Status as of 2026-11-25: the repository is private and holds
-only a skeleton; the binary prints its version and exits, the strict parse of kausa's Incidents, a
-decision library, the live reads that feed it, the library of its record, and those of the
-arguments of `kurita run`, the metrics with their endpoint, the log line and the leader election
-exist, which the binary does not call, so nothing running reads a cluster. This page describes how
+Thanks for your interest in kurita. Status as of 2026-11-28: the repository is private and not
+released; `kurita run` wires the parse of kausa's Incidents, the live reads, the decision library,
+the record, the metrics, the log and the leader election into one loop, which has run only
+against fake API servers ([The loop](docs/reference/loop.md)). This page describes how
 changes are made today and how contributions will work once the repository is public. Issues and
 ideas will be welcome then; for code, open an issue first so we agree on the approach before you
 spend time on it.
