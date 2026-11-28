@@ -52,6 +52,7 @@ use tokio::time::{Instant, MissedTickBehavior, interval, sleep_until, timeout};
 
 use crate::cli::LeaderLease;
 use crate::decision::ObjectName;
+use crate::live_reads::LiveClient;
 use crate::live_reads::api::read_capped;
 use crate::log::{self, Field, Level};
 use crate::metrics::{Counter, LeaseCall, Metrics, Role};
@@ -175,6 +176,12 @@ impl KubeLease {
             ),
             name: lease.name().as_str().to_owned(),
         }
+    }
+
+    /// The Lease of `--leader-lease`, through the client [`crate::live_reads::client`] built,
+    /// whose retry layer is off: what `kurita run` uses.
+    pub fn from_live(client: &LiveClient, lease: &LeaderLease) -> KubeLease {
+        KubeLease::new(client.kube().clone(), lease)
     }
 
     async fn send(
