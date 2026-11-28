@@ -110,3 +110,5 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   source](journal/2026-11-25-reading-incidents-review.md): what the review of the Incident parse
   found, and what was decided; the arguments of `kurita run`, the metrics, their endpoint, the log
   line, the leader election, the requests about the record and the source of Incidents.
+- [2026-11-28 — The loop of `kurita run`](journal/2026-11-28-the-loop.md): the loop that wires
+  the modules, what it decided where no ADR speaks, and what waits for the kind tests.
