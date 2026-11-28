@@ -191,20 +191,116 @@ fn the_bounds_render_reaches_every_bound_of_the_parser() {
     }
 }
 
+/// The lines of the helpers, trimmed.
+fn helper_lines() -> Vec<&'static str> {
+    HELPERS.lines().map(str::trim).collect()
+}
+
+/// Whether `text` matches `pattern`, a `^(…|…)$` alternation of digits, `[a-b]` classes and
+/// `{n}` or `{m,n}` counts: the only syntax the days pattern uses. Panics on anything else.
+fn matches_days_pattern(pattern: &str, text: &str) -> bool {
+    let body = pattern
+        .strip_prefix("^(")
+        .and_then(|p| p.strip_suffix(")$"))
+        .expect("^(…)$");
+    body.split('|').any(|branch| {
+        // Each atom: the digits it takes and how many times, at least and at most.
+        let mut atoms: Vec<(char, char, usize, usize)> = Vec::new();
+        let mut chars = branch.chars().peekable();
+        while let Some(c) = chars.next() {
+            let (low, high) = match c {
+                '[' => {
+                    let low = chars.next().unwrap();
+                    assert_eq!(chars.next(), Some('-'));
+                    let high = chars.next().unwrap();
+                    assert_eq!(chars.next(), Some(']'));
+                    (low, high)
+                }
+                '0'..='9' => (c, c),
+                other => panic!("not in the days pattern's syntax: {other}"),
+            };
+            let (mut least, mut most) = (1, 1);
+            if chars.peek() == Some(&'{') {
+                let count: String = chars.by_ref().skip(1).take_while(|&c| c != '}').collect();
+                let (m, n) = count.split_once(',').unwrap_or((&count, &count));
+                (least, most) = (m.parse().unwrap(), n.parse().unwrap());
+            }
+            atoms.push((low, high, least, most));
+        }
+        fn walk(atoms: &[(char, char, usize, usize)], text: &[char]) -> bool {
+            let Some(&(low, high, least, most)) = atoms.first() else {
+                return text.is_empty();
+            };
+            (least..=most).any(|n| {
+                n <= text.len()
+                    && text[..n].iter().all(|c| (low..=high).contains(c))
+                    && walk(&atoms[1..], &text[n..])
+            })
+        }
+        walk(&atoms, &text.chars().collect::<Vec<_>>())
+    })
+}
+
+/// Each bound the chart checks is the whole comparison, as written in `kurita.validate`, with the
+/// parser's constant in it; `tests/chart/render.sh` renders each bound and refuses one past it.
 #[test]
-fn the_charts_bounds_are_the_parsers() {
-    assert!(HELPERS.contains(&format!("{{{{- $max := {MAX_NAMESPACES} }}}}")));
-    assert!(HELPERS.contains(&format!(
-        "{{{{- if gt (len $markers) {MAX_GITOPS_MARKERS} }}}}"
-    )));
+fn the_charts_bound_checks_compare_with_the_parsers_constants() {
+    let lines = helper_lines();
+    // Namespaces: `$max` is set once, to the parser's bound, and the count is compared with it.
+    let assigned: Vec<_> = lines.iter().filter(|l| l.contains("$max :=")).collect();
+    assert_eq!(
+        assigned,
+        [&format!("{{{{- $max := {MAX_NAMESPACES} }}}}").as_str()]
+    );
+    assert!(!HELPERS.contains("$max ="), "$max is not set again");
+    let uses: Vec<_> = lines.iter().filter(|l| l.contains("$max")).collect();
+    assert_eq!(
+        uses,
+        [
+            &format!("{{{{- $max := {MAX_NAMESPACES} }}}}").as_str(),
+            &"{{- if gt (len $namespaces) $max }}",
+            &"{{- fail (printf \"rbac.namespaces lists %d namespaces; kurita watches at most %d \
+              (use rbac.scope=cluster instead)\" (len $namespaces) $max) }}",
+        ]
+    );
+    // Markers: the count compared with the parser's bound, and nothing else compares it.
+    let markers: Vec<_> = lines
+        .iter()
+        .filter(|l| l.contains("(len $markers)"))
+        .collect();
+    assert_eq!(
+        markers,
+        [
+            &format!("{{{{- if gt (len $markers) {MAX_GITOPS_MARKERS} }}}}").as_str(),
+            &format!(
+                "{{{{- fail (printf \"gitops.extraMarkers lists %d keys; kurita takes at most \
+                 {MAX_GITOPS_MARKERS} extra marker keys\" (len $markers)) }}}}"
+            )
+            .as_str(),
+        ]
+    );
+    // Days: the pattern takes exactly 1 to u16::MAX, and the check refuses what it does not take.
+    let check: Vec<_> = lines
+        .iter()
+        .filter(|l| l.contains("regexMatch") && l.ends_with("$days) }}"))
+        .collect();
+    assert_eq!(check.len(), 1, "one check of the days");
+    let pattern = check[0]
+        .strip_prefix("{{- if not (regexMatch \"")
+        .and_then(|l| l.strip_suffix("\" $days) }}"))
+        .expect("the days are refused when the pattern does not match");
+    for n in 0..=100_000_u32 {
+        let taken = matches_days_pattern(pattern, &n.to_string());
+        assert_eq!(taken, (1..=u32::from(u16::MAX)).contains(&n), "{n} days");
+    }
+    for text in ["", "01", "007", "1000000", "-1", "7.5"] {
+        assert!(!matches_days_pattern(pattern, text), "{text:?}");
+    }
     let days = format!(
         "remediations.days must be a whole number of days from 1 to {}",
         u16::MAX
     );
     assert!(HELPERS.contains(&days));
-    // The pattern's last branch is the largest number it takes: 6553[0-5] for 65535.
-    let max = u16::MAX.to_string();
-    assert!(HELPERS.contains(&format!("|{}[0-{}])$", &max[..4], &max[4..])));
 }
 
 #[test]

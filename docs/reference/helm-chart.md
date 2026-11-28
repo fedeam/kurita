@@ -330,9 +330,11 @@ when that file differs from the render; one render reaches every bound of `kurit
 the longest release name). `KURITA_UPDATE_GOLDEN=1 tests/chart/render.sh` rewrites the file.
 `tests/chart.rs`, a Rust test that needs no `helm`, parses each entry with `kurita run`'s parser
 (`kurita::cli::parse_run`) and checks that it parsed what the chart passed. It also pins the
-chart to the binary: the bounds (`MAX_NAMESPACES`, `MAX_GITOPS_MARKERS`, `u16::MAX` days), the
-Remediation rule and the CustomResourceDefinition (`record_requests::PLURAL`, and the group and
-version of `remediation::API_VERSION`), and the Incident rule (`source::PLURAL` and the group of
+chart to the binary: the whole text of the namespace and marker checks, comparison and message,
+with `MAX_NAMESPACES` and `MAX_GITOPS_MARKERS` in them; that the days pattern takes exactly 1 to
+`u16::MAX`, matched for every number up to 100,000; the Remediation rule and the
+CustomResourceDefinition (`record_requests::PLURAL`, and the group and version of
+`remediation::API_VERSION`); and the Incident rule (`source::PLURAL` and the group of
 `incidents::API_VERSION`). The arguments are checked in two halves because `render.sh` runs
 before the crate is built in the CI image and runs no code of it, and `cargo test` needs no
 `helm`.
