@@ -254,7 +254,7 @@ chart and run the loop in a Pod. Seen on 2026-11-28, kind v0.33.0, node image
   took the Lease, listed the Remediations and the Incidents, and served `/readyz`. Before the
   Incident resource existed it was ready, its source gauge `0`, its list answered `404`, and it
   logged that the resource is not installed; applied after it, the source was ready within one
-  `RETRY_INTERVAL` of 60 s (26 to 29 s after the apply, in eight runs).
+  `RETRY_INTERVAL` of 60 s (27 s and 29 s after the apply in the final run of each scope).
 - **One term, end to end:** a `D001` Incident about a crash-looping Deployment gave one record,
   `inspect{previous-logs}` of the sample Pod, and one `Proposed` Event; the same Incident
   delivered again gave no request (`skipped{claimed}`); an Incident whose Pod or metadata carry
@@ -270,6 +270,11 @@ chart and run the loop in a Pod. Seen on 2026-11-28, kind v0.33.0, node image
 Everything else that needs a real API server:
 
 - **The token's rotation:** no run lasted until the kubelet rotated the token.
+- **That a write answered `429`, `503` or `504` is sent once** ([Never retried](#never-retried)):
+  the kind tests could not make the API server give those answers to kurita's writes without a
+  proxy of their own, so the audit log never held one to count. What holds it is the client
+  built with kube's retry layer off, as the live reads' page describes
+  ([Live reads](live-reads.md#bounds)).
 - **What the previous holder still creates after a handover** (0008, "Not verified"): the kind
   tests delete the leader's Pod, they do not pause it while it decides.
 - **How long the passes over a list of more than 2,000 take** in kind; the scripted tests pin one

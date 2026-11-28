@@ -275,10 +275,10 @@ label.
 The container asks for `48Mi` and is limited to `256Mi` (`resources`). Both are placeholders:
 nothing measured kurita's memory under load. At rest, in kind, after the end-to-end checks with
 a handful of namespaces and Incidents (seen on 2026-11-28, Kubernetes v1.36.4, linux/arm64): the
-container's working set was 844 KiB and the process's resident set 3,644 kB, its peak
-(`VmHWM`) the same, far under the request; that bounds none of the worst cases below. The pages
-below state the worst case of each part, computed
-from the code; added up, as asked of the allocator (MiB, 1,048,576 bytes):
+container's working set was 584 KiB and 808 KiB in the two scopes' runs, and the process's
+resident set 3,636 kB and 3,836 kB, its peak (`VmHWM`) the same, far under the request; that
+bounds none of the worst cases below. The pages below state the worst case of each part,
+computed from the code; added up, as asked of the allocator (MiB, 1,048,576 bytes):
 
 | Part | Worst case | Page |
 |---|---|---|

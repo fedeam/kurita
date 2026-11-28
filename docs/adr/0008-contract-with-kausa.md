@@ -1048,10 +1048,15 @@ no bar above is met by it. Nothing seen changes the decision above.
   `reason: AlreadyExists`; a delete whose `resourceVersion` or UID precondition failed got `409`
   with `reason: Conflict`; a delete carried out got `200` with a Status, and the object was gone;
   a create the schema refuses got `422`, `reason: Invalid`, with one `FieldValueInvalid` cause
-  carrying the broken rule's message, for each of the 20 CEL rules and for a pattern; a change
-  of `spec` was refused as immutable. With `fieldValidation=Strict`, which kurita does not send,
-  an unknown field got `400` `BadRequest`; without it, the field was pruned and the create got
-  `201`.
+  carrying the broken rule's message, in 20 cases that break each of the 15 CEL rules checked at
+  create (the rule on `inspect.what` six ways) and for a pattern; a change of `spec` was refused
+  by the 16th rule, `spec is immutable`. With `fieldValidation=Strict`, which kurita sends on
+  both its creates, the Remediation's and the Event's, an unknown field got `400` `BadRequest`;
+  without it, the field was pruned and the create got `201`. The consequence: a field the
+  cluster's Remediation schema does not know, as when the chart's CRD is older than the binary,
+  gets `400` on every create, which kurita counts as `unknown`, with no record and no Event, so
+  it proposes nothing until the CRD matches; it shows in the `unknown` count of
+  `kurita_remediation_creates_total`. The decision stands.
 - **A create past a full ResourceQuota on `count/remediations.kurita.fedeam.com`** got `403`
   with `reason: Forbidden`, not a `409`: an answer not known (point 8), which kurita counted as
   `unknown`, logged as `result: unknown`, and followed with no Event. The quota bounded the
@@ -1073,15 +1078,18 @@ no bar above is met by it. Nothing seen changes the decision above.
 - **`view` bound in N cannot `get` Nodes:** `kubectl auth can-i get nodes` as a service account
   of N bound to `view` in N answered `no`.
 - **A Lease deleted and installed again under a leader** (point 3) had a `resourceVersion` higher
-  than the old one's, and the leader's next renewal got `409`; a replica then led the new Lease.
+  than the old one's, and the leader's next renewal got `409`, sent by the replica that held the
+  Lease before the delete (its Pod's address in the audit log); a replica then led the new Lease.
 - **Both CustomResourceDefinitions** were accepted by kind's API server, CEL rules included; on
   Kubernetes v1.36.4, not on the oldest supported k3s (bar 7).
 
 ### Not verified
 
 - **The answers kind did not give** (points 3 and 8): a `409` with `reason: Conflict` from a
-  ResourceQuota's update conflict, and a `202` to a delete. Every other answer is under "Seen in
-  kind".
+  ResourceQuota's update conflict, and a `202` to a delete. A create answered `429`, `503` or
+  `504`, which counts as spent and is not sent again (point 8, and the loop's reference page,
+  "Never retried"): kind gave none of the three without a proxy, so no audit entry showed it sent
+  once. Every other answer is under "Seen in kind".
 - **That a page of five Remediations passes the page's cap on k3s** (point 8): the page of 5
   rests on the datastore's limit on one object, and in kind, with etcd's default, five of the
   largest came under 8 MiB; a datastore that stores larger objects silences every list. Test: on

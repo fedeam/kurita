@@ -316,7 +316,7 @@ to count.
 | The list, cluster scope | `GET /apis/kurita.fedeam.com/v1alpha1/remediations?&limit=5[&continue=…]` | 10 s a page (`PAGE_TIMEOUT`), to the last byte | A `200`'s, 8 MiB (`MAX_PAGE_BYTES`); no other | `200`, a `RemediationList` of `kurita.fedeam.com/v1alpha1` with at most 5 items and a valid `continue`: its items go to `ListReader::read`, then the next page or, with no `continue`, `complete`. A page that takes the items handed on past 20,000 (`MAX_LIST_RECORDS`) is read whole and is the last: `incomplete`. Anything else, `410` (a refused `continue`) and every other status, a timeout, a reset, a body over the cap or that does not parse included: `incomplete`, and no further request |
 | The list, namespaced scope | The same under `/namespaces/<ns>/`, one list per listed namespace, in order, into the same reader | The same | The same | The same, the record bound counted across namespaces; an item of another namespace, or of none, makes the list incomplete, and so does a listed scope with no namespace, with no request |
 | A Remediation's create | `POST /apis/kurita.fedeam.com/v1alpha1/namespaces/<ns>/remediations?fieldValidation=Strict`, body `Create::body()`, `content-type: application/json` | 10 s (`WRITE_BOUND`, the leader election's) | A `201`'s, 4 MiB (`MAX_OBJECT_BYTES`); a `409`'s, 4 KiB (`MAX_STATUS_BYTES`); no other | `201` with one JSON object within the cap: `Created`, with only the fields the ledger reads. `409` whose Status has `reason: AlreadyExists`: `AlreadyExists`. Anything else, a `409` with another reason or none and a `201` over the cap or that is not one object included: `Unknown` |
-| A Remediation's delete | `DELETE /apis/kurita.fedeam.com/v1alpha1/namespaces/<ns>/remediations/<name>?`, body `{"preconditions":{"resourceVersion":…,"uid":…}}` | 10 s (`WRITE_BOUND`) | None | `200` or `202`: `Deleted`, the one the loop passes to `Ledger::deleted`; on a record with a finalizer a `200` may leave the object in place ("Not verified"). `404`: `NotFound`. `409`: `PreconditionFailed`. No answer in time: `Timeout`. Any other status: `Other` with its code. A request that could not be built or sent, or a connection that failed: `Other` with no code |
+| A Remediation's delete | `DELETE /apis/kurita.fedeam.com/v1alpha1/namespaces/<ns>/remediations/<name>?`, body `{"preconditions":{"resourceVersion":…,"uid":…}}` | 10 s (`WRITE_BOUND`) | None | `200` or `202`: `Deleted`, the one the loop passes to `Ledger::deleted`; on a record with a finalizer a `200` leaves the object in place ([Seen in kind](#seen-in-kind)). `404`: `NotFound`. `409`: `PreconditionFailed`. No answer in time: `Timeout`. Any other status: `Other` with its code. A request that could not be built or sent, or a connection that failed: `Other` with no code |
 | The `Proposed` Event's create | `POST /api/v1/namespaces/<ns>/events?fieldValidation=Strict`, body the Event the caller built, `content-type: application/json` | 10 s (`WRITE_BOUND`) | A `409`'s, 4 KiB; no other, not even a `201`'s | `201`: `created`. `409` whose Status has `reason: AlreadyExists`: `exists`. Anything else: `failed`. The three words of `kurita_events_created_total` |
 
 The bounds:
@@ -349,7 +349,7 @@ The bounds:
   (`kube::core::response::reason::ALREADY_EXISTS`); nothing else of it is kept or returned. The
   API server answers a create of a taken name with that reason, and a create it refuses for a
   conflict elsewhere, a ResourceQuota's update among them, with `Conflict`, also `409`
-  ("Not verified").
+  ([Not verified](#not-verified)).
 - **What the caller passes to the Event's create** is the Event built from the record body kurita
   sent (`Create::body`), after its create answered `Created`; never one built from a Remediation
   read back, whose server-set fields the Event's builder refuses.
@@ -415,7 +415,9 @@ make kurita stop deciding, in every namespace, in three ways. kausa still notifi
 A ResourceQuota on `count/remediations.kurita.fedeam.com` in N, an option of the operator's that
 kurita does not install, bounds how many records N holds, kurita's own creates there included. So
 it bounds what a writer in N alone adds towards the first two stops; the cap and the list's length
-count every namespace, so it bounds neither by itself (0008's trust statement; not verified).
+count every namespace, so it bounds neither by itself (0008's trust statement). In kind the quota
+bounded kurita's own creates ([Seen in kind](#seen-in-kind)); a create by another principal was
+not tried.
 
 ## Readings taken
 
@@ -460,11 +462,13 @@ kind](../how-to/run-the-kind-tests.md)): kind v0.33.0, node image `kindest/node:
 chart installed, each request sent with a token of kurita's service account. Not on the
 supported k3s versions.
 
-- **The CustomResourceDefinition, its CEL rules and its patterns.** The chart applied it. A
-  Remediation that breaks each of the 20 CEL rules got `422`, a Status with `reason: Invalid`
-  and one cause, `FieldValueInvalid`, carrying that rule's message; a change of `spec` got the
-  message `spec is immutable`. A value that breaks a `pattern` got the same answer. A test in
-  Rust still pins every pattern against its mirror, both ways.
+- **The CustomResourceDefinition, its CEL rules and its patterns.** The chart applied it. The
+  schema has 16 CEL rules: 15 checked at create and `spec is immutable`. Twenty creates that
+  each break one of the 15 got `422`, a Status with `reason: Invalid` and one cause,
+  `FieldValueInvalid`, carrying that rule's message: one case for each rule, and the rule on
+  `inspect.what` five more times, one for each other `what` on the D001 record. A change of
+  `spec` got the message `spec is immutable`. A value that breaks a `pattern` got the same
+  answer. A test in Rust still pins every pattern against its mirror, both ways.
 - **Structural pruning.** A create with an unknown field got `201`, the field dropped. With
   `fieldValidation=Strict` the same create got `400`, `reason: BadRequest`, with no `details`
   and no cause: not the `422` of a schema refusal.
@@ -512,6 +516,9 @@ supported k3s versions.
   supported k3s with its default datastore, create five Remediations as large as the server
   accepts, and record whether their page passes 8 MiB.
 - **A `202` to a delete,** which kurita takes as carried out: no delete in kind got one.
+- **A `409` with `reason: Conflict` to a create,** as from a ResourceQuota's update that
+  conflicts: kurita counts it `unknown`, not `AlreadyExists`. In kind a create past a full quota
+  got `403`, and no `409` `Conflict` was provoked.
 - **What a record left by its finalizer costs** (seen in kind, above): the ledger counts one
   fewer for the rest of the term while the object stays, and each next term's list counts it and
   its sweep deletes it again. Not run through kurita's loop.

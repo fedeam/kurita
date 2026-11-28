@@ -11,13 +11,17 @@ Desktop on an arm64 Mac). The k3s versions kurita supports are not tested here.
 
 ## Before you start
 
-- **Docker**, running, with about 3 GiB of free disk for the image build, the node image and the
-  cluster. Docker is used for three things only: to build `kurita:e2e`, to pull and tag the
-  helper image, and by kind. The script removes no image, container or volume.
+- **Docker**, running, with a few GiB of free disk for the image build, the node image and the
+  cluster (not measured). Docker is used for four things only: to build `kurita:e2e`, to pull
+  and tag the helper image, by kind, and `docker exec` on the kind node, to read the API
+  server's audit log and, for the memory check, `crictl` and the node's `/proc`. The script
+  removes no image, container or volume.
 - **kind** v0.33.0, **helm** 3.16.1 (the `Dockerfile`'s `HELM_VERSION`), **kubectl**, **jq**,
   **curl** and **python3**.
-- No kind cluster named `kurita-e2e-cluster` or `kurita-e2e-namespaced`: the script refuses to
-  start rather than touch one.
+- No kind cluster with the name of the scope you run, `kurita-e2e-cluster` or
+  `kurita-e2e-namespaced`: the script checks that name only, before it builds the image and again
+  before it creates the cluster, and refuses to start rather than touch it. If `kind get
+  clusters` itself fails, the script stops too.
 - Network access the first time: the node image (pinned by digest in `tests/e2e/lib.sh`, the
   one kind v0.33.0 lists), `python:3.12-alpine` (pinned by digest) and the crates the image
   build downloads.
@@ -57,14 +61,17 @@ Desktop on an arm64 Mac). The k3s versions kurita supports are not tested here.
   Remediations and Events, two more releases of the chart under other names, and a short-lived
   token of kurita's service account for the requests the checks send with `curl`, kept in a file
   of a temporary directory with mode `0600`.
-- **Removed at the end:** the cluster, whether the run passed or failed, interrupted by `Ctrl-C`
-  included, and the temporary directory. A cluster that existed before the run is never deleted.
+- **Removed at the end:** the temporary directory, whatever ends the run, a missing tool or a
+  failed image build included; and the cluster, once its create has succeeded, whether the run
+  passed or failed, interrupted by `Ctrl-C` included. A cluster that existed before the run is
+  never deleted, and neither is one whose create failed (kind removes its own on a failed
+  create).
 
-A run took about 5 minutes on an arm64 Mac with the image cached, and about 7.5 when the image
-was built again after a change to the checkout (about 2.5 minutes; more from scratch, when the
-crates download): under a minute to create the cluster, load the images and install the chart,
-and about 4 minutes for the checks, most of it waiting for Pods to crash-loop, for the Lease's
-timings and for the binary search of the largest Remediation.
+On an arm64 Mac the checks took under 4 minutes after the install (225 s and 211 s in the final
+run of each scope), most of it waiting for Pods to crash-loop, for the Lease's timings and for
+the binary search of the largest Remediation. The whole runs took 13 and 21 minutes: the rest
+went to building the image, creating the cluster and loading the images, which depend on the
+build cache and the network.
 
 ## What is checked
 
@@ -75,8 +82,10 @@ timings and for the binary search of the largest Remediation.
    installed, and sends no write but its Lease renewals.
 2. **The source:** the Incident resource applied after kurita: the gauge goes to `1` and kurita
    logs `incident source ready`.
-3. **RBAC:** every rule of the chart allowed as kurita's service account, in a watched namespace,
-   and across all namespaces in the cluster scope only; every row of the never list refused
+3. **RBAC:** with `kubectl auth can-i`, whose every answer must be `yes` or `no` (an error, an
+   empty answer or a resource the server does not have fails the check): every rule of the chart
+   allowed as kurita's service account, in a watched namespace, and across all namespaces in the
+   cluster scope only; every row of the never list refused
    (Secrets, ConfigMaps, logs, exec, eviction, scale, Event reads and updates, writes of what
    kurita reads, Incident writes and status, Remediation reads beyond `list`, updates and status,
    `* *`, `escalate`, `bind`, `impersonate`, Nodes, Namespaces); the Lease `get` and `patch` on
@@ -90,14 +99,16 @@ timings and for the binary search of the largest Remediation.
    create of the Event with kurita's token gets `409`; the same Incident again gives nothing.
 6. **GitOps:** a Deployment with an Argo CD tracking annotation gives `managedBy: argocd` in the
    record, and still a proposal and its Event.
-7. **A forged Event:** a `Detected` Event with no Incident gives no record, no Event and no
-   request in its namespace.
+7. **A forged Event:** a `Detected` Event with no Incident, about a Deployment `web` that does
+   crash-loop, gives no record, no Event and no request in its namespace; the audit log holds
+   kurita's lists of Incidents and no `get`, `list` or `watch` of Events by its service account,
+   in any namespace.
 8. **Hostile strings** in the Incident's labels and annotations, the Pod's labels and annotations
    and its container's name: none reaches kurita's log, a Remediation or an Event, and every log
    line is one JSON object.
 9. **A ResourceQuota** on `count/remediations.kurita.fedeam.com`: the create past the quota is
-   refused, with kurita's token and to kurita itself; its answer, its log line and its counters
-   are recorded.
+   refused, with kurita's token and to kurita itself; kurita's log line says `result: unknown`
+   and its `unknown` count rises by one; the answer and the counters are recorded.
 10. **The answers of the writes,** with kurita's token and its URL forms: a create, a double
     create, every CEL rule broken, the immutable `spec`, a pattern, an unknown field with and
     without strict validation, deletes with a stale `resourceVersion`, another UID, carried out,
@@ -108,11 +119,16 @@ timings and for the binary search of the largest Remediation.
     crash-looping one, and on a Job whose Pod's init container failed; which Pod
     `kubectl logs job/` picks; `node` as cluster-admin, as `view` and after the Pod is replaced.
 12. **The metrics endpoint** against a client on Linux that never reads.
-13. **The Lease:** two replicas, one leader; the leader's Pod deleted, the other takes over within
-    40 s; `helm upgrade` with no change keeps `holderIdentity`; the Lease deleted and installed
-    again, the old leader's renewal gets `409`.
-14. **The largest Remediation** the API server accepts, and whether a page of five passes 8 MiB.
-15. **Release names:** one that starts with a digit and one with a dot.
+13. **Memory:** each kurita container's working set, from `crictl stats` on the node, and its
+    process's resident memory and peak, from the node's `/proc`.
+14. **The Lease:** two replicas, one leader; `helm upgrade` with no change keeps
+    `holderIdentity`; the leader's Pod deleted, the other takes over within 40 s; the Lease
+    deleted and installed again, the renewal of the holder before the delete gets `409`, told by
+    its Pod's address in the audit log.
+15. **The largest Remediation** the API server accepts, and whether a page of five passes 8 MiB.
+16. **kurita's requests:** from the audit log, each request's verb, resource, query keys and
+    status, counted, and how long each completed watch of Incidents lasted.
+17. **Release names:** one that starts with a digit and one with a dot.
 
 ## Seen on 2026-11-28
 
@@ -139,7 +155,7 @@ chart](../reference/helm-chart.md#checks). In short:
   `node` as `view` and after the Pod is replaced exits `1`. `kubectl logs job/…` picked the
   running Pod, not the failed one.
 - **The Lease:** one leader of two; a deleted leader's Pod replaced in 1 to 2 s; the Lease
-  installed again, a renewal `409`.
+  installed again, the holder's renewal `409`.
 - **Sizes:** the largest Remediation 1,570,444 bytes in a `get`, a page of five 7,852,351 bytes;
   kurita's memory at rest, a working set under 1 MiB and a resident set under 4 MiB.
 - **Release names:** `1e2e` installed; `e2e.kurita` refused at its Service's name.
@@ -150,6 +166,8 @@ chart](../reference/helm-chart.md#checks). In short:
 - **`a kind cluster named kurita-e2e-<scope> exists`** → a run was killed before its cleanup,
   or the name is someone else's → check what it is, delete it with `kind delete cluster --name
   kurita-e2e-<scope>` if it is a leftover of these tests, and run again.
+- **`kind get clusters failed`** → kind cannot reach Docker or is broken → fix kind, then run
+  again; the script stops before it builds or creates anything.
 - **`FAIL: ...`** → the line names what was expected. Before the cluster goes, the script prints
   the last 100 lines of kurita's log and the Remediations; a crash-loop that did not happen
   prints the namespace's Pods and Events.

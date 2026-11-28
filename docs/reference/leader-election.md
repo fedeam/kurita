@@ -178,11 +178,12 @@ chart installed with two replicas, in each `rbac.scope`. Not on the supported k3
   `200`.
 - **`helm upgrade` with no change** kept `holderIdentity` and both Pods.
 - **The leader's Pod deleted** (the drained case: the Pod gets its termination signal): the other
-  replica held the Lease 2 s later, within the 40 s bound. The crashed or partitioned case, with
-  no release, was not tried.
+  replica held the Lease 1 to 2 s later, within the 40 s bound. The crashed or partitioned case,
+  with no release, was not tried.
 - **A Lease deleted and installed again,** a hypothesis until then: its `resourceVersion` was
-  higher than the old one's (1486, then 1499 in one run), the leader's next renewal got `409`,
-  and a replica led the new Lease. kurita's patches of the Lease got `200` otherwise.
+  higher than the old one's (1456, then 1476 in one run), the leader's next renewal got `409`,
+  and a replica led the new Lease. The audit log tied that `409` to the replica that held the
+  Lease before the delete, by its Pod's address. kurita's patches of the Lease got `200` otherwise.
 - **The Role:** kurita's service account can `get` and `patch` its Lease and no other
   (`kubectl auth can-i`).
 
