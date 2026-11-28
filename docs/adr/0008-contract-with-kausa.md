@@ -621,29 +621,30 @@ across the cluster until the records pass 6 hours and then for ⌈(L − 2,000) 
 for a list of L records: 1 at 2,001, 6 at 5,000, 36 at 20,000; then the cap's case above
 applies. L has no bound but a ResourceQuota in each namespace, which the operator sets and
 kurita's chart does not. A writer that keeps more than 2,000 records younger than 6 hours, one
-every 21,600 / 2,000 = 10.8 seconds, holds it for as long as it goes on. How often a pass lists
-is the code's to settle ("Not verified"). kausa still notifies.
+every 21,600 / 2,000 = 10.8 seconds, holds it for as long as it goes on. A pass that gives no counts
+lists again 60 seconds after its sweep's deletes end; a pass that gives them lists no more in that
+term, and sweeps every 10 minutes ([The loop](../reference/loop.md)). kausa still notifies.
 
 kurita reads the list in pages of 5 records, the most records of etcd's default 1.5 MiB that fit in
 a page's cap of 8 MiB, each page sent once with a timeout of 10 seconds. It reads at most 20,000
 records of one list, counted as it reads them: the page that takes it past 20,000 is the last it
 asks for. A bound of 4,032 pages, 20,000 records in full pages and one page more per listed
 namespace, stops a list of short pages. So one list takes at most 4,032 pages of 10 seconds, about
-11.2 hours; bounding a list against the term is the loop's to settle. A page that fails, is refused
-(`410` for an expired `continue` among them) or does not parse, the record bound, or the page bound,
-makes the list incomplete: no counts, no decisions in that pass, and no sweep but by age (at most
-2,000 records `remediations.days` old or more, from the records read), which never deletes a record
-younger than `remediations.days`. kurita never restarts a list within a pass. The sweep by age sees
-only the records read: the first ones in the list's order, by namespace and then by name (the order
-of etcd's keys, not checked here; in a listed scope, in the order of the namespaces given). So for a
-list of more than 20,000 records the silence lasts until enough of those first records are
-`remediations.days` old and deleted to bring the list to 20,000, and then as above. A writer of
-Remediations in a namespace kurita reads (the trust statement) that keeps young records at the head
-of that order holds it for as long as it goes on, whatever older records lie after them. The page of
-5 rests on the datastore's limit on one object: a datastore that stores larger objects (another
-backend, or etcd with a raised limit) can hold records of which a page of five goes over 8 MiB, and
-then every list ends incomplete and kurita stays silent until someone else deletes those records
-("Not verified"). The reference page fixes these bounds with the code.
+11.2 hours; the loop bounds no list by time, and drops one still going when the term ends. A page
+that fails, is refused (`410` for an expired `continue` among them) or does not parse, the record
+bound, or the page bound, makes the list incomplete: no counts, no decisions in that pass, and no
+sweep but by age (at most 2,000 records `remediations.days` old or more, from the records read),
+which never deletes a record younger than `remediations.days`. kurita never restarts a list within a
+pass. The sweep by age sees only the records read: the first ones in the list's order, by namespace
+and then by name (the order of etcd's keys, not checked here; in a listed scope, in the order of the
+namespaces given). So for a list of more than 20,000 records the silence lasts until enough of those
+first records are `remediations.days` old and deleted to bring the list to 20,000, and then as
+above. A writer of Remediations in a namespace kurita reads (the trust statement) that keeps young
+records at the head of that order holds it for as long as it goes on, whatever older records lie
+after them. The page of 5 rests on the datastore's limit on one object: a datastore that stores
+larger objects (another backend, or etcd with a raised limit) can hold records of which a page of
+five goes over 8 MiB, and then every list ends incomplete and kurita stays silent until someone else
+deletes those records ("Not verified"). The reference page fixes these bounds with the code.
 
 Within a term kurita remembers each name it finds taken (`AlreadyExists`, point 3) until its
 Incident is 6 hours old, and at most 500 of them, as many Incidents as kausa creates in 6 hours
@@ -660,7 +661,7 @@ applies. kausa still notifies.
 - **No Incident resource installed:** kurita logs `kausa's Incident resource is not installed:
   install kausa with incidents.enabled=true`, sets a gauge to 0 (this ADR proposes the name
   `kurita_incident_source_ready`; the reference page fixes it with the code), retries every 60
-  seconds, and writes nothing.
+  seconds, and creates nothing; it still lists its Remediations and sweeps them (point 8).
 - **kausa with its defaults** creates no Incident, so kurita proposes nothing; kausa behaves as
   before this contract.
 - **Within `v1alpha1` changes are additive only;** each side parses strictly and counts what it
@@ -979,7 +980,7 @@ bar 2, 3 or 6 measures it.
   ones lie after them; with 500 names claimed in a term, until the oldest of their Incidents is 6
   hours old or the term ends.
 - **One list's time** (point 8): at most 4,032 pages of 10 seconds, 40,320 seconds, about 11.2
-  hours; bounding a list against the term is the loop's.
+  hours; the loop bounds no list by time, and drops one still going when the term ends.
 - **kurita's silence from a datastore with larger objects** (point 8): pages of 5 fit in 8 MiB
   for records within etcd's default limit of 1.5 MiB; where the datastore stores larger ones,
   every list holding five of them in a page ends incomplete, until someone else deletes them.
@@ -1133,10 +1134,10 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   the Kubernetes documentation's object count quota, not tested. Test: in kind, set the quota in
   one namespace and create records there as another principal and as kurita.
 - **How often kurita lists while the list is over 2,000** (point 8), and so how long its
-  ⌈(L − 2,000) / 500⌉ passes take: the loop that calls the list settles it, and it is not
-  written (the list's request is). Test, with
-  that code: in kind, create 2,501 Remediations, and once they are 6 hours old, count the passes
-  and the time until kurita decides again; expect 2 passes.
+  ⌈(L − 2,000) / 500⌉ passes take: 60 seconds after a pass's deletes end, which the loop's tests
+  check against scripted answers, not against an API server. Test: in kind, create 2,501
+  Remediations, and once they are 6 hours old, count the passes and the time until kurita decides
+  again; expect 2 passes.
 - **Not found:** a research note of kurita's on the rules table, which the design brief named;
   the data 0007 found missing was taken from 0007 point 7 instead.
 - **Nothing above is measured.** The Event latency is computed from measured totals.
