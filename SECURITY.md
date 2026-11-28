@@ -41,17 +41,21 @@ resource](docs/reference/remediation-resource.md)), the body of the `Proposed` E
 is no chart, no image is published and no permission is requested. The attack surface today is
 the build and the supply chain:
 
-- **Dependencies:** the Kubernetes client `kube` (only its `client` feature, which also compiles
-  in kube-client's kubeconfig reader with its exec-plugin authentication and tokio's runtime,
-  network and signal parts; no TLS crate) with `k8s-openapi`, `tokio` (kurita asks only for
-  `time`, `net`, `io-util` and `macros`, for the timeouts, the metrics endpoint and the leader
-  election's race against its deadline), `http`, `http-body`, `serde` and `serde_json` (also the
-  record's and the Incident's JSON values), at the versions kausa uses; 131 crates besides kurita
-  in `Cargo.lock`, the test-only ones included (`cap`, the memory test's heap counter, among them).
-  `deny.toml` admits crates only from crates.io, with permissive licenses (`BSD-3-Clause` and
-  `Unicode-3.0` were added for two of them, each with its reason in the file) and no known
-  advisory; `cargo audit` checks the RustSec database. The build downloads them from crates.io,
-  checked against the checksums in `Cargo.lock`.
+- **Dependencies:** the Kubernetes client `kube` (its `client` feature, which also compiles in
+  kube-client's kubeconfig reader with its exec-plugin authentication and tokio's runtime,
+  network and signal parts, and its `rustls-tls` and `ring` features, as kausa's: TLS through
+  rustls with ring, which verifies the server with the cluster's CA or the platform's roots; no
+  OpenSSL and no aws-lc, which `tests/dependencies.rs` checks in `Cargo.lock`) with
+  `k8s-openapi`, `tokio` (kurita asks only for `time`, `net`, `io-util` and `macros`, for the
+  timeouts, the metrics endpoint and the leader election's race against its deadline), `http`,
+  `http-body`, `serde` and `serde_json` (also the record's and the Incident's JSON values), at the
+  versions kausa uses; 169 crates besides kurita in `Cargo.lock` (its `[[package]]` entries), the
+  test-only ones and the other platforms' included (`cap`, the memory test's heap counter, and
+  the Windows and Android crates of the platform verifier among them). `deny.toml` admits crates
+  only from crates.io, with permissive licenses (`ISC`, `BSD-3-Clause`, `Unicode-3.0` and
+  `CDLA-Permissive-2.0` were added for some of them, each with its reason in the file) and no
+  known advisory; `cargo audit` checks the RustSec database. The build downloads them from
+  crates.io, checked against the checksums in `Cargo.lock`.
 - **Build tools:** the CI image pins its base image by digest and checks cargo-deny, cargo-audit
   and gitleaks against SHA-256 checksums; GitHub Actions are pinned by commit SHA. The `CI` and
   `PR title` workflows get a read-only token or none; the Scorecard job also gets

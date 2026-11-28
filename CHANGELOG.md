@@ -122,6 +122,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `kube` gets its `rustls-tls` and `ring` features, as kausa's, so a client can reach an API
+  server over HTTPS: rustls with ring, no OpenSSL and no aws-lc (`tests/dependencies.rs` checks
+  `Cargo.lock`). 38 crates enter the lock; `deny.toml` allows `ISC` and `CDLA-Permissive-2.0`
+  for them, the same entries as kausa's.
 - ADR 0008 point 8 bounds `remediations.days` at 65,535, the most the ledger's count of days holds.
 - ADR 0008 says that `AlreadyExists` is a `409` whose `reason` is `AlreadyExists` (any other `409`
   is an answer not known), that only a delete answered `200` or `202` counts as kurita's own, and
