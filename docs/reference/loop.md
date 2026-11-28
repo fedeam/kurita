@@ -17,8 +17,12 @@ only code that counts and logs what a term does.
 
 A `current_thread` tokio runtime runs one biased `select!`, in this order: the signal, the
 election (a standby or the renewals of a term), the term's work, the endpoint's connections, and
-the next connection to accept. Nothing is spawned, no thread is started and no channel is used.
-One Incident is decided at a time, so no two decisions read the same counts (0008 point 8).
+the next connection to accept. kurita's own code spawns nothing, starts no thread and uses no
+channel; its dependencies do, on the same runtime: kube-client's `tower::buffer::Buffer` spawns a
+worker task fed by a channel, hyper-util runs its connections' tasks on the executor, and outside
+a Pod a server named by a hostname is resolved with `spawn_blocking`. In a Pod the process runs
+one runtime thread. One Incident is decided at a time, so no two decisions read the same counts
+(0008 point 8).
 
 ## The start
 
@@ -47,7 +51,8 @@ runs beside them:
    - A list that gives none (incomplete, more than 2,000 records, or a record that cannot be
      ledgered) logs `no ledger`, decides nothing, sends its sweep's deletes (from a complete list
      of more than 2,000, the oldest past 6 hours first, then by age; from an incomplete one, by
-     age only), waits `LIST_RETRY`, and lists again.
+     age only; the selection by age holds at most `MAX_LISTED`, 2,000), waits `LIST_RETRY`, and
+     lists again.
 2. **The sweep** of the ledger at the wall clock: the deletes it selects, by age or the oldest
    past 6 hours at the cap, one by one.
 3. **The Incident source starts,** and `kurita_ledger_ready` turns 1. No Incident is read before
@@ -136,12 +141,14 @@ On SIGTERM or SIGINT, at any point after the start's step 1:
 1. `stopping: no Incident is taken and no write starts` is logged; no write starts from then on.
 2. The work is dropped at once when no write is in flight; otherwise the write ends, within
    `WRITE_BOUND`, and the work is dropped right after it, before any next write.
-3. The renewals stop, the term is closed, and one release is sent within `RELEASE_TIMEOUT` when
-   this replica held the Lease, so a standby takes it at its next read.
+3. The renewals stop, and a patch of the Lease in flight (an acquire or a renewal) is dropped
+   where it is. The term is closed, and one release is sent within `RELEASE_TIMEOUT` when this
+   replica held the Lease. A standby takes a released Lease at its next read; when a dropped
+   patch was applied, up to `LEASE_DURATION` later ([Dropped futures](#dropped-futures)).
 4. The process exits `0`, within `SHUTDOWN_BOUND` of the signal.
 
-A second signal changes nothing. The endpoint answers until the release; its open connections are
-dropped at the exit.
+A second signal changes nothing. The endpoint answers until the release starts, since the release
+is awaited outside the `select!`; its open connections are dropped at the exit.
 
 ## Dropped futures
 
@@ -153,6 +160,7 @@ dropped at the exit.
 | The term lost, anywhere | The ledger and the source are dropped; the next term lists both again. `kurita_ledger_ready` and `kurita_incident_source_ready` turn 0 and the Remediations' gauges 0 |
 | The shutdown, with no write in flight | Nothing is in flight: the list, the reads and the waits are dropped |
 | The shutdown, during a write | Not dropped: the write ends first |
+| The shutdown, during an acquire or a renewal of the Lease | The patch may still be applied. An applied acquire: the local term is closed, so nothing is released, and the Lease waits `LEASE_DURATION`. An applied renewal: the release carries the old `resourceVersion` and gets `409`, and the Lease expires `LEASE_DURATION` after that renewal. Never two writers; the cost is a takeover up to 30 s late |
 | A create dropped unsent at step 8 | Nothing is sent; the ledger, which ends with the term, counts it as an unknown result |
 | The log cannot be written, or the wall clock is out of range | Said on stderr, `error: cannot write the log: ` with the write's error, or `error: the wall clock is outside the years 1970 to 9999`; the process exits `1` with no release, and the Lease expires `LEASE_DURATION` after its last renewal |
 
@@ -226,7 +234,9 @@ request they see against this table, and that none reads a Secret.
   is read again from its file as it rotates.
 - Outside a Pod: the kubeconfig of `KUBECONFIG` or `~/.kube/config`, the files and the exec plugin
   it names, and `HTTPS_PROXY` or `https_proxy`. A proxy makes the start fail at `client`: kube's
-  proxy features are not compiled in.
+  proxy features are not compiled in. With no CA in the kubeconfig, kube-client verifies the
+  server with the platform's verifier, which on Linux reads `SSL_CERT_FILE`, `SSL_CERT_DIR` and
+  the system's certificate paths. In a Pod none of this applies.
 - Never kube's `KUBE_RS_DEBUG_*` overrides, which only `Config::infer` applies; kurita does not
   call it.
 - The wall clock, for the ages, the windows and the log's times; the monotonic clock, for every
@@ -245,3 +255,6 @@ Everything that needs a real API server waits for the chart and the kind tests:
   list each `LIST_RETRY`.
 - **That a write cut by the loss of a term commits or not** as the table above says: a reading of
   the API server's behaviour.
+- **A log pipe that blocks the only thread longer than `WRITE_BOUND`** while a request is half
+  sent: the rest of that request could go out after the bound. No new write starts late, since
+  `Term::holds` reads the clock before each; the kind tests are where this gets checked.

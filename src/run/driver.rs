@@ -1,6 +1,6 @@
 //! The driver: the cluster's configuration and client, the endpoint's listener and the signals,
 //! and the one `select!` that runs the election, the term's work and the endpoint's
-//! connections. Nothing is spawned.
+//! connections. Nothing here is spawned; the client's own tasks run on the same runtime.
 
 use std::cell::RefCell;
 use std::future::{Future, poll_fn};

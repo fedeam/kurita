@@ -1,6 +1,6 @@
 # The Incident source
 
-How kurita reads kausa's Incidents from the cluster, as of 2026-11-25: the two requests, the
+How kurita reads kausa's Incidents from the cluster, as of 2026-11-28: the two requests, the
 bounds with their sources, the states of a stream, the events the loop gets, and the queue. The
 design is [0008](../adr/0008-contract-with-kausa.md) points 1, 7 and 9, `proposed`, not accepted;
 where this page and 0008 differ, 0008 holds. Each Incident read goes through the parse of

@@ -1,13 +1,15 @@
 //! The loop of `kurita run`: the election, one term's work, the Incident source, the endpoint
-//! and the signals, on one thread and in one task (docs/reference/loop.md).
+//! and the signals, in one task of kurita's own (docs/reference/loop.md).
 //!
 //! Two layers. The planner (`term`) is one term's work in order: the list into the ledger, the
 //! sweeps and their deletes, and per Incident the reads, the decision, the create and the
 //! `Proposed` Event, each write right after the term is asked. It does no I/O of its own and
 //! reads no clock but through its `Api`, so its tests script every answer. The driver (`driver`)
 //! owns the client, the listener and the signals, and runs the election, the work and the
-//! endpoint's connections in one `select!` on a `current_thread` runtime: nothing is spawned,
-//! no thread is started and no channel is used, and one Incident is decided at a time.
+//! endpoint's connections in one `select!` on a `current_thread` runtime. kurita's own code
+//! spawns nothing, starts no thread and uses no channel; kube-client's buffer and hyper-util's
+//! connections spawn tasks on that runtime, and outside a Pod a hostname is resolved with
+//! `spawn_blocking`. One Incident is decided at a time.
 //!
 //! The loop is the only code that counts and logs what a term does; the modules it calls decide
 //! the budget, the age, the caps, the claims and the actions, and retry nothing.

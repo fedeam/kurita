@@ -36,7 +36,8 @@
 //!   bounded queue, and one cancel-safe call that hands the loop closed events. It counts nothing
 //!   and logs nothing.
 //! - [`run`], the loop of `kurita run` that wires them: the election, one term's list, sweep and
-//!   decisions, the Incident source, the endpoint and the signals, on one thread, in one task.
+//!   decisions, the Incident source, the endpoint and the signals, in one task of its own on a
+//!   `current_thread` runtime.
 //!
 //! The binary runs [`run`] for `kurita run`. No release wires or ships these modules before
 //! [0008](https://github.com/fedeam/kurita/blob/main/docs/adr/0008-contract-with-kausa.md) is
