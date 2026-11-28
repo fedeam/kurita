@@ -10,7 +10,9 @@
 # charts/kurita/files/remediation-schema.json, its status subresource declared, no rule on it),
 # the reader ClusterRole, that nothing renders a Secret, a ConfigMap or a webhook, that the output
 # is ASCII, NOTES.txt, the chart's metadata, every refusal of kurita.validate with its exact
-# message, and that hostile values are refused or rendered inert.
+# message, and that hostile values are refused or rendered inert. It keeps the container's
+# arguments of every render in tests/chart/args.json, which tests/chart.rs parses with kurita's
+# parser; KURITA_UPDATE_GOLDEN=1 rewrites that file.
 # Needs helm, jq, awk, sed and coreutils (shellcheck when installed), and never contacts a cluster
 # (KUBECONFIG points nowhere) or the network.
 # Run it from anywhere: tests/chart/render.sh. It prints one line per check and exits 1 if any
@@ -850,6 +852,22 @@ one_field markers-16 "[$ARGS_OF | . as \$a | range(length) | select(\$a[.] == \"
 one_field marker-bounds "$ARGS_OF | [.[] | select(startswith(\"--\") | not)] | .[2:]" \
   "[\"7\", \"$LONG63\", \"$PREFIX253/a\", \"a_b.c-d\", \"A\", \"1\", \"[::]:9090\"]" \
   --set "gitops.extraMarkers={$LONG63,$PREFIX253/a,a_b.c-d,A,1}"
+# Every bound of kurita run at once, for tests/chart.rs: 32 namespaces of 63 characters, 16
+# markers with a prefix of 253 and a name of 63, 65535 days and the longest release name.
+BOUND_NAMESPACES=()
+for i in $(seq -w 1 32); do BOUND_NAMESPACES+=("n$i${LONG63:3}"); done
+NAME63="Z$(printf 'a-_.%.0s' $(seq 15))9z"
+BOUND_MARKERS=("$PREFIX253/$NAME63")
+for i in $(seq 1 15); do BOUND_MARKERS+=("m$i.example.com/K_$i.x"); done
+BOUND_ARGS=(run --leader-lease "$NAMESPACE/$F55-leader")
+for ns in "${BOUND_NAMESPACES[@]}"; do BOUND_ARGS+=(--namespace "$ns"); done
+BOUND_ARGS+=(--remediation-days 65535)
+for marker in "${BOUND_MARKERS[@]}"; do BOUND_ARGS+=(--gitops-marker "$marker"); done
+BOUND_ARGS+=(--metrics-address '[::]:9090')
+RELEASE_NAME=$R53 one_field bounds "$ARGS_OF" \
+  "$(printf '%s\n' "${BOUND_ARGS[@]}" | jq -R . | jq -s -c .)" --set rbac.scope=namespaced \
+  --set "rbac.namespaces={$(IFS=,; echo "${BOUND_NAMESPACES[*]}")}" \
+  --set "gitops.extraMarkers={$(IFS=,; echo "${BOUND_MARKERS[*]}")}" --set remediations.days=65535
 
 # The image.
 refuse image-null 'image.repository is required' "${CLUSTER[@]}" --set image=null
@@ -979,6 +997,20 @@ refuse resources-null-from-file "$RESOURCES_NULL" "${CLUSTER[@]}" -f "$WORK/reso
 one_field resources-dropped '.[] | select(.kind == "Deployment")
   | .spec.template.spec.containers[0].resources' '{}' --set resources.requests=null \
   --set resources.limits=null
+
+# The arguments of every configuration rendered above, which tests/chart.rs parses with kurita's
+# own parser: tests/chart/args.json must hold exactly them. KURITA_UPDATE_GOLDEN=1 rewrites it.
+since=$FAILURES
+ARGS_FILE="$ROOT/tests/chart/args.json"
+for json in "$WORK"/render-*.json "$WORK"/field-*.json; do
+  name=${json##*/}
+  jq -c --arg name "${name%.json}" '.[] | select(.kind == "Deployment") | {($name):
+    {deployment: .metadata.name, args: .spec.template.spec.containers[0].args}}' "$json"
+done | jq -s -S add >"$WORK/args.json"
+if [ "${KURITA_UPDATE_GOLDEN:-}" = 1 ]; then cp "$WORK/args.json" "$ARGS_FILE"; fi
+cmp -s "$WORK/args.json" "$ARGS_FILE" || fail "tests/chart/args.json differs from the rendered \
+arguments: run KURITA_UPDATE_GOLDEN=1 tests/chart/render.sh and read the diff"
+passed "$since" "tests/chart/args.json holds the arguments of every render above"
 
 if [ "$FAILURES" -ne 0 ]; then
   echo "FAIL: $FAILURES chart checks failed" >&2
