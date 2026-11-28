@@ -137,6 +137,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `helm lint --strict` in both scopes and that script. `tests/chart.rs` parses the arguments the
   chart renders, kept in `tests/chart/args.json`, with `kurita run`'s parser, and pins the chart's
   Remediation and Incident rules and its CustomResourceDefinition to the binary's group and plural.
+  Its memory limit, `256Mi`, is a placeholder: the worst case the docs state fits it across
+  namespaces, and may not fit it with 32 listed namespaces (no measurement yet).
 
 ### Changed
 

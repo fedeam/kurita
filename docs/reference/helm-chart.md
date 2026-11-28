@@ -1,15 +1,15 @@
 # Helm chart
 
 The values of the chart in `charts/kurita`, what each one turns into, the objects it creates and
-the permissions it grants, as of 2026-11-25.
+the permissions it grants, as of 2026-11-28.
 
-**Not installable yet.** The Deployment runs `kurita run`, and the binary has no `run` command
-([Command line](command-line.md)): a Pod installed from this chart exits with a usage error. No
-image is published either: `ghcr.io/fedeam/kurita`, the default repository, does not exist until
-the first release. The chart is in the repository so that its permissions and its record can be
-reviewed and checked before kurita runs. It is checked by `helm lint --strict` in both scopes and
-by `tests/chart/render.sh`, in the CI image ([Checks](#checks)); it has never been installed on a
-cluster.
+**Never installed.** The Deployment runs `kurita run` ([Command line](command-line.md),
+[The loop](loop.md)), which has run only against fake API servers. No image is published:
+`ghcr.io/fedeam/kurita`, the default repository, does not exist until the first release, so an
+install needs `image.repository` set to your own build. The chart is in the repository so that
+its permissions and its record can be reviewed and checked before kurita runs. It is checked by
+`helm lint --strict` in both scopes, by `tests/chart/render.sh` and by `tests/chart.rs`, in the
+CI image ([Checks](#checks)); it has never been installed on a cluster.
 
 The design: [0006. Propose from a closed, typed catalog checked again on live objects, and leave
 execution to a later ADR bounded by an admission
@@ -87,7 +87,7 @@ setting `resources.requests` or `resources.limits` to `null` drops that one.
 | `imagePullSecrets` | `[]` | The Pod's `imagePullSecrets`, as they are |
 | `serviceAccount.name` | `""` | The ServiceAccount's name, `<full name>` when empty: a string (a number or a boolean is refused), a DNS subdomain of at most 253 characters |
 | `serviceAccount.annotations` | `{}` | The ServiceAccount's annotations, as they are |
-| `resources` | requests `10m`, `48Mi`; limits `200m`, `256Mi` | The container's resources, a map; `null` is refused (set `resources.requests` or `resources.limits` to `null` to drop one). Placeholders: kurita does not run, so nothing measured them |
+| `resources` | requests `10m`, `48Mi`; limits `200m`, `256Mi` | The container's resources, a map; `null` is refused (set `resources.requests` or `resources.limits` to `null` to drop one). Placeholders: nothing measured them. The memory limit against the stated bounds is in [Memory](#memory) |
 | `networkPolicy.enabled` | `false` | `true` or `false` (a string is refused): the NetworkPolicy, which allows egress to the API server only and ingress to port 9090 only. It allows no DNS: the in-cluster configuration takes the API server's address from `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT`, and kurita resolves no name |
 | `networkPolicy.apiServer.cidrs` | `[]` | Required when enabled: the API server's addresses as Pods reach them, each an IPv4 or IPv6 CIDR. The chart checks a pattern, not the address: octets 0 to 255 and a prefix to 32, or hex groups (in full or with one `::`) and a prefix to 128. It does not check the host bits nor the number of groups around `::`, and it refuses an IPv6 address with a dotted IPv4 tail |
 | `networkPolicy.apiServer.port` | `6443` | The API server's port, 1 to 65535 |
@@ -167,6 +167,38 @@ decide them.
 In the release namespace, always: `get` and `patch` on `coordination.k8s.io` `leases`, with
 `resourceNames: [<full name>-leader]` (0006 point 10).
 
+### Each request, its rule
+
+Every request the binary sends, as its reference page states it, and the rule that grants it.
+`src/run/tests/driver.rs` checks each request any loop test sends against the same list
+(`PERMITTED`), and `tests/chart/render.sh` checks that the chart renders exactly those rules.
+
+| Request | Page | Rule |
+|---|---|---|
+| `GET` and merge `PATCH` of the Lease | [Leader election](leader-election.md) | `coordination.k8s.io` `leases` `get`, `patch`, one `resourceNames` |
+| `GET` of the Remediations, in pages, per namespace or across them | [Remediation resource](remediation-resource.md) | `kurita.fedeam.com` `remediations` `list` |
+| `POST` of a Remediation | [Remediation resource](remediation-resource.md) | `kurita.fedeam.com` `remediations` `create` |
+| `DELETE` of a Remediation, with preconditions | [Remediation resource](remediation-resource.md) | `kurita.fedeam.com` `remediations` `delete` |
+| `POST /api/v1/namespaces/<ns>/events` | [Proposed Event](proposed-event.md) | `""` `events` `create` |
+| `GET` of the Incidents, in pages, and their watch | [Incident source](incident-source.md) | `kausa.fedeam.com` `incidents` `list`, `watch` |
+| `GET` of a Pod | [Live reads](live-reads.md) | `""` `pods` `get` |
+| `GET` of a Deployment | [Live reads](live-reads.md) | `apps` `deployments` `get` |
+| `GET` of a ReplicaSet, and the list of a namespace's ReplicaSets | [Live reads](live-reads.md) | `apps` `replicasets` `get`, `list` |
+| `GET` of a Job | [Live reads](live-reads.md) | `batch` `jobs` `get` |
+| `GET` of a claim | [Live reads](live-reads.md) | `""` `persistentvolumeclaims` `get` |
+| `GET` of an HPA, `autoscaling/v2` | [Live reads](live-reads.md) | `autoscaling` `horizontalpodautoscalers` `get` |
+
+The `Proposed` Event is a core `v1` Event: kurita creates it with `POST
+/api/v1/namespaces/<ns>/events`, not through `events.k8s.io`, so the rule that grants it is the
+core group's (`""`) `events` `create`, which the chart has.
+
+Every rule maps back to a request, but one verb: `list` on `pods`. 0006 point 11 and 0008 point
+5 grant it, and the binary never sends it ([Live reads](live-reads.md#permissions)). The chart
+keeps it, as those points decide; removing it is a change to the ADRs, not to the chart.
+
+The reader ClusterRole, `<full name>-remediation-reader`, is for people, through the built-in
+`view` role. It is bound to no one, and the binary sends nothing that needs it.
+
 **Never**, in any rule (`tests/chart/render.sh` fails if one appears): a wildcard; any
 subresource, `pods/log`, `pods/exec`, `remediations/status` and `incidents/status` included;
 `secrets`, `configmaps` or `nodes`; a read of Events; `watch` on a workload; any write on a
@@ -189,13 +221,67 @@ run
 
 Its only environment variable is `POD_NAME`, from the downward API (`metadata.name`): the Lease
 holder's identity. It mounts the ServiceAccount token, and nothing else; it reads no Secret and
-no ConfigMap. The port `9090` is named `metrics`; the liveness probe is `GET /healthz` (every 20
-seconds) and the readiness probe `GET /readyz` (every 10), both on it.
+no ConfigMap.
+
+### Port and probes
+
+What kurita serves is decided in [0008 point 12, "What kurita exposes about
+itself"](../adr/0008-contract-with-kausa.md#12-what-kurita-exposes-about-itself), and fixed with
+the code in [Metrics and logs](metrics-and-logs.md). The chart's values match the binary's:
+
+| Chart | Binary |
+|---|---|
+| Port `9090`, named `metrics`; the argument `--metrics-address [::]:9090` | `--metrics-address`, `[::]:9090` by default (`DEFAULT_METRICS_ADDRESS`) |
+| Liveness: `GET /healthz`, every 20 seconds, timeout 3 | `/healthz` answers `ok` while the process serves |
+| Readiness: `GET /readyz`, every 10 seconds, timeout 3 | `/readyz` answers `ready` while it holds the Lease, `standby` while it does not (both `200`), `503 starting` before |
+| The Service `<full name>-metrics`, port `9090` | `/metrics`, the Prometheus text format |
+
+A standby replica is ready: `/readyz` answers `200` with `standby`, so a rollout does not wait
+for the Lease. The endpoint takes `GET` only, a request line of at most 1,024 bytes within 2
+seconds and the answer within 2 seconds (`MAX_REQUEST_LINE`, `IO_TIMEOUT`); the probes' 3-second
+timeout is above either bound alone. A connection that used both to the end would take 4
+seconds, but a probe's request and its answer are a few bytes. No probe has run against kurita:
+the endpoint is tested over loopback only.
 
 The Pod runs as user and group 65532 (`runAsNonRoot`), with the `RuntimeDefault` seccomp
 profile; the container has no privilege escalation, a read-only root filesystem and drops every
 capability. This is the restricted Pod Security Standard's set, as kausa's chart has it; no
 admission has checked it, because the chart has never been installed.
+
+## Memory
+
+The container asks for `48Mi` and is limited to `256Mi` (`resources`). Both are placeholders:
+nothing measured kurita's memory. The pages below state the worst case of each part, computed
+from the code; added up, as asked of the allocator (MiB, 1,048,576 bytes):
+
+| Part | Worst case | Page |
+|---|---|---|
+| One incident's live reads | 72 (about 94 with the allocator's rounding, 1.3) | [Live reads](live-reads.md) |
+| The Incident source, across namespaces | 4 + 8 + 2.28, about 14.3 | [Incident source](incident-source.md) |
+| The Incident source, in 32 namespaces | 32 × 4 + 8 + 2.28, about 138.3 | [Incident source](incident-source.md) |
+| The ledger, while it sweeps | about 3.6 | [Remediation resource](remediation-resource.md) |
+| The endpoint | one request line of 1 KiB at a time | [Metrics and logs](metrics-and-logs.md) |
+
+The list of Remediations runs before the source starts and before any live read ([The
+loop](loop.md#the-order-of-a-term)), so its page does not add to them. The source's streams keep
+their partial lines while an incident's live reads run, so those two add up.
+
+- **`rbac.scope=cluster`:** 72 + 14.3 + 3.6, about 90 MiB asked; about 117 MiB with the factor
+  of 1.3 on all of it. It fits under `256Mi`.
+- **`rbac.scope=namespaced` with 32 namespaces:** 72 + 138.3 + 3.6, about 214 MiB asked. With
+  the factor on the live reads only, about 236 MiB: 20 MiB under the limit. With the factor on
+  all of it, about 278 MiB: over the limit. It may not fit.
+
+On top of these, and in no figure above: fragmentation, the frames hyper has in flight, the
+runtime, the binary itself, and the factor of musl's allocator in the image. The limit is not
+changed here: the 32-namespace case is at the limit or over it, and that is for a measurement
+to settle, not a guess.
+
+To be measured in kind (W10 and W11), each a hypothesis until then: the factor of 1.3 and
+musl's; every figure in the table, which is computed; the source's 138.3 MiB, with every stream
+in the middle of a 4 MiB line at once; the resident memory at rest, against the `48Mi` request;
+and the peak of a relist of Incidents of about 1.5 MiB each ([0008, "Not
+verified"](../adr/0008-contract-with-kausa.md#not-verified)).
 
 ## Upgrade and uninstall
 
@@ -227,6 +313,19 @@ list, the bindings, the container's arguments and environment, the Pod's securit
 schema against `charts/kurita/files/remediation-schema.json`, `NOTES.txt` and every refusal with
 its message. It needs `helm` and `jq`, and contacts no cluster.
 
+It also keeps the container's arguments of every render in `tests/chart/args.json`, and fails
+when that file differs from the render; one render reaches every bound of `kurita run` at once
+(32 namespaces of 63 characters, 16 markers with a prefix of 253 and a name of 63, 65535 days,
+the longest release name). `KURITA_UPDATE_GOLDEN=1 tests/chart/render.sh` rewrites the file.
+`tests/chart.rs`, a Rust test that needs no `helm`, parses each entry with `kurita run`'s parser
+(`kurita::cli::parse_run`) and checks that it parsed what the chart passed. It also pins the
+chart to the binary: the bounds (`MAX_NAMESPACES`, `MAX_GITOPS_MARKERS`, `u16::MAX` days), the
+Remediation rule and the CustomResourceDefinition (`record_requests::PLURAL`, and the group and
+version of `remediation::API_VERSION`), and the Incident rule (`source::PLURAL` and the group of
+`incidents::API_VERSION`). The arguments are checked in two halves because `render.sh` runs
+before the crate is built in the CI image and runs no code of it, and `cargo test` needs no
+`helm`.
+
 Not checked: an install, a server-side dry run, an admission, and the `kubectl auth can-i` test
-in kind that 0008 point 7 asks of the chart; they need a cluster and a binary with `run`. No
+in kind that 0008 point 7 asks of the chart; they need a cluster and an image. No
 install has run with the NetworkPolicy on, so nothing has shown that kurita needs no other egress.
