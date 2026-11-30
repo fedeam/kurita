@@ -163,6 +163,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   kind, none on k3s: bars 8 and 9 pass there, bar 4 on kurita's side, and the 2,501 records take
   the 2 passes 0008 expects ([Measurement of v0.1 in
   kind](docs/research/2026-11-30-v0.1-measurement.md)).
+- End-to-end tests with kausa, test tooling run by hand (`tests/e2e/with-kausa.sh`, [Run the
+  end-to-end tests in kind](docs/how-to/run-the-kind-tests.md#with-kausa)): kausa installed from
+  its chart and image, given by path and name, with its Incidents, the report of remediations and
+  its own webhook receiver, then kurita as `run.sh` installs it. They fail if the Incident schema
+  of kausa's chart differs from `tests/e2e/incident-crd.yaml`, and check who can write and read
+  what, a crash loop from kausa's Incident to its `remediation` message, the same failure again,
+  and a Remediation written by hand. A `bar10` mode for bar 10 of
+  [0008](docs/adr/0008-contract-with-kausa.md). The checks passed in kind in both scopes against
+  kausa at `62cfcce`; `bar10` has not run in full.
 
 ### Changed
 
