@@ -31,6 +31,9 @@ IMAGE=kurita:e2e
 PYTHON_DIGEST=sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
 PYTHON_PINNED=python:3.12-alpine@$PYTHON_DIGEST
 PYTHON_IMAGE=$PREFIX/python:pinned
+# The pull policy of the crash-looping Deployments, which run kurita's image: loaded into kind,
+# never pulled.
+PULL_POLICY=Never
 
 # The API server's audit policy of the cluster create_cluster makes, from the repository root.
 AUDIT_POLICY=tests/e2e/audit-policy.yaml
@@ -315,13 +318,13 @@ leader_ready() {
 # not take: $1 namespace, $2 name, $3 container, $4 the Deployment's annotations, $5 and $6 the
 # Pod's extra labels and annotations (JSON objects).
 crashloop() {
-  jq -n --arg ns "$1" --arg name "$2" --arg c "$3" --arg image "$IMAGE" \
+  jq -n --arg ns "$1" --arg name "$2" --arg c "$3" --arg image "$IMAGE" --arg pull "$PULL_POLICY" \
     --argjson da "${4:-{\}}" --argjson pl "${5:-{\}}" --argjson pa "${6:-{\}}" '{
       apiVersion: "apps/v1", kind: "Deployment",
       metadata: {name: $name, namespace: $ns, annotations: $da},
       spec: {replicas: 1, selector: {matchLabels: {app: $name}},
         template: {metadata: {labels: ({app: $name} + $pl), annotations: $pa},
-          spec: {containers: [{name: $c, image: $image, imagePullPolicy: "Never",
+          spec: {containers: [{name: $c, image: $image, imagePullPolicy: $pull,
             args: ["e2e-no-such-argument"],
             resources: {requests: {cpu: "5m", memory: "8Mi"}, limits: {memory: "32Mi"}}}]}}}}' |
     k apply -f - > /dev/null
