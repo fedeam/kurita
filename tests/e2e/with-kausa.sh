@@ -636,7 +636,7 @@ EOF
 bar10() {
   install_receiver
   install_kausa --set notifications.maxPerHour=3600
-  k create namespace "$JOBS_NS" > /dev/null
+  for ns in "$SYSTEM" "$JOBS_NS"; do k create namespace "$ns" > /dev/null; done
   install_kurita --set replicaCount=1
   wait_for 90 leader_ready || fail "no replica of kurita became leader and ready"
   first=$((JOBS < TABLE ? JOBS : TABLE))
