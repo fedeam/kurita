@@ -54,7 +54,16 @@ not moved.
     rule to reset. Fixed: the cut is timed on the watch's own end, from its `timeoutSeconds` in
     the audit log.
 
-  Neither fix has run in kind yet: Docker's free disk was under 3 GB after the nine runs.
+- The four again in kind at commit `1c20550`, with both fixes, all completed. Bar 8 passes: no
+  create after the relist, every Incident skipped as `claimed`. Bar 9 passes: at the cap no
+  create and no delete for a young Incident, an Incident 7 hours old skipped, and once a record
+  was 7 hours old one delete and one create. The 2,501 records took the 2 passes 0008 expects,
+  and kurita decided 122.8 s after its first list. Incidents of 1.5 MiB took kurita's peak
+  memory to 8,312 KiB, and the relist did not raise it. In `bar8` and `big-metadata` the cut
+  also took two renewals of the Lease, a gap of 15 s, under the 20 s `RENEW_DEADLINE`.
+- `big-metadata`'s read-back of the Incident nested 65 levels deep showed nothing: `kubectl get
+  -o json` leaves `managedFields` out unless given `--show-managed-fields`. Fixed in `1839904`,
+  not run.
 
 ## Where the task and 0008 differ
 
@@ -69,6 +78,10 @@ not moved.
 
 ## Follow-ups
 
-- Run `bar8`, `bar9`, `records-2501` and `big-metadata` in kind with the fixes, once Docker has
-  free disk; the commands are in the research note's "Not measured".
+- Run `big-metadata` in kind at a commit with `1839904`, for the deep Incident's read-back; the
+  command is in the research note's "Not measured".
+- `latency`'s `kurita_record_managers` reads the record with the same `kubectl get -o json` and
+  printed an empty value; it needs `--show-managed-fields` too. No doc cites it.
+- A run of `bar8` or `big-metadata` whose 13 s cut takes three renewals of the Lease comes to a
+  gap of about 20 s, the `RENEW_DEADLINE` (computed, not seen).
 - The runs on the Raspberry Pis with k3s, where 0008 sets its bars.
