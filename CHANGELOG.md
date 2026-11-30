@@ -159,10 +159,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [0008](docs/adr/0008-contract-with-kausa.md), and `measure.sh` with one mode for each of bars
   4, 8 and 9 and for the open items (a relist of Incidents of about 1.5 MiB, the handover with
   a paused holder, 2,501 Remediations, 5,000 ReplicaSets, the decision latency), in a kind
-  cluster of their own or, for some modes, a context named with `--not-kind`. Run in kind only:
-  `measure-crd.sh` and the modes `bar4`, `replicasets-5000`, `latency` and `handover` completed;
-  `bar8`, `bar9`, `records-2501` and `big-metadata` failed on bugs in the scripts, since fixed,
-  and have not run again ([Measurement of v0.1 in
+  cluster of their own or, for some modes, a context named with `--not-kind`. Every mode has run in
+  kind, none on k3s: bars 8 and 9 pass there, bar 4 on kurita's side, and the 2,501 records take
+  the 2 passes 0008 expects ([Measurement of v0.1 in
   kind](docs/research/2026-11-30-v0.1-measurement.md)).
 
 ### Changed
