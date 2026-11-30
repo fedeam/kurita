@@ -86,3 +86,77 @@ not moved.
 - A run of `bar8` or `big-metadata` whose 13 s cut takes three renewals of the Lease comes to a
   gap of about 20 s, the `RENEW_DEADLINE` (computed, not seen).
 - The runs on the Raspberry Pis with k3s, where 0008 sets its bars.
+
+## Request: run kurita next to kausa
+
+Until now kurita was tested against Incidents made by hand. Run it in kind next to kausa, which
+detects a failure and writes the Incident itself: kausa from its chart and image at a given
+commit, kurita as the end-to-end tests install it, with checks on the schema, on who writes and
+reads what, and on a crash loop end to end; bar 10 of 0008 as a mode; the bounds pinned against
+kausa compared with its schema and code.
+
+## What was done, with kausa
+
+- **`tests/e2e/lib.sh`:** the build, the load of the images and kurita's install moved there from
+  `run.sh`, so both scripts share them.
+- **`tests/e2e/with-kausa.sh`:** kausa at `62cfccee1f5dfbdde794290b434ed12afb7d7471`, image
+  `sha256:2ccd4ee252c811be6ee97c5ef66ebcaea75fbed2028605b8d5d6c32abc040ec8`, installed from its
+  chart with incidents, the report of remediations and json notifications, posted to kausa's own
+  webhook receiver (`tests/e2e/fake_endpoint.py` of kausa's checkout, run unchanged from a
+  ConfigMap). It does not apply `tests/e2e/incident-crd.yaml`: it compares that file's schema
+  with the one kausa's chart installs and fails if they differ. The checks, then a `bar10` mode.
+- **Docs:** the how-to's section [With kausa](../how-to/run-the-kind-tests.md#with-kausa), the
+  research note's [With kausa](../research/2026-11-30-v0.1-measurement.md#with-kausa) and its
+  "Not measured", [Reading incidents](../reference/reading-incidents.md) ("Seen with kausa", and
+  its "Not verified" narrowed to what kind did not show), 0008's "Seen in kind", `CHANGELOG.md`
+  and this page.
+
+## What ran, with kausa
+
+- The checks, four times in kind: three in the cluster scope, the first stopped by a bug in the
+  script (a `kubectl` answer of NotFound inside a pipe ended it under `pipefail`, fixed) and the
+  last at `661e05e`, and one in the namespaced scope. Every other run passed:
+  - the schemas equal;
+  - kausa's gauge of its source of Remediations 0 before kurita, 1 within 2 s after it;
+  - 104 rows of `kubectl auth can-i` answered `no` in each scope: neither writes the other's
+    resource or `incidents/status`, neither reads a Secret or a ConfigMap;
+  - `view`, `edit` and `admin` reach `incidents` with `get`, `list` and `watch` only, through
+    `kausa-incident-reader`;
+  - from the crash-looping Deployment's create, kausa's Incident after 17 to 21 s, kurita's
+    Remediation and `Proposed` Event within a second of it, kausa's `remediation` message after
+    48 to 53 s, with the record's action and time and the result `proposed`, behind a `detected`
+    message the receiver refused once on purpose;
+  - the same failure again: nothing more from either.
+- **The record by hand,** against 0008's trust statement, reported and not decided: `edit` alone
+  cannot create a Remediation. A subject of the workload's namespace given `create` on
+  `remediations` there, with kurita stopped, wrote a `needs-human` record naming kausa's
+  Incident: kausa sent one `remediation` message for it within 2 s, as for kurita's own. A record
+  naming an Incident kausa never created was counted as ignored, `incident-unknown`, and sent
+  nothing. kurita, started again, counted the Incident `claimed`, sent no create and wrote no
+  Event. Both match the trust statement: such a writer can make kausa send one false message per
+  Incident and take kurita's claim first.
+- **The pinned bounds:** no difference between kurita's bounds and kausa's schema and code at
+  `62cfcce`; the 32 fact reasons in the same order. Two places where kurita is stricter, not
+  different: kurita requires a real calendar date, where kausa's schema checks the pattern only;
+  and the Deployment's generation has no maximum in kausa's schema beyond the integer's.
+
+## Where the task and 0008 differ, with kausa
+
+0008 wins where they differ:
+
+- **Bar 4's half with kausa** is set on the hardware and in kind with 10,000 Pods, and asks for
+  1,024 Incident creates in a row, which kausa's table of 500 refuses past 500. Not run; listed
+  under the research note's "Not measured".
+- **Bar 10** takes about 2 h 10 min with its defaults, past the 30 minutes the task allowed. Not
+  run in full; its command is under "Not measured". A first small run stopped before kurita's
+  install, the mode not creating kurita's namespace (fixed in `5129d4c`); the second, with 3 Jobs
+  a phase, passed in 1,362 s, below the table's 500, so neither the cap nor the sweep was
+  reached.
+
+## Follow-ups, with kausa
+
+- The test `the_fact_reasons_pinned_to_kausa_25e048d` (`src/incidents/tests/pins.rs:62`) still
+  names the older commit, while the list now also matches `62cfcce`.
+- kausa's own end-to-end tests name `tests/e2e/fixtures/kurita-remediation-crd.yaml`, which is
+  not tracked at `62cfcce`.
+- Bar 10 in full, and kausa's Incidents for the detections other than `D001`.
