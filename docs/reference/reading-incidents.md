@@ -245,7 +245,7 @@ kind](../how-to/run-the-kind-tests.md#with-kausa)), in both of kurita's scopes:
 - **kausa's `apiVersion` pattern.** At `62cfcce`, `object.apiVersion`'s pattern is the text of
   kurita's, with a maximum of 253 characters (`:105-106`): the version begins with a letter.
 - **The fact reasons.** kausa's list at `62cfcce` (`src/fact.rs:28-68`) has the 32 reasons of
-  `FACT_REASONS`, in the same order. The test that pins them still names `25e048d`.
+  `FACT_REASONS`, in the same order; `the_fact_reasons_copied_from_kausa` pins them.
 
 ## Not verified
 
