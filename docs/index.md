@@ -69,7 +69,9 @@ docker build --target ci .
 chart's two checks need `helm` and `jq`, and no cluster ([Helm
 chart](reference/helm-chart.md#checks)). [Run the end-to-end tests in
 kind](how-to/run-the-kind-tests.md) installs the chart in a kind cluster and checks what kurita
-reads, decides and writes; it needs Docker and kind, and takes minutes.
+reads, decides and writes; it needs Docker and kind, and takes minutes. [Run the
+measurements](how-to/run-the-measurements.md) measures kurita for 0008's bars in kind, or on
+another cluster for the modes that allow it, one measurement a run.
 [Set up a development environment and run the checks](how-to/develop.md) has the full list and the
 tools; [Command line](reference/command-line.md) lists every argument and exit status.
 
