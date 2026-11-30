@@ -632,8 +632,9 @@ mode_latency() {
     result kurita_record_served_bytes "$(k get --raw "$V1/namespaces/$ns/remediations/$rec" |
       wc -c | tr -d ' ')"
     result kurita_record_etcd_bytes "$(etcd_bytes "/registry/$GROUP/remediations/$ns/$rec")"
-    result kurita_record_managers "$(k -n "$ns" get "$REMEDIATIONS" "$rec" -o json |
-      jq -c '[.metadata.managedFields[].manager]')"
+    # kubectl leaves managedFields out of its output unless asked to keep them.
+    result kurita_record_managers "$(k -n "$ns" get "$REMEDIATIONS" "$rec" -o json \
+      --show-managed-fields | jq -c '[.metadata.managedFields[].manager]')"
   fi
   snapshot after
   rss_read after
