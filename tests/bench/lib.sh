@@ -215,33 +215,38 @@ kurita_pid() {
 # client certificate. A client cannot set creationTimestamp through the API; this writes the
 # stored object as the API server stored it, with only that field changed, and fails on a value
 # that is not JSON. The API server sees each write as a change and sends it to its watchers.
+# Prints how many it rewrote. The script goes to the node as an argument, so the keys keep
+# docker exec's standard input.
 age_keys() {
-  local node id pid
+  local node id pid script
   node=$CLUSTER-control-plane
   id=$(docker exec "$node" crictl ps -q --name '^etcd$')
   [ -n "$id" ] || fail "no etcd container on the node"
   pid=$(docker exec "$node" crictl inspect -o json "$id" | jq -r '.info.pid')
-  docker exec -i -e "ETCD_PID=$pid" -e "TS=$1" "$node" sh -s << 'EOF'
+  # read, not $(cat ...): bash 3.2 misparses a case pattern's ) inside $(...).
+  IFS= read -r -d '' script << 'EOF' || true
 set -eu
-E=/proc/$ETCD_PID/root/usr/local/bin/etcdctl
+E=/proc/$1/root/usr/local/bin/etcdctl
 P=/etc/kubernetes/pki/etcd
 ctl() {
   "$E" --endpoints=https://127.0.0.1:2379 --cacert=$P/ca.crt \
     --cert=$P/healthcheck-client.crt --key=$P/healthcheck-client.key "$@"
 }
 n=0
-while read -r key <&3; do
-  v=$(ctl get --print-value-only "$key")
+while read -r key; do
+  [ -n "$key" ] || continue
+  v=$(ctl get --print-value-only "$key" < /dev/null)
   case "$v" in
     '{'*) ;;
     *) echo "the value of $key is not JSON" >&2; exit 1 ;;
   esac
-  printf '%s' "$v" | sed "s/\"creationTimestamp\":\"[^\"]*\"/\"creationTimestamp\":\"$TS\"/" |
+  printf '%s' "$v" | sed "s/\"creationTimestamp\":\"[^\"]*\"/\"creationTimestamp\":\"$2\"/" |
     ctl put "$key" > /dev/null
   n=$((n + 1))
-done 3<&0
+done
 echo "$n"
 EOF
+  docker exec -i "$node" sh -c "$script" sh "$pid" "$1"
 }
 # kind only: the etcd keys under the prefix $1, one a line.
 etcd_keys() {

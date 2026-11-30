@@ -352,9 +352,12 @@ mode_bar9() {
   k create -f "$WORK/incident-a.json" > /dev/null
   old=$(iso $(($(date +%s) - 7 * 3600)))
   a_name=$(jq -r .metadata.name "$WORK/incident-a.json")
-  echo "/registry/kausa.fedeam.com/incidents/$ns/$a_name" | age_keys "$old" > /dev/null
-  got=$(k -n "$ns" get incident "$a_name" -o jsonpath='{.metadata.creationTimestamp}')
-  [ "$got" = "$old" ] || fail "the Incident's creationTimestamp is $got, not $old"
+  aged=$(echo "/registry/kausa.fedeam.com/incidents/$ns/$a_name" | age_keys "$old")
+  [ "$aged" = 1 ] || fail "the Incident was not rewritten in etcd ($aged keys)"
+  # The API server serves the rewrite once its watch of etcd has seen it.
+  a_created() { k -n "$ns" get incident "$a_name" -o jsonpath='{.metadata.creationTimestamp}'; }
+  a_aged() { [ "$(a_created)" = "$old" ]; }
+  wait_for 15 a_aged || fail "the Incident's creationTimestamp is $(a_created), not $old"
   result aged_incident_creation "7 h before the run, written in etcd"
   scale_kurita 1
   sleep 10
@@ -382,8 +385,9 @@ mode_bar9() {
     head -n 3 | sed 's|.*/||')
   base=$(($(date +%s) - 7 * 3600))
   for i in 0 1 2; do
-    echo "/registry/$GROUP/remediations/$fill/${three[$i]}" |
-      age_keys "$(iso $((base + 60 * i)))" > /dev/null
+    aged=$(echo "/registry/$GROUP/remediations/$fill/${three[$i]}" |
+      age_keys "$(iso $((base + 60 * i)))")
+    [ "$aged" = 1 ] || fail "the record ${three[$i]} was not rewritten in etcd ($aged keys)"
   done
   result aged_records "${three[*]}"
   rss_read before-new-term
@@ -442,6 +446,7 @@ mode_records_2501() {
   aged=$(etcd_keys "/registry/$GROUP/remediations/$fill/" |
     age_keys "$(iso $(($(date +%s) - 7 * 3600)))")
   result records_aged "$aged"
+  [ "$aged" = 2501 ] || fail "2501 records were to be rewritten in etcd, not $aged"
   k create -f "$WORK/incident-$ns.json" > /dev/null
   record=$(record_name "$ns")
   start_ms=$(now_ms)
