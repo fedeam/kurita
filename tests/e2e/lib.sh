@@ -318,8 +318,10 @@ leader_ready() {
 # not take: $1 namespace, $2 name, $3 container, $4 the Deployment's annotations, $5 and $6 the
 # Pod's extra labels and annotations (JSON objects).
 crashloop() {
+  # The empty object from a variable: bash 3.2, macOS's, keeps the backslash of "${4:-{\}}".
+  none='{}'
   jq -n --arg ns "$1" --arg name "$2" --arg c "$3" --arg image "$IMAGE" --arg pull "$PULL_POLICY" \
-    --argjson da "${4:-{\}}" --argjson pl "${5:-{\}}" --argjson pa "${6:-{\}}" '{
+    --argjson da "${4:-$none}" --argjson pl "${5:-$none}" --argjson pa "${6:-$none}" '{
       apiVersion: "apps/v1", kind: "Deployment",
       metadata: {name: $name, namespace: $ns, annotations: $da},
       spec: {replicas: 1, selector: {matchLabels: {app: $name}},
