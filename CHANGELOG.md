@@ -154,6 +154,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answers of kurita's writes, the seven `inspect` commands, the metrics endpoint against a client
   that never reads, the Lease's handover, the largest Remediation and two release names, and
   print what each saw. The `e2e` workflow runs them in both scopes, started by hand only.
+- Measurement scripts, test tooling run by hand (`tests/bench/`, [Run the
+  measurements](docs/how-to/run-the-measurements.md)): `measure-crd.sh` for bars 6 and 7 of
+  [0008](docs/adr/0008-contract-with-kausa.md), and `measure.sh` with one mode for each of bars
+  4, 8 and 9 and for the open items (a relist of Incidents of about 1.5 MiB, the handover with
+  a paused holder, 2,501 Remediations, 5,000 ReplicaSets, the decision latency), in a kind
+  cluster of their own or, for some modes, a context named with `--not-kind`. Only
+  `measure-crd.sh` has run, once, in kind ([Measurement of v0.1 in
+  kind](docs/research/2026-11-30-v0.1-measurement.md)).
 
 ### Changed
 
