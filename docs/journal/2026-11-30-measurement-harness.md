@@ -63,7 +63,10 @@ not moved.
   also took two renewals of the Lease, a gap of 15 s, under the 20 s `RENEW_DEADLINE`.
 - `big-metadata`'s read-back of the Incident nested 65 levels deep showed nothing: `kubectl get
   -o json` leaves `managedFields` out unless given `--show-managed-fields`. Fixed in `1839904`,
-  not run.
+  and run again in kind at `f8521f9`: the server served the entry back 65 deep, beside a second
+  entry 5 deep that the request did not send and the run does not explain. kurita counted one
+  `too-large`, likely the deep one; its log line names no Incident. Peak memory 8,408 KiB in that
+  run, 8,312 KiB at `1c20550`.
 
 ## Where the task and 0008 differ
 
@@ -78,8 +81,6 @@ not moved.
 
 ## Follow-ups
 
-- Run `big-metadata` in kind at a commit with `1839904`, for the deep Incident's read-back; the
-  command is in the research note's "Not measured".
 - `latency`'s `kurita_record_managers` reads the record with the same `kubectl get -o json` and
   printed an empty value; it needs `--show-managed-fields` too. No doc cites it.
 - A run of `bar8` or `big-metadata` whose 13 s cut takes three renewals of the Lease comes to a
