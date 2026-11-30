@@ -8,13 +8,14 @@ server's audit log and its memory. Two scripts, one measurement a run, each with
 directory. The results of 2026-11-30 are in [Measurement of v0.1 in
 kind](../research/2026-11-30-v0.1-measurement.md).
 
-Status as of 2026-11-30: measured in kind (kind v0.33.0, node image `kindest/node:v1.36.4`,
-Docker Desktop on an arm64 Mac) at commit `1584c2a`, kind's numbers, not k3s's: `measure-crd.sh`
-and the modes `bar4` (kurita's side only), `replicasets-5000`, `latency` and `handover` completed.
-`bar8`, `bar9`, `records-2501` and `big-metadata` failed on bugs in the scripts, fixed in
-`6589534` and `2b377d3` and not yet run again. Nothing has been run on k3s or on a Raspberry Pi,
-where 0008 sets its bars; the commands for those runs are below and in the research note's "Not
-measured".
+Status as of 2026-11-30: every mode measured in kind (kind v0.33.0, node image
+`kindest/node:v1.36.4`, Docker Desktop on an arm64 Mac), kind's numbers, not k3s's:
+`measure-crd.sh` and the modes `bar4` (kurita's side only), `replicasets-5000`, `latency` and
+`handover` at commit `1584c2a`; `bar8`, `bar9`, `records-2501` and `big-metadata` at `1c20550`,
+after fixes to the scripts. The read-back of the deep Incident in `big-metadata` left out
+`managedFields` at `1c20550`; fixed in `1839904`, not run. Nothing has been run on k3s or on a
+Raspberry Pi, where 0008 sets its bars; the commands for those runs are below and in the
+research note's "Not measured".
 
 ## Before you start
 
@@ -106,7 +107,9 @@ limit, `256Mi`, is never changed by a run.
   address (the forced relist resets that address). An idle watch sends no packet a rule could
   reset, and a kernel without `CONFIG_INET_DIAG_DESTROY`, as Docker Desktop's, cannot close a
   socket from outside, so the forced relist waits for the watch's own end: up to about 290 s
-  after kurita started it.
+  after kurita started it. The reset also drops the Lease's renewals in its 13 s: two in each
+  of the `bar8` and `big-metadata` runs at `1c20550`, a gap of 15 s, under the 20 s
+  `RENEW_DEADLINE`; three would make a gap of about 20 s.
 - **The Pods' tokens are bound to their Pod,** so the audit log names the Pod of each request
   (`authentication.kubernetes.io/pod-name`); the handover tells the two replicas apart by it.
 - **Not kind:** the context's user can create and delete namespaces and CustomResourceDefinitions
@@ -130,8 +133,8 @@ limit, `256Mi`, is never changed by a run.
 
 In kind on 2026-11-30, with the node image pulled and the image build cached, a run took from
 36 s (`measure-crd.sh`) to about 3 minutes (`bar4` 185 s, `handover` 153 s, `latency` 104 s,
-`replicasets-5000` 89 s), the cluster's creation and deletion included. `bar8` and `big-metadata`
-also wait for the watch's end, up to about 290 s, and the 60 s before the relist; how long they
-take to complete has not been measured. Docker needs free disk for the node and the image: that
-day its free space fell from 11.1 GB to 1.8 GB over the nine runs, and a run whose node cannot be
-created fails before it installs anything.
+`replicasets-5000` 89 s), the cluster's creation and deletion included; `bar9` took 122 s and
+`records-2501` 259 s. `bar8` and `big-metadata`, which wait for the watch's end, up to about
+290 s, and the 60 s before the relist, took 459 s and 464 s. Docker needs free disk for the
+node and the image: that day its free space fell from 11.1 GB to 1.8 GB over the first nine
+runs, and a run whose node cannot be created fails before it installs anything.
