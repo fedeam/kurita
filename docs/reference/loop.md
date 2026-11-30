@@ -161,6 +161,7 @@ is awaited outside the `select!`; its open connections are dropped at the exit.
 | The shutdown, with no write in flight | Nothing is in flight: the list, the reads and the waits are dropped |
 | The shutdown, during a write | Not dropped: the write ends first |
 | The shutdown, during an acquire or a renewal of the Lease | The patch may still be applied. An applied acquire: the local term is closed, so nothing is released, and the Lease waits `LEASE_DURATION`. An applied renewal: the release carries the old `resourceVersion` and gets `409`, and the Lease expires `LEASE_DURATION` after that renewal. Never two writers; the cost is a takeover up to 30 s late |
+| The shutdown, or the term lost, after the create answered `Created` and before the `Proposed` Event is sent | The term is asked again before the Event, so it is not sent: the Remediation stays, with no Event. Nothing sends it later: kurita keeps nothing across terms and reads no Events, and the next term counts the record in its list and creates nothing for that Incident. The record is the proposal; the Event is only a notice of it |
 | A create dropped unsent at step 8 | Nothing is sent; the ledger, which ends with the term, counts it as an unknown result |
 | The log cannot be written, or the wall clock is out of range | Said on stderr, `error: cannot write the log: ` with the write's error, or `error: the wall clock is outside the years 1970 to 9999`; the process exits `1` with no release, and the Lease expires `LEASE_DURATION` after its last renewal |
 

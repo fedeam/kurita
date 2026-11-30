@@ -119,7 +119,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   kubeconfig, builds one client, serves `/metrics`, `/healthz` and `/readyz`, and runs the election;
   each term lists the Remediations into the ledger, sweeps it every 10 minutes, starts the Incident
   source and decides each Incident in order (age, claim, cap, reads, core, create, then the
-  `Proposed` Event once the create answered `Created`), asking the term before every write. At a
+  `Proposed` Event once the create answered `Created`), asking the term before every write, so a
+  shutdown or a lost term between the two writes leaves the record with no Event. At a
   signal no Incident is taken and no write starts, a write already sent ends within 10 s, and the
   Lease is released within 2 s, all within 12 s. Every wait and bound is in [The
   loop](docs/reference/loop.md), the arguments and exit statuses in [Command

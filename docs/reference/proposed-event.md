@@ -10,8 +10,12 @@ accepted, and where this page and 0008 differ, 0008 holds.
 The code is `src/remediation/event.rs`, part of the record's library: it makes the body of the
 Event's create from the body of the Remediation's create, and sends nothing. `kurita run` sends
 it once the Remediation's create answered `Created`, after asking the term again, and counts its
-answer ([The loop](loop.md#the-order-of-a-term)); it is never sent again. No release ships it
-before 0008 is accepted.
+answer ([The loop](loop.md#the-order-of-a-term)); it is never sent again. When the shutdown has
+begun, or the term was lost, between the `Created` answer and that second ask, the Event is not
+sent, and the record stays with no Event: kurita keeps nothing across terms and reads no Events,
+and the next term finds the record and writes nothing for it ([Dropped
+futures](loop.md#dropped-futures)). The Remediation, not the Event, is the proposal of record. No
+release ships the Event before 0008 is accepted.
 
 ## The functions
 
