@@ -2,7 +2,8 @@
 
 Build kurita's image from your checkout, install its chart in a kind cluster the script creates,
 with kausa's Incident resource and hand-made Incidents, check what kurita reads, decides and
-writes, and delete the cluster. One run per chart `rbac.scope`.
+writes, and delete the cluster. One run per chart `rbac.scope`. To run kurita next to kausa
+itself, with kausa's chart and image, see [With kausa](#with-kausa).
 
 Status as of 2026-11-28: the tests are run by hand, on a workstation or with the `e2e` workflow
 (`.github/workflows/e2e.yml`), which is started by hand only and gates nothing. Both scopes
@@ -161,6 +162,96 @@ chart](../reference/helm-chart.md#checks). In short:
 - **Release names:** `1e2e` installed; `e2e.kurita` refused at its Service's name.
 - **The metrics endpoint:** a client that never reads did not make kurita's write block.
 
+## With kausa
+
+`tests/e2e/with-kausa.sh` runs kurita next to kausa, which detects the failure and writes the
+Incident itself, instead of the hand-made Incidents above. It sources `tests/e2e/lib.sh` and
+installs kurita as `run.sh` does.
+
+1. Have a checkout of kausa and kausa's image of that commit in the local Docker daemon. The
+   script loads the image into kind; it never pulls, pushes or builds kausa.
+2. From the top of kurita's checkout, run one scope, then the other:
+
+   ```sh
+   KAUSA_SRC=<kausa checkout> KAUSA_IMAGE=<repository>:<tag> \
+     KURITA_E2E_SCOPE=cluster tests/e2e/with-kausa.sh
+   KAUSA_SRC=<kausa checkout> KAUSA_IMAGE=<repository>:<tag> \
+     KURITA_E2E_SCOPE=namespaced tests/e2e/with-kausa.sh
+   ```
+
+What it installs, in a kind cluster `kurita-e2e-kausa-<scope>` it creates and deletes:
+
+- **kausa's receiver,** `tests/e2e/fake_endpoint.py` of the kausa checkout, used as it is, by path:
+  a ConfigMap of the file and a Deployment of the pinned Python image in `kurita-e2e-kausa`. It
+  only records: it answers the first notification `503`, every later one `200`, and appends each
+  to a file the checks read. kausa's webhook URL goes from a file into the Secret
+  `kausa-notify`, never to the output.
+- **kausa,** from `charts/kausa` of the checkout, release `kausa` in `kurita-e2e-kausa`, in the
+  run's `rbac.scope` (namespaced over the namespaces kurita watches), with
+  `incidents.enabled`, `incidents.reportRemediations`, json notifications to the receiver and
+  `settleSeconds=10`. The Incident resource comes from kausa's chart: `tests/e2e/incident-crd.yaml`
+  is not applied.
+- **kurita,** as in `run.sh`, with one replica.
+
+What it checks, in order:
+
+1. **The schema:** the Incident resource's versions and schemas, as the API server holds them,
+   equal `tests/e2e/incident-crd.yaml`'s; a difference fails the run with the paths that differ.
+2. **The source:** before kurita, kausa's `kausa_remediation_source_ready` is `0` and it logs
+   `remediation source missing`; after kurita's install, the gauge goes to `1`.
+3. **Who writes what,** with `kubectl auth can-i` in the workload's namespace, in kurita's, in
+   kausa's and across all: kurita's service account cannot create, update, patch, delete or
+   delete a collection of `incidents`, nor update or patch their status; kausa's cannot do the
+   same on `remediations`; neither can get, list or watch Secrets or ConfigMaps. kurita listing
+   Incidents and kausa creating Incidents and listing Remediations must be `yes`.
+4. **The reader roles:** `kausa-incident-reader` holds one rule, `get`, `list` and `watch` on
+   `incidents`, and aggregates to `view` only; `view`, `edit` and `admin` hold exactly that rule
+   about `kausa.fedeam.com`, and bound in a namespace can read Incidents and cannot write them or
+   their status.
+5. **The scenario:** a crash-looping Deployment, nothing made by hand. Timed from its create:
+   kausa's `D001` Incident; kurita's Remediation naming it, its UID, its detection and its
+   fingerprint, with the Incident's object as its target; kurita's `Proposed` Event; kausa's
+   `remediation` message at the receiver, whose keys are the documented ones only, whose action
+   and time are the record's, and whose result is `proposed`.
+6. **The same failure again:** the Pod replaced and crash-looping again within kausa's window:
+   no second Incident, Remediation, Event, `remediation` or `detected` message.
+7. **A Remediation by hand:** the scenario's own service account, bound to `edit` in the
+   workload's namespace, cannot create a Remediation. Given `create` on `remediations` there
+   too, with kurita stopped, it writes a `needs-human` record naming kausa's next Incident, and
+   one naming an Incident kausa never created; then kurita starts again. The check records what
+   kausa sent and counted and what kurita did with the claim taken first, and decides nothing
+   about it (0008's trust statement).
+
+`tests/e2e/with-kausa.sh bar10 [--jobs N] [--interval S]` is 0008's bar 10 (kausa's ADR 0028's
+bar 8), cluster scope only, in a cluster `kurita-e2e-kausa-bar10`: Jobs that fail at once with
+`DeadlineExceeded` (`D008`; their Pods ask for a node label no node has, so nothing is pulled),
+one every `S` seconds, `N` of them (520 and 6 by default), then until each is an incident and
+600 s more; kausa restarted; the same again; kausa restarted again. It checks the Incidents held
+(at most 500), the refusals counted as `table-full`, a `Detected` Event and a posted `detected`
+message for each incident, with `notifications.maxPerHour=3600`, and the sweep after the second
+restart back to 500 within 30 s of kausa's `started` line. With the defaults it takes about
+2 hours 10 minutes.
+
+### Seen on 2026-11-30 with kausa
+
+kausa at commit `62cfccee1f5dfbdde794290b434ed12afb7d7471`, image
+`sha256:2ccd4ee252c811be6ee97c5ef66ebcaea75fbed2028605b8d5d6c32abc040ec8`; kind v0.33.0, node
+image `kindest/node:v1.36.4`, on an arm64 Mac. Both scopes passed, the cluster scope twice, the
+checks taking 189 to 203 s after the cluster. The times are kind's:
+
+- **The schema** of kausa's chart equals `tests/e2e/incident-crd.yaml`'s.
+- **The scenario:** kausa's Incident 17 to 21 s after the Deployment's create; kurita's
+  Remediation, `inspect` `previous-logs`, within 1 s of it; its `Proposed` Event within 1 s more;
+  kausa's `remediation` message 48 to 53 s after the create, behind the `detected` message that
+  the receiver answered `503` and kausa sent again 30 s later.
+- **Again:** nothing more from either.
+- **Who writes what:** 104 rows `no` in each scope; the reader roles as above.
+- **By hand:** with `edit` alone, the create is `403` `Forbidden`. As a writer of Remediations,
+  kausa sent one `remediation` message for the record by hand within 2 s, `needs-human`,
+  `proposed`, about the Deployment `api`, as for kurita's own; the record naming an Incident kausa
+  never created was counted as ignored, `incident-unknown`, and sent nothing. kurita, started
+  again, skipped the Incident as `claimed`, sent no create for it and wrote no Event.
+
 ## If something fails
 
 - **`a kind cluster named kurita-e2e-<scope> exists`** → a run was killed before its cleanup,
@@ -173,5 +264,9 @@ chart](../reference/helm-chart.md#checks). In short:
   prints the namespace's Pods and Events.
 - **The image build fails** → see [Set up a development environment and run the
   checks](develop.md#if-something-fails).
+- **`FAIL: the schema of incidents.kausa.fedeam.com from kausa's chart differs`** → kausa's
+  checkout carries another Incident schema than `tests/e2e/incident-crd.yaml` → compare the
+  paths printed above the line with kurita's bounds in [Reading
+  incidents](../reference/reading-incidents.md) before changing either.
 - **`kind create cluster` fails on the audit flags** → the node image's kubeadm does not take the
   `extraArgs` list form of `v1beta4` → use the pinned node image.
