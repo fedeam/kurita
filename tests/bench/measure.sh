@@ -307,8 +307,8 @@ mode_bar8() {
   e0=$(msum kurita_lease_errors_total) m0=$(msum kurita_remediation_creates_total)
   a0=$(count create remediations)
   leader=$(holder)
-  cut_ms=$(now_ms)
-  result connections_cut "$(force_relist 12)"
+  force_relist
+  cut_ms=$CUT_MS
   relisted() { [ "$(msum kurita_watch_relists_total)" -gt "$r0" ]; }
   wait_for 150 relisted || fail "kurita did not relist within 150 s of the cut"
   result relist_after_cut_seconds "$(since "$(now)" "$(python3 -I -c \
@@ -690,8 +690,8 @@ mode_big_metadata() {
   wait_handled 300 $((h0 + 12)) "$(now)" > /dev/null
   rss_read after-create
   r0=$(msum kurita_watch_relists_total) h1=$(handled)
-  cut_ms=$(now_ms)
-  result connections_cut "$(force_relist 12)"
+  force_relist
+  cut_ms=$CUT_MS
   relisted() { [ "$(msum kurita_watch_relists_total)" -gt "$r0" ]; }
   wait_for 150 relisted || fail "kurita did not relist within 150 s of the cut"
   wait_handled 300 $((h1 + 12)) "$(now)" > /dev/null

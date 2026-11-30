@@ -271,25 +271,56 @@ etcd_bytes() {
     get --print-value-only "$2" | head -c -1 | wc -c' sh "$pid" "$1" | tr -d ' '
 }
 
-# kind only: a relist of kurita's watch of Incidents, forced from outside kurita. In the network
-# namespace of the leader's container, entered from the node, every connection to the API
-# server's service address is cut (ss -K) and new ones are refused (an iptables REJECT with a TCP
-# reset) for $1 seconds, 12 by default. The watch fails; kurita restarts it 5 s later from its last
-# resourceVersion; the restart fails before any event, so kurita lists again from the first page
-# after its 60-second retry (src/source/machine.rs, watch_failed). 12 s is under the Lease's
-# renew deadline of 20 s, so the term goes on. Nothing in kurita is changed or signalled.
+# kind only: a relist of kurita's watch of Incidents, forced from outside kurita. Docker
+# Desktop's kernel is built without CONFIG_INET_DIAG_DESTROY, so `ss -K` closes no socket there,
+# and an open watch with nothing to deliver sends no packet that a rule could reset. The cut is
+# timed on the watch's own end instead. The leader's open watch ends at its timeoutSeconds, read
+# from its request in the audit log. From 4 s before that end to 9 s after it, every connection
+# of the leader's container to the API server's service address is refused with a TCP reset
+# (iptables, in the container's network namespace, entered from the node). The renewal fails,
+# the restart 5 s later fails before any event, and the stream lists again from its first page
+# after its 60-second retry (docs/reference/incident-source.md). 13 s is under the Lease's renew
+# deadline of 20 s, so the term goes on. Nothing in kurita is changed or signalled. Sets CUT_MS,
+# the cut's start in milliseconds since the epoch, and records the watch's timeout.
 force_relist() {
-  local node pid ip rule cut
+  local node pod pid ip rule watch wait_s
   node=$CLUSTER-control-plane
-  pid=$(kurita_pid "$(holder)")
+  pod=$(holder)
+  pid=$(kurita_pid "$pod")
   ip=$(k -n default get service kubernetes -o jsonpath='{.spec.clusterIP}')
   [ -n "$ip" ] || fail "the service kubernetes has no cluster address"
+  wait_s=-1
+  for _ in 1 2 3; do
+    watch=$(audit_all | jq -rs --arg p "$pod" '[.[] | select(.verb == "watch"
+        and .objectRef.resource == "incidents" and .stage == "ResponseStarted"
+        and (.user.extra["authentication.kubernetes.io/pod-name"][0] // "") == $p)]
+      | last // empty
+      | [.requestReceivedTimestamp, (.requestURI | capture("timeoutSeconds=(?<t>[0-9]+)").t)]
+      | @tsv')
+    [ -n "$watch" ] || fail "no watch of Incidents by $pod in the audit log"
+    # Seconds until 4 s before the watch's end, both times in the node's clock.
+    wait_s=$(python3 -I -c '
+import datetime, sys
+at, timeout = sys.argv[1].split("\t")
+at = at.rstrip("Z")
+fmt = "%Y-%m-%dT%H:%M:%S.%f" if "." in at else "%Y-%m-%dT%H:%M:%S"
+t = datetime.datetime.strptime(at, fmt).replace(tzinfo=datetime.timezone.utc).timestamp()
+print("%.3f" % (t + int(timeout) - 4 - float(sys.argv[2])))' \
+      "$watch" "$(docker exec "$node" date +%s.%N)")
+    # Too close to the end: the next watch's request is in the log 20 s from now.
+    python3 -I -c 'import sys; sys.exit(0 if float(sys.argv[1]) >= 1 else 1)' "$wait_s" && break
+    sleep 20
+  done
+  python3 -I -c 'import sys; sys.exit(0 if float(sys.argv[1]) >= 1 else 1)' "$wait_s" ||
+    fail "no watch of Incidents by $pod far enough from its end"
+  result relist_cut \
+    "watch timeoutSeconds=${watch##*$'\t'}, cut from 4 s before its end to 9 s after it"
+  sleep "$wait_s"
   rule=(OUTPUT -d "$ip" -p tcp -j REJECT --reject-with tcp-reset)
+  CUT_MS=$(now_ms)
   docker exec "$node" nsenter -t "$pid" -n iptables -I "${rule[@]}"
-  cut=$(docker exec "$node" nsenter -t "$pid" -n ss -K -t -n dst "$ip" | grep -c ESTAB || true)
-  sleep "${1:-12}"
+  sleep 13
   docker exec "$node" nsenter -t "$pid" -n iptables -D "${rule[@]}"
-  echo "$cut"
 }
 
 # The Incident resource, the pinned copy of kausa's, unless the cluster has one: on a cluster
