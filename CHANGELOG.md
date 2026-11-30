@@ -172,7 +172,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what, a crash loop from kausa's Incident to its `remediation` message, the same failure again,
   and a Remediation written by hand. A `bar10` mode for bar 10 of
   [0008](docs/adr/0008-contract-with-kausa.md). The checks passed in kind in both scopes against
-  kausa at `62cfcce`; `bar10` has not run in full.
+  kausa at `62cfcce`, and `bar10` with its defaults passed in kind in 7,573 s; its checks read
+  each phase's count before kausa's hourly sweep can run.
 
 ### Changed
 
