@@ -12,10 +12,10 @@ Status as of 2026-11-30: every mode measured in kind (kind v0.33.0, node image
 `kindest/node:v1.36.4`, Docker Desktop on an arm64 Mac), kind's numbers, not k3s's:
 `measure-crd.sh` and the modes `bar4` (kurita's side only), `replicasets-5000`, `latency` and
 `handover` at commit `1584c2a`; `bar8`, `bar9`, `records-2501` and `big-metadata` at `1c20550`,
-after fixes to the scripts. The read-back of the deep Incident in `big-metadata` left out
-`managedFields` at `1c20550`; fixed in `1839904`, not run. Nothing has been run on k3s or on a
-Raspberry Pi, where 0008 sets its bars; the commands for those runs are below and in the
-research note's "Not measured".
+after fixes to the scripts; `big-metadata` again at `f8521f9`, whose read-back of the deep
+Incident keeps `managedFields` (`1839904`). Nothing has been run on k3s or on a Raspberry Pi,
+where 0008 sets its bars; the commands for those runs are below and in the research note's "Not
+measured".
 
 ## Before you start
 
