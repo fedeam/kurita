@@ -134,3 +134,5 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
 - [2026-11-28 — The loop of `kurita run`](journal/2026-11-28-the-loop.md): the loop that wires
   the modules, what it decided where no ADR speaks, the chart merged into it, and the end-to-end
   tests in kind with what they saw.
+- [2026-11-30 — The measurement harness](journal/2026-11-30-measurement-harness.md): the scripts
+  that measure kurita for 0008's bars, what ran in kind and what did not.
