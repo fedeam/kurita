@@ -16,8 +16,8 @@ not moved.
   `kurita-bench-*`; the output directory with the commit, the date and the versions; the
   cleanup on exit and on failure; the peak memory from the node's `/proc/<pid>/status` in kind,
   or from the kubelet's summary elsewhere; the audit log; aging an object by rewriting its
-  `creationTimestamp` in etcd; and a forced relist that cuts the leader's connections to the API
-  server's service address for 12 s.
+  `creationTimestamp` in etcd; and a forced relist that resets the leader's packets to the API
+  server's service address from 4 s before its watch of Incidents ends until 9 s after.
 - **`tests/bench/measure-crd.sh`:** bars 6 and 7.
 - **`tests/bench/measure.sh`:** one mode for each of bars 4, 8 and 9 and for the open items, each
   printing `RESULT:` lines with its pass or fail against 0008's text.
@@ -38,6 +38,23 @@ not moved.
   bash 3.2 (fixed), kind's control plane not ready within 3 minutes, then no space left on
   Docker's disk. The disk stayed full for the rest of the day, from images and build cache of
   other projects that the run could not remove, so no other mode was started.
+- Later that day, with space freed on Docker's disk, every mode once in kind at commit
+  `1584c2a`, each in a cluster of its own. `measure-crd.sh` gave the same numbers again.
+  `bar4` (kurita's side), `replicasets-5000`, `latency` and `handover` completed: no relist or
+  restart in 1,024 Incidents, 500 pages of ReplicaSets at a median of 0.40 ms each, kurita's
+  Event 11 ms after an Incident at the median, and a takeover in 39.23 s with no create from the
+  paused holder after the new holder's list. The numbers and their caveats are in the research
+  note.
+- Four modes failed on bugs in the scripts:
+  - `bar9` and `records-2501`: the script that ages objects in etcd read the input the keys were
+    piped on, so no key was aged. `records-2501` ended on `SIGPIPE`. Fixed: the script goes to
+    the node as an argument, and the count of aged keys is checked.
+  - `bar8` and `big-metadata`: kurita never relisted. `ss -K` closes nothing on Docker Desktop's
+    kernel, built without `CONFIG_INET_DIAG_DESTROY`, and an idle watch sends no packet for the
+    rule to reset. Fixed: the cut is timed on the watch's own end, from its `timeoutSeconds` in
+    the audit log.
+
+  Neither fix has run in kind yet: Docker's free disk was under 3 GB after the nine runs.
 
 ## Where the task and 0008 differ
 
@@ -52,6 +69,6 @@ not moved.
 
 ## Follow-ups
 
-- Run every mode of `measure.sh` in kind once Docker has free disk, and `measure-crd.sh` again
-  from a committed tree; the commands are in the research note's "Not measured".
+- Run `bar8`, `bar9`, `records-2501` and `big-metadata` in kind with the fixes, once Docker has
+  free disk; the commands are in the research note's "Not measured".
 - The runs on the Raspberry Pis with k3s, where 0008 sets its bars.
