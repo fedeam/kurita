@@ -734,7 +734,9 @@ fields = [m.get("fieldsV1") for m in obj["metadata"].get("managedFields", [])]
 print("object", d(obj), "fieldsV1", [d(f) for f in fields if f is not None])'; }
   result deep_sent_depth "$(depth < "$WORK/deep.json")"
   if [ "$code" = 0 ]; then
-    result deep_read_back_depth "$(k -n "$ns" get incident "$deep" -o json | depth)"
+    # kubectl leaves managedFields out of its output unless asked to keep them.
+    result deep_read_back_depth "$(k -n "$ns" get incident "$deep" -o json \
+      --show-managed-fields | depth)"
     sleep 20
     result deep_too_large_delta $(($(msum kurita_incidents_ignored_total '"too-large"') - t0))
     result deep_record "$(k -n "$ns" get "$REMEDIATIONS" "${deep/#kausa./kurita.}" -o json \
