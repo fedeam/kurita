@@ -3,9 +3,10 @@
 # measurements' tests/bench/lib.sh, from the repository root, never run. It defines fail and
 # seen, the constants, k and h (kubectl and helm, always with the kind context, never the current
 # one), the cleanup, the helpers that read the cluster, the API server's audit log, kurita's log
-# and its metrics, and those that create the kind cluster, the crash-looping workloads and their
-# Incidents. The functions read the globals when they are called. The scripts that source it use
-# the constants it sets, which shellcheck cannot see here (SC2034).
+# and its metrics, and those that build kurita's image, create the kind cluster, install kurita's
+# chart and make the crash-looping workloads and their Incidents. The functions read the globals
+# when they are called. The scripts that source it use the constants it sets, which shellcheck
+# cannot see here (SC2034).
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
@@ -312,6 +313,30 @@ EOF
 leader_ready() {
   p=$(holder)
   [ -n "$p" ] && [ "$(endpoint "$p" readyz 2> /dev/null)" = ready ]
+}
+
+# kurita's image, built from this checkout, and the helper image, tagged for the cluster. The
+# helper image is pulled by its digest only when the daemon does not hold it.
+build_images() {
+  docker build --target runtime -t "$IMAGE" .
+  if ! docker image inspect "$PYTHON_PINNED" > /dev/null 2>&1; then
+    docker pull --quiet "$PYTHON_PINNED" > /dev/null
+  fi
+  docker tag "$PYTHON_PINNED" "$PYTHON_IMAGE"
+}
+
+load_images() {
+  kind load docker-image --name "$CLUSTER" "$IMAGE" "$PYTHON_IMAGE"
+}
+
+# The chart, from this checkout, with the image built above.
+install_kurita() {
+  args=(--namespace "$SYSTEM" --set image.repository=kurita --set image.tag=e2e
+    --set image.pullPolicy=Never --set "rbac.scope=$SCOPE")
+  if [ "$SCOPE" = namespaced ]; then
+    args+=(--set "rbac.namespaces={$(IFS=,; echo "${WATCHED[*]}")}")
+  fi
+  h upgrade --install "$RELEASE" charts/kurita "${args[@]}" "$@" --wait --timeout 180s > /dev/null
 }
 
 # A Deployment whose one container exits at once, kurita's own image given an argument it does

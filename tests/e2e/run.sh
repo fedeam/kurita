@@ -29,29 +29,6 @@ NOT_INSTALLED="kausa's Incident resource is not installed:"
 NOT_INSTALLED="$NOT_INSTALLED install kausa with incidents.enabled=true"
 TOKEN=zq8hostile
 
-# ---------------------------------------------------------------------------------------------
-# The cluster, the images and the chart.
-
-build_images() {
-  docker build --target runtime -t "$IMAGE" .
-  docker pull --quiet "$PYTHON_PINNED" > /dev/null
-  docker tag "$PYTHON_PINNED" "$PYTHON_IMAGE"
-}
-
-load_images() {
-  kind load docker-image --name "$CLUSTER" "$IMAGE" "$PYTHON_IMAGE"
-}
-
-# The chart, from this checkout, with the image built above.
-install_kurita() {
-  args=(--namespace "$SYSTEM" --set image.repository=kurita --set image.tag=e2e
-    --set image.pullPolicy=Never --set "rbac.scope=$SCOPE")
-  if [ "$SCOPE" = namespaced ]; then
-    args+=(--set "rbac.namespaces={$(IFS=,; echo "${WATCHED[*]}")}")
-  fi
-  h upgrade --install "$RELEASE" charts/kurita "${args[@]}" "$@" --wait --timeout 180s > /dev/null
-}
-
 record_json() { k -n "$1" get "$REMEDIATIONS" "$(record_name "$1")" -o json; }
 event_json() { k -n "$1" get event "$(record_name "$1").proposed" -o json; }
 
