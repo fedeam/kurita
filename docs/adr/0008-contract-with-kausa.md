@@ -1083,6 +1083,21 @@ no bar above is met by it. Nothing seen changes the decision above.
 - **Both CustomResourceDefinitions** were accepted by kind's API server, CEL rules included; on
   Kubernetes v1.36.4, not on the oldest supported k3s (bar 7).
 
+Seen on 2026-11-30 with kausa at commit `62cfccee1f5dfbdde794290b434ed12afb7d7471`, installed
+from its chart in the same kind ([Run the end-to-end tests in
+kind](../how-to/run-the-kind-tests.md#with-kausa)), in each `rbac.scope`. Reported against the
+trust statement, not decided:
+
+- **A Remediation written by another principal** in the workload's namespace N: `edit` alone got
+  `403`; a subject of N given `create` on `remediations` there, with kurita stopped, wrote a
+  `needs-human` record naming kausa's Incident, and kausa sent one `remediation` message for it
+  within 2 s, as for kurita's own; a record naming an Incident kausa never created was counted as
+  ignored, `incident-unknown`, with no message. kurita, started again, counted that Incident
+  `claimed`, sent no create and wrote no Event.
+- **Who writes what:** kurita's service account cannot write `incidents` or `incidents/status`,
+  kausa's cannot write `remediations`, and neither can read a Secret or a ConfigMap, in N, in
+  either controller's namespace and across the cluster.
+
 ### Not verified
 
 - **The answers kind did not give** (points 3 and 8): a `409` with `reason: Conflict` from a
