@@ -8,12 +8,13 @@ server's audit log and its memory. Two scripts, one measurement a run, each with
 directory. The results of 2026-11-30 are in [Measurement of v0.1 in
 kind](../research/2026-11-30-v0.1-measurement.md).
 
-Status as of 2026-11-30: `measure-crd.sh` was run once in kind (kind v0.33.0, node image
-`kindest/node:v1.36.4`, Docker Desktop on an arm64 Mac). No mode of `measure.sh` has completed a
-run: of the three attempts of `bar4` that day, the first stopped on a bug in a shared test
-helper, since fixed, and the other two when kind could not start its node, once on a timeout and
-once for lack of disk space. Nothing has been run on k3s or on a Raspberry Pi, where 0008 sets
-its bars; the commands for those runs are below and in the research note's "Not measured".
+Status as of 2026-11-30: measured in kind (kind v0.33.0, node image `kindest/node:v1.36.4`,
+Docker Desktop on an arm64 Mac) at commit `1584c2a`, kind's numbers, not k3s's: `measure-crd.sh`
+and the modes `bar4` (kurita's side only), `replicasets-5000`, `latency` and `handover` completed.
+`bar8`, `bar9`, `records-2501` and `big-metadata` failed on bugs in the scripts, fixed in
+`6589534` and `2b377d3` and not yet run again. Nothing has been run on k3s or on a Raspberry Pi,
+where 0008 sets its bars; the commands for those runs are below and in the research note's "Not
+measured".
 
 ## Before you start
 
@@ -21,9 +22,9 @@ its bars; the commands for those runs are below and in the research note's "Not 
 - **For kind:** **Docker**, running, and **kind** v0.33.0. Docker is used to build kurita's image
   (`kurita-bench/kurita:bench`, `docker build --target runtime`), by kind, and with `docker exec`
   on the kind node: to read the API server's audit log, the process's `/proc/<pid>/status`
-  through `crictl`, to age objects in etcd with the node's own `etcdctl`, and to cut kurita's
-  connections for a forced relist. The scripts remove no image, container or volume; the image
-  stays for the next run.
+  through `crictl`, to age objects in etcd with the node's own `etcdctl`, and to reset kurita's
+  watch of Incidents for a forced relist. The scripts remove no image, container or volume; the
+  image stays for the next run.
 - **For kind:** no kind cluster with the name you give: the scripts check it before they build
   and again before they create it, and refuse to start rather than touch it.
 - **Not kind:** a context in your kubeconfig whose cluster has no `remediations.kurita.fedeam.com`
@@ -80,7 +81,7 @@ its bars; the commands for those runs are below and in the research note's "Not 
 |---|---|---|
 | `measure-crd.sh` | Creates the Remediation resource as `helm template` renders it for the server's version and prints the server's answer; creates one Remediation of each of the seven `inspect` pairs and of each other action at the longest value of every field, in a namespace of 63 characters | Bar 7 (accepted within the CEL cost budget); bar 6 (the size served by a `get`, `managedFields` included, and, in kind, the bytes etcd stores) |
 | `bar4` | 1,024 Incidents created in a row, one request each, with kurita running | Bar 4, kurita's side: its relists, watch restarts, leadership changes and container restarts before and after; the time to handle all 1,024; peak memory |
-| `bar8` | 500 Incidents decided, then every connection of the leader to the API server's service address cut and refused for 12 s from its network namespace | Bar 8: the creates kurita sends after the relist that follows, from the audit log |
+| `bar8` | 500 Incidents decided, then a forced relist: from the leader's network namespace, its packets to the API server's service address are reset from 4 s before its watch of Incidents ends (the watch's `timeoutSeconds`, read from the audit log) until 9 s after, so the renewed watch fails and kurita lists again 60 s later | Bar 8: the creates kurita sends after the relist that follows, from the audit log |
 | `bar9` | kurita stopped; 500 Remediations made by the operator and an Incident whose `creationTimestamp` is rewritten in etcd to 7 hours ago; kurita started; a young Incident; three records rewritten to 7 hours old; a new term | Bar 9: the creates, Events and deletes at each step, what is logged and counted |
 | `records-2501` | kurita stopped; 2,501 Remediations made and rewritten in etcd to 7 hours old; an Incident; kurita started | The passes over 2,000, their deletes and lists, and the time until kurita decides again |
 | `replicasets-5000` | 5,000 ReplicaSets in one namespace and an Incident about a Deployment there; then 5,001 | H3 of [Live reads](../reference/live-reads.md): the time of the list and of each page, the record; peak memory |
@@ -100,9 +101,12 @@ limit, `256Mi`, is never changed by a run.
   creates of Incidents, metadata only, never a body), etcd as a static Pod whose `etcdctl` is
   reached through `/proc/<pid>/root`, its client certificate under `/etc/kubernetes/pki/etcd`,
   objects stored as JSON under `/registry/<group>/<resource>/<namespace>/<name>`, and `crictl`,
-  `nsenter`, `iptables` and `ss` on the node.
+  `nsenter` and `iptables` on the node.
 - **kurita reaches the API server** at the service `kubernetes` in `default`, by its cluster
-  address (the forced relist cuts that address).
+  address (the forced relist resets that address). An idle watch sends no packet a rule could
+  reset, and a kernel without `CONFIG_INET_DIAG_DESTROY`, as Docker Desktop's, cannot close a
+  socket from outside, so the forced relist waits for the watch's own end: up to about 290 s
+  after kurita started it.
 - **The Pods' tokens are bound to their Pod,** so the audit log names the Pod of each request
   (`authentication.kubernetes.io/pod-name`); the handover tells the two replicas apart by it.
 - **Not kind:** the context's user can create and delete namespaces and CustomResourceDefinitions
@@ -124,8 +128,10 @@ limit, `256Mi`, is never changed by a run.
 - **The cluster or the namespaces,** as in step 1. The temporary directory of the run, with its
   kubeconfig, is removed whatever ends it.
 
-`measure-crd.sh` took about 30 seconds in kind, with the node image already pulled. The
-modes of `measure.sh` add the image build (minutes the first time), kurita's install and the
-waits each mode needs: the 60-second retry of a list, the passes over 2,000, the Lease's
-timings. Their length has not been measured. Docker needs free disk for the node and the
-image: a run whose node cannot be created fails before it installs anything.
+In kind on 2026-11-30, with the node image pulled and the image build cached, a run took from
+36 s (`measure-crd.sh`) to about 3 minutes (`bar4` 185 s, `handover` 153 s, `latency` 104 s,
+`replicasets-5000` 89 s), the cluster's creation and deletion included. `bar8` and `big-metadata`
+also wait for the watch's end, up to about 290 s, and the 60 s before the relist; how long they
+take to complete has not been measured. Docker needs free disk for the node and the image: that
+day its free space fell from 11.1 GB to 1.8 GB over the nine runs, and a run whose node cannot be
+created fails before it installs anything.
