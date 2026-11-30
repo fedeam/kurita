@@ -14,8 +14,9 @@ Incident as a watch or a list delivers it, and decides which ignored Incidents a
 watches nothing, logs nothing and counts nothing; the loop counts and logs
 ([The loop](loop.md#metrics-per-event)). No release ships it before 0008 is accepted. The parse
 was
-checked against the text of kausa's ADR 0028 and kausa's code at commit `25e048d`, not against an
-Incident kausa wrote: kausa's Incident is being written at the same time.
+checked against the text of kausa's ADR 0028 and kausa's code at commit `25e048d`; its bounds were
+compared again with kausa's schema file and code at `62cfcce`, and it took the Incidents a kausa
+of that commit wrote in kind ("Seen with kausa", below).
 
 Cited lines are of `docs/adr/0008-contract-with-kausa.md` in this repository and of kausa's
 `docs/adr/0028-incident-resource-and-remediation-report.md` at `25e048d`.
@@ -222,25 +223,35 @@ Where 0008 and 0028 leave a choice, the parse takes one:
 - `Ignored::at` is set for every reason but a root that is not an object, as soon as `namespace`
   and `name` are names, even when `apiVersion` differs.
 
+## Seen with kausa
+
+On 2026-11-30, kausa at commit `62cfccee1f5dfbdde794290b434ed12afb7d7471` (image
+`sha256:2ccd4ee252c811be6ee97c5ef66ebcaea75fbed2028605b8d5d6c32abc040ec8`), installed from its
+chart in kind with `incidents.enabled=true` ([Run the end-to-end tests in
+kind](../how-to/run-the-kind-tests.md#with-kausa)), in both of kurita's scopes:
+
+- **kausa's Incidents.** kurita took kausa's `D001` Incident of a crash-looping Deployment,
+  and wrote a Remediation naming it and its UID; kurita's count of ignored Incidents was not
+  read. The Incident schema kausa's chart
+  installs equals `tests/e2e/incident-crd.yaml`, kurita's copy.
+- **What followed kausa's implementation.** At `62cfcce` kausa's schema file,
+  `charts/kausa/files/incident-schema.json`, holds R4 as `has(self.deployment) == (self.detection
+  == 'D014')` (`:34`); `deployment.revision` 1 to 9,007,199,254,740,992, that is 2^53 (`:299-302`),
+  and `deployment.generation` an `int64` from 1 (`:291-295`); the lower-case UID pattern
+  (`:123`, `:236`, `:269`, `:336`); R7 (`:42`); R8 as "`owner-lookup-failed` only with a
+  `sample` or for `D008` and `D011`" (`:46`), the same as kurita's given R1 and R2; and R9, the
+  kinds `Job` of `batch/v1` and `ReplicaSet` of `apps/v1` included (`:50`). Each bound and rule
+  of this page agrees; none differs.
+- **kausa's `apiVersion` pattern.** At `62cfcce`, `object.apiVersion`'s pattern is the text of
+  kurita's, with a maximum of 253 characters (`:105-106`): the version begins with a letter.
+- **The fact reasons.** kausa's list at `62cfcce` (`src/fact.rs:28-68`) has the 32 reasons of
+  `FACT_REASONS`, in the same order. The test that pins them still names `25e048d`.
+
 ## Not verified
 
-- **Against kausa's Incidents.** Nothing here ran against an Incident kausa wrote, nor against an
-  API server: kausa's ADR 0028 is `proposed` and its Incident is being written. The parse follows
-  the text of 0028 and kausa's code at `25e048d`. It would be verified by parsing the Incidents of
-  a kausa with `incidents.enabled=true` in a test cluster, and by comparing kurita's copy with
-  kausa's CRD schema file once kausa ships it.
-- **What follows kausa's implementation of its ADR 0028, not its merged text.** R4, `deployment`
-  exactly for `D014`, where 0028:252 writes "D014 only"; `deployment.revision` 1 to 2^53, where
-  0028:252 writes `int64 >= 1`; the lower-case UID pattern, where 0028:261-262 says "a UID pattern
-  of 36 characters"; and R7 to R9, which kausa's schema and its check before a create do not
-  enforce yet (asked of kausa). Each is to be checked again at the end-to-end test of the two
-  charts.
-- **kausa's `apiVersion` pattern.** 0028:231 says "a group/version pattern" without writing one.
-  kausa's implementation of its ADR 0028, not merged yet, lets the version begin with a digit and
-  bounds it at 63 characters; kausa's schema is to carry kurita's pattern, which is being changed
-  on kausa's side. Compare the two when it merges.
-- **The fact reasons after `25e048d`.** A reason kausa adds later is `vocabulary` here until
-  `FACT_REASONS` is updated; the test that pins it fails only when kurita's copy changes. A check
-  against kausa's list at a newer commit would find it.
+- **Against every detection.** kausa's Incidents were seen for `D001` only; the other detections,
+  the rules R2 to R9 and a `deployment` were not written by kausa in a test cluster.
+- **A reason kausa adds after `62cfcce`** is `vocabulary` here until `FACT_REASONS` is updated;
+  the test that pins it fails only when kurita's copy changes.
 - **How the API server writes integers.** The parse reads JSON integers only; that the API server
   writes `podsSeen`, `exitCode` and the revisions as integers, never as `1.0`, was not checked.
