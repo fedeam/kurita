@@ -35,6 +35,14 @@ event_json() { k -n "$1" get event "$(record_name "$1").proposed" -o json; }
 # ---------------------------------------------------------------------------------------------
 # The checks.
 
+# Predicates for wait_for, which runs its command in this shell, so they may call its functions.
+# kurita's log has a line whose msg is $1.
+logged_once() { [ "$(log_lines "$1" | wc -l)" -ge 1 ]; }
+# The Remediation $2 in the namespace $1 is gone.
+remediation_gone() { ! k -n "$1" get "$REMEDIATIONS" "$2" > /dev/null 2>&1; }
+# The Pod $2 in the namespace $1 has a node.
+pod_scheduled() { [ -n "$(k -n "$1" get pod "$2" -o 'jsonpath={.spec.nodeName}')" ]; }
+
 # Installed with no Incident resource: kurita runs, says so, and writes nothing.
 check_not_installed() {
   wait_for 90 leader_ready || fail "no replica became leader and ready"
@@ -42,8 +50,7 @@ check_not_installed() {
   [ "$(endpoint "$pod" readyz)" = ready ] || fail "/readyz must answer 200 ready"
   gauge=$(metric "$pod" kurita_incident_source_ready)
   [ "$gauge" = 0 ] || fail "kurita_incident_source_ready must be 0 with no Incident resource"
-  wait_for 30 sh -c "[ \"\$(log_lines \"$NOT_INSTALLED\" | wc -l)\" -ge 1 ]" 2> /dev/null ||
-    [ "$(log_lines "$NOT_INSTALLED" | wc -l)" -ge 1 ] ||
+  wait_for 30 logged_once "$NOT_INSTALLED" ||
     fail "kurita must log that the Incident resource is not installed"
   writes=$(audit | jq -s '[.[] | select(.verb == "create" or .verb == "delete"
     or (.verb == "patch" and .objectRef.resource != "leases"))] | length')
@@ -551,8 +558,8 @@ check_writes() {
   seen "writes, delete with a finalizer: $code kind $kind; stays with a deletionTimestamp"
   k -n "$WRITES" patch "$REMEDIATIONS" "$fname" --type=merge -p '{"metadata":{"finalizers":null}}' \
     > /dev/null
-  wait_for 20 sh -c "! kubectl --context '$CONTEXT' -n '$WRITES' get '$REMEDIATIONS' '$fname' \
-    > /dev/null 2>&1" || fail "the Remediation must go once its finalizer is removed"
+  wait_for 20 remediation_gone "$WRITES" "$fname" ||
+    fail "the Remediation must go once its finalizer is removed"
 
   # The list's leading empty pair, and continue, on a list of six.
   for _ in 1 2 3 4 5; do
@@ -791,8 +798,7 @@ spec:
     - {name: main, image: $IMAGE, imagePullPolicy: Never, args: ["--version"]}
   restartPolicy: Never
 EOF
-  wait_for 30 sh -c "[ -n \"\$(kubectl --context '$CONTEXT' -n '$ns' get pod initcrash \
-    -o 'jsonpath={.spec.nodeName}')\" ]" || fail "the new Pod must be scheduled"
+  wait_for 30 pod_scheduled "$ns" initcrash || fail "the new Pod must be scheduled"
   rc_new=$(run_cmd "$(node_cmd "$uid")")
   described=no
   grep -q '^Name:' "$WORK/cmd.out" && described=yes
