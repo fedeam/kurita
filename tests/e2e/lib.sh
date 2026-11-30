@@ -1,12 +1,12 @@
 # shellcheck shell=bash disable=SC2034 # floor-ok: run.sh, which sources it, uses the constants
-# The helpers of the end-to-end tests in kind: sourced by tests/e2e/run.sh, and by the
-# measurements' tests/bench/lib.sh, from the repository root, never run. It defines fail and
-# seen, the constants, k and h (kubectl and helm, always with the kind context, never the current
-# one), the cleanup, the helpers that read the cluster, the API server's audit log, kurita's log
-# and its metrics, and those that build kurita's image, create the kind cluster, install kurita's
-# chart and make the crash-looping workloads and their Incidents. The functions read the globals
-# when they are called. The scripts that source it use the constants it sets, which shellcheck
-# cannot see here (SC2034).
+# The helpers of the end-to-end tests in kind: sourced by tests/e2e/run.sh, by
+# tests/e2e/with-kausa.sh and by the measurements' tests/bench/lib.sh, from the repository root,
+# never run. It defines fail and seen, the constants, k and h (kubectl and helm, always with the
+# kind context, never the current one), the cleanup, the helpers that read the cluster, the API
+# server's audit log, kurita's log and its metrics, and those that build kurita's image, create
+# the kind cluster, install kurita's chart and make the crash-looping workloads and their
+# Incidents. The functions read the globals when they are called. The scripts that source it use
+# the constants it sets, which shellcheck cannot see here (SC2034).
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
