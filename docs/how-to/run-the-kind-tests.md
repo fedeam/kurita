@@ -228,9 +228,19 @@ bar 8), cluster scope only, in a cluster `kurita-e2e-kausa-bar10`: Jobs that fai
 one every `S` seconds, `N` of them (520 and 6 by default), then until each is an incident and
 600 s more; kausa restarted; the same again; kausa restarted again. It checks the Incidents held
 (at most 500), the refusals counted as `table-full`, a `Detected` Event and a posted `detected`
-message for each incident, with `notifications.maxPerHour=3600`, and the sweep after the second
-restart back to 500 within 30 s of kausa's `started` line. With the defaults it takes about
-2 hours 10 minutes.
+message for each incident, with `notifications.maxPerHour=3600`, and the one sweep that brings
+the second phase's 1,000 back to 500, deleting 500 within 30 s of the instant it was due.
+
+kausa sweeps the Incidents at its start and then once an hour has passed since its last sweep
+began, so the mode reads each phase's count as soon as each Job is an incident, before the
+10-minute wait: 60 s plus `N` times `S` must stay under 3,600 s, which the script checks before
+it starts (3,180 s with the defaults). The sweep that brings 1,000 back to 500 is the first one
+that deletes after that read, from kausa's log: the hourly sweep of the process started at the
+first restart when the 10-minute wait reaches its hour, as it does with the defaults, or else the
+next process's sweep at its start. A restart that would come within 90 s of an hourly sweep
+waits until that sweep has ended. The sweep's seconds are counted from the instant it was due,
+kausa's `started` line plus whole hours, so they also count the wait for kausa's next loop pass
+(at most its 5 s tick). With the defaults it takes about 2 hours 10 minutes.
 
 ### Seen on 2026-11-30 with kausa
 

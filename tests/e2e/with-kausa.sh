@@ -81,6 +81,14 @@ JOBS_NS=$PREFIX-jobs
 TABLE=500
 SWEEP_TIME=30
 FRESH=600
+# kausa sweeps the Incidents at the start of each term and then once SWEEP_INTERVAL has passed
+# since the last sweep began (kausa's SWEEP_INTERVAL); a sweep that deletes nothing logs nothing.
+SWEEP_INTERVAL=3600
+# The timing constraint of bar10: a phase's Jobs, after the 60 s that follow a restart of kausa,
+# end inside kausa's hour between sweeps, so that a count past 500 is read before any sweep can
+# run (job_phase), and the sweep that brings it back is seen wherever it runs (restart_kausa).
+[ "$MODE" != bar10 ] || [ $((60 + JOBS * INTERVAL)) -lt "$SWEEP_INTERVAL" ] ||
+  fail "bar10: 60 s plus --jobs times --interval must stay under $SWEEP_INTERVAL s"
 
 # The cleanup of tests/e2e/lib.sh, called last: before it, on failure, kausa's log.
 eval "e2e_cleanup() $(declare -f cleanup | tail -n +2)"
@@ -546,9 +554,57 @@ job_manifest() {
 }
 incidents_in_jobs() { k -n "$JOBS_NS" get "$INCIDENTS" -o name | wc -l | tr -d ' '; }
 
+# kausa's log in the file $1, read by mode $2: "started", the seconds since the epoch of its first
+# started line; "sweeps", one line per "incidents swept" line after it but the first $3: where it
+# ran ("start" inside the first SWEEP_INTERVAL of the process, else "hourly"), its seconds from
+# the start of the process or from its last whole SWEEP_INTERVAL after it, and the count deleted.
+# A sweep begins no earlier than that instant, so the seconds are a bound on how long it took.
+kausa_sweeps() {
+  python3 -I - "$1" "$2" "${3:-0}" "$SWEEP_INTERVAL" << 'EOF'
+import datetime, json, sys
+path, mode, skip, interval = sys.argv[1], sys.argv[2], int(sys.argv[3]), float(sys.argv[4])
+def t(s):
+    head, _, rest = s.rstrip("Z").partition(".")
+    at = datetime.datetime.fromisoformat(head).replace(tzinfo=datetime.timezone.utc)
+    return at.timestamp() + float("0." + (rest or "0"))
+start, n = None, 0
+for line in open(path):
+    try:
+        e = json.loads(line)
+    except ValueError:
+        continue
+    if not isinstance(e, dict):
+        continue
+    if e.get("msg") == "started" and start is None:
+        start = t(e["ts"])
+        if mode == "started":
+            print("%d" % start)
+            sys.exit(0)
+    elif e.get("msg") == "incidents swept" and start is not None and mode == "sweeps":
+        n += 1
+        if n <= skip:
+            continue
+        since = t(e["ts"]) - start
+        hours = int(since // interval)
+        print("%s %.3f %d" % ("hourly" if hours else "start", since - hours * interval,
+                              int(e.get("deleted_by_cap", 0)) + int(e.get("deleted_by_age", 0))))
+if start is None:
+    sys.exit("no started line in kausa's log")
+EOF
+}
+# The seconds since kausa's started line in its log in the file $1.
+kausa_up() {
+  local started
+  started=$(kausa_sweeps "$1" started) || fail "bar10: kausa's log has no started line"
+  echo $(($(date +%s) - started))
+}
+
 # JOBS Jobs named $1-NNNN, one every INTERVAL seconds; then until each is an incident, and 600 s
 # more, until the last one's Events are no longer fresh, so that a restart detects none again.
-# $2 the Incidents expected in JOBS_NS after it.
+# $2 the Incidents expected in JOBS_NS once each is an incident: the count is read then, before
+# the FRESH wait, so that it comes before any sweep of kausa's process can run (the timing
+# constraint above); a sweep that runs in the wait is the one restart_kausa looks for. Sets
+# SWEPT_AT_READ, the sweep lines in kausa's log when the count was read.
 job_phase() {
   name=$1 expected=$2
   kausa_metrics > "$WORK/m-$name-0.txt"
@@ -561,6 +617,10 @@ job_phase() {
   before=$(fsum kausa_incidents_total D008 < "$WORK/m-$name-0.txt")
   wait_for 600 above kausa_incidents_total D008 $((before + JOBS - 1)) || true
   settled=$(took "$start")
+  held=$(incidents_in_jobs)
+  kausa_log > "$WORK/kausa-$name-read.log"
+  read_at=$(kausa_up "$WORK/kausa-$name-read.log")
+  SWEPT_AT_READ=$(kausa_sweeps "$WORK/kausa-$name-read.log" sweeps | wc -l | tr -d ' ')
   sleep "$FRESH"
   kausa_metrics > "$WORK/m-$name-1.txt"
   d() { echo $(($(fsum "$1" "${2:-}" < "$WORK/m-$name-1.txt") -
@@ -579,58 +639,64 @@ job_phase() {
   posted=$(hook_bodies | jq -s --arg ns "$JOBS_NS" --arg p "$name-" '[.[] | select(.type ==
     "detected" and .object.namespace == $ns and (.object.name | startswith($p)))
     | .fingerprint] | unique | length')
-  held=$(incidents_in_jobs)
   seen "bar10 $name: $JOBS Jobs in ${created} s, D008 incidents $incidents after ${settled} s;" \
-    "Incidents in the namespace $held (expected $expected); refused table-full $full, other" \
-    "$other, write errors $errors; Detected Events $events (errors $ev_errors, facts dropped" \
-    "$dropped); detected messages sent $sent failed $failed dropped $ndropped capped $capped," \
-    "answered 200 for distinct fingerprints $posted"
+    "Incidents in the namespace $held (expected $expected), read ${read_at} s after kausa's" \
+    "started line; refused table-full $full, other $other, write errors $errors; Detected" \
+    "Events $events (errors $ev_errors, facts dropped $dropped); detected messages sent $sent" \
+    "failed $failed dropped $ndropped capped $capped, answered 200 for distinct fingerprints" \
+    "$posted"
   [ "$incidents" = "$JOBS" ] || fail "bar10 $name: $JOBS D008 incidents expected"
-  [ "$held" = "$expected" ] || fail "bar10 $name: $expected Incidents expected, $held"
+  [ "$held" = "$expected" ] || fail "bar10 $name: $expected Incidents expected, $held, read" \
+    "$read_at s after kausa's start (a sweep may run from $SWEEP_INTERVAL s)"
   [ "$errors" = 0 ] && [ "$other" = 0 ] || fail "bar10 $name: no other refusal or error"
   [ "$events" = "$JOBS" ] || fail "bar10 $name: a Detected Event for each incident"
   [ "$posted" = "$JOBS" ] && [ "$capped" = 0 ] ||
     fail "bar10 $name: each detected message posted within --notify-max-per-hour"
 }
 
-# kausa restarted: the new process's sweep, from its started line. $1 the label, $2 the count
-# expected after the sweep.
+# kausa restarted after a phase whose count, read by job_phase, was $2; $1 the label. The sweep
+# that brings a count past TABLE back to TABLE is the first that deletes after the read: the
+# hourly one of the old process, if the FRESH wait reached its hour, or else the new process's at
+# its start. Exactly one such sweep, deleting what was past TABLE within SWEEP_TIME of the
+# instant it was due, and the count at TABLE 60 s after the restart; with no count past TABLE, no
+# sweep that deletes. A restart that would come within 90 s of an hourly sweep waits until that
+# sweep has ended, so that the old process's log, read just before the restart, holds it.
 restart_kausa() {
+  label=$1 read=$2
+  deleted=$((read > TABLE ? read - TABLE : 0))
+  after=$((read < TABLE ? read : TABLE))
+  kausa_log > "$WORK/kausa-$label-0.log"
+  up=$(kausa_up "$WORK/kausa-$label-0.log")
+  off=$((up % SWEEP_INTERVAL))
+  if [ "$up" -ge $((SWEEP_INTERVAL - 90)) ] &&
+    { [ "$off" -ge $((SWEEP_INTERVAL - 90)) ] || [ "$off" -lt $((SWEEP_TIME + 90)) ]; }; then
+    sleep $(((SWEEP_TIME + 90 - off + SWEEP_INTERVAL) % SWEEP_INTERVAL))
+  fi
+  kausa_log > "$WORK/kausa-$label-before.log"
   k -n "$KAUSA_NS" rollout restart deployment/kausa > /dev/null
   k -n "$KAUSA_NS" rollout status deployment/kausa --timeout 180s > /dev/null
   sleep 60
-  kausa_log > "$WORK/kausa-$1.log"
-  swept=$(python3 -I - "$WORK/kausa-$1.log" << 'EOF'
-import datetime, json, sys
-def t(s):
-    head, _, rest = s.rstrip("Z").partition(".")
-    return datetime.datetime.fromisoformat(head).timestamp() + float("0." + (rest or "0"))
-start = swept = None
-for line in open(sys.argv[1]):
-    try:
-        e = json.loads(line)
-    except ValueError:
-        continue
-    if e.get("msg") == "started" and start is None:
-        start = t(e["ts"])
-    if e.get("msg") == "incidents swept" and swept is None:
-        swept = e
-if swept is None:
-    print("none")
-else:
-    print("%.3f %s %s" % (t(swept["ts"]) - start, swept.get("deleted_by_cap"),
-                          swept.get("deleted_by_age")))
-EOF
-)
+  kausa_log > "$WORK/kausa-$label-after.log"
   held=$(incidents_in_jobs)
-  seen "bar10 $1: kausa restarted; the sweep (seconds from started, deleted by cap, by age):" \
-    "$swept; Incidents in the namespace $held (expected $2); relists" \
+  sweeps=$({
+    kausa_sweeps "$WORK/kausa-$label-before.log" sweeps "$SWEPT_AT_READ" | sed 's/^/old-/'
+    kausa_sweeps "$WORK/kausa-$label-after.log" sweeps | sed 's/^/new-/'
+  })
+  count=$(printf '%s' "$sweeps" | grep -c . || true)
+  seen "bar10 $label: kausa restarted; the sweeps that deleted since the count of $read" \
+    "(process-where, seconds from when it was due, deleted): ${sweeps:-none};" \
+    "Incidents in the namespace $held (expected $after); relists" \
     "$(ksum kausa_watch_relists_total), sweep errors $(ksum kausa_incident_sweep_errors_total)"
-  [ "$held" = "$2" ] || fail "bar10 $1: $2 Incidents expected after the sweep, $held"
-  if [ "$swept" != none ]; then
-    awk -v s="${swept%% *}" -v b="$SWEEP_TIME" 'BEGIN { exit !(s <= b) }' ||
-      fail "bar10 $1: the sweep took longer than $SWEEP_TIME s"
+  [ "$held" = "$after" ] || fail "bar10 $label: $after Incidents expected after the sweep, $held"
+  if [ "$deleted" = 0 ]; then
+    [ "$count" = 0 ] || fail "bar10 $label: no sweep that deletes expected, $count"
+    return 0
   fi
+  [ "$count" = 1 ] || fail "bar10 $label: one sweep that deletes expected, $count"
+  read -r _ seconds n <<< "$sweeps"
+  [ "$n" = "$deleted" ] || fail "bar10 $label: the sweep deleted $n, $deleted expected"
+  awk -v s="$seconds" -v b="$SWEEP_TIME" 'BEGIN { exit !(s <= b) }' ||
+    fail "bar10 $label: the sweep took longer than $SWEEP_TIME s"
 }
 
 bar10() {
@@ -644,7 +710,7 @@ bar10() {
   restart_kausa restart-1 "$first"
   second=$((first + (JOBS < TABLE ? JOBS : TABLE)))
   job_phase job2 "$second"
-  restart_kausa restart-2 "$((second < TABLE ? second : TABLE))"
+  restart_kausa restart-2 "$second"
   seen "bar10 kurita: decisions $(rsum kurita_decisions_total), creates" \
     "$(rsum kurita_remediation_creates_total 'result="created"') created," \
     "skipped{claimed-full} $(rsum kurita_incidents_skipped_total 'reason="claimed-full"')," \
