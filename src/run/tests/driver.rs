@@ -856,8 +856,50 @@ async fn hostile_fields_reach_no_log_line_record_or_event() {
     }
 }
 
+/// Polls each of `open` after each 10 ms step of the clock until every one is closed, and
+/// returns, per stream, when it was closed (from `begin`) and what it read. Panics past `limit`.
+async fn watch_closed(
+    open: &[TcpStream],
+    begin: Instant,
+    limit: Duration,
+) -> Vec<(Duration, Vec<u8>)> {
+    let step = Duration::from_millis(10);
+    let mut closed: Vec<Option<(Duration, Vec<u8>)>> = vec![None; open.len()];
+    let mut read: Vec<Vec<u8>> = vec![Vec::new(); open.len()];
+    while closed.iter().any(Option::is_none) {
+        tokio::time::advance(step).await;
+        for _ in 0..4 {
+            tokio::task::yield_now().await;
+        }
+        for ((stream, closed), read) in open.iter().zip(&mut closed).zip(&mut read) {
+            let mut buffer = [0u8; 256];
+            loop {
+                match stream.try_read(&mut buffer) {
+                    _ if closed.is_some() => break,
+                    Ok(0) => *closed = Some((Instant::now() - begin, std::mem::take(read))),
+                    Ok(n) => read.extend_from_slice(&buffer[..n]),
+                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
+                    Err(error) => panic!("{error}"),
+                }
+            }
+        }
+        assert!(Instant::now() - begin < limit, "closed: {closed:?}");
+    }
+    closed.into_iter().flatten().collect()
+}
+
+/// The Lease's patches, by when they were sent.
+fn patches(server: &Server) -> Vec<Duration> {
+    server
+        .seen()
+        .iter()
+        .filter(|s| s.line == lease_patch())
+        .map(|s| s.at)
+        .collect()
+}
+
 #[tokio::test(start_paused = true)]
-async fn the_ninth_connection_waits_and_none_delays_a_renewal() {
+async fn a_ninth_silent_connection_closes_the_oldest_and_none_delays_a_renewal() {
     let server = Server::new();
     let log = Log::default();
     let metrics = &Metrics::default();
@@ -868,50 +910,73 @@ async fn the_ninth_connection_waits_and_none_delays_a_renewal() {
             for _ in 0..=MAX_CONNECTIONS {
                 open.push(TcpStream::connect(address).await.unwrap());
             }
-            // The clock moves only by these steps; each stream is looked at after each one.
-            let step = Duration::from_millis(10);
-            let mut closed = vec![None; open.len()];
-            while closed.iter().any(Option::is_none) {
-                tokio::time::advance(step).await;
-                for _ in 0..4 {
-                    tokio::task::yield_now().await;
-                }
-                for (stream, closed) in open.iter().zip(&mut closed) {
-                    let mut buffer = [0u8; 16];
-                    match stream.try_read(&mut buffer) {
-                        _ if closed.is_some() => {}
-                        Ok(0) => *closed = Some(Instant::now() - begin),
-                        Ok(_) => panic!("an answer to no request"),
-                        Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
-                        Err(error) => panic!("{error}"),
-                    }
-                }
-                assert!(Instant::now() - begin < secs(10), "closed: {closed:?}");
-            }
-            let closed: Vec<Duration> = closed.into_iter().flatten().collect();
-            let within = |at: Duration, from: Duration| at >= from && at <= from + 5 * step;
+            let closed = watch_closed(&open, begin, secs(10)).await;
             assert!(
-                closed[..MAX_CONNECTIONS]
-                    .iter()
-                    .all(|at| within(*at, IO_TIMEOUT)),
-                "eight are answered at once and closed after the read's limit: {closed:?}"
+                closed.iter().all(|(_, read)| read.is_empty()),
+                "an answer to no request"
+            );
+            let at: Vec<Duration> = closed.into_iter().map(|(at, _)| at).collect();
+            let within = |at: Duration, from: Duration| {
+                at >= from && at <= from + 5 * Duration::from_millis(10)
+            };
+            assert!(
+                within(at[0], Duration::ZERO),
+                "the oldest silent one is closed when the ninth comes: {at:?}"
             );
             assert!(
-                within(closed[MAX_CONNECTIONS], 2 * IO_TIMEOUT),
-                "the ninth is accepted when a slot is free: {closed:?}"
+                at[1..].iter().all(|at| within(*at, IO_TIMEOUT)),
+                "the other eight are closed after the read's limit: {at:?}"
             );
         })
     })
     .await;
     assert_eq!(exit, Exit::Stopped);
-    let patches: Vec<Duration> = server
-        .seen()
-        .iter()
-        .filter(|s| s.line == lease_patch())
-        .map(|s| s.at)
-        .collect();
     assert_eq!(
-        patches,
+        patches(&server),
+        [Duration::ZERO, secs(5), secs(10), secs(15), secs(16)]
+    );
+    assert!(!log.messages().contains(&"leadership lost".to_owned()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_probe_is_answered_while_silent_connections_flood_the_endpoint() {
+    // The chart's liveness probe gives up after 3 seconds (charts/kurita, timeoutSeconds).
+    let probe_timeout = secs(3);
+    let server = Server::new();
+    let log = Log::default();
+    let metrics = &Metrics::default();
+    let begin = Instant::now();
+    let (exit, _) = drive(&server, secs(16), &log, metrics, |address| {
+        held(async move {
+            // Twice as many silent connections as slots, then the probe behind them, then as
+            // many silent ones again: with the slots answered in turn, the probe would wait two
+            // read limits, 4 seconds.
+            let mut open = Vec::new();
+            for _ in 0..2 * MAX_CONNECTIONS {
+                open.push(TcpStream::connect(address).await.unwrap());
+            }
+            let mut probe = TcpStream::connect(address).await.unwrap();
+            probe.write_all(b"GET /healthz HTTP/1.1\r\n").await.unwrap();
+            open.insert(0, probe);
+            for _ in 0..2 * MAX_CONNECTIONS {
+                open.push(TcpStream::connect(address).await.unwrap());
+            }
+            let closed = watch_closed(&open, begin, secs(10)).await;
+            let (at, answer) = &closed[0];
+            let answer = String::from_utf8_lossy(answer);
+            assert!(answer.starts_with("HTTP/1.1 200 OK\r\n"), "{answer}");
+            assert!(answer.ends_with("\r\n\r\nok\n"), "{answer}");
+            assert!(*at < probe_timeout, "the probe was answered after {at:?}");
+            assert!(
+                closed[1..].iter().all(|(_, read)| read.is_empty()),
+                "an answer to no request"
+            );
+        })
+    })
+    .await;
+    assert_eq!(exit, Exit::Stopped);
+    assert_eq!(
+        patches(&server),
         [Duration::ZERO, secs(5), secs(10), secs(15), secs(16)]
     );
     assert!(!log.messages().contains(&"leadership lost".to_owned()));

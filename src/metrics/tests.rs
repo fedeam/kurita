@@ -421,7 +421,8 @@ fn health_and_readiness() {
 }
 
 /// Answers the one connection of `client`, which runs in a thread, and returns what the client
-/// read until kurita closed the connection.
+/// read until kurita closed the connection. The connection is marked as having its line exactly
+/// when it was answered.
 fn answered(client: impl FnOnce(&mut std::net::TcpStream) + Send + 'static) -> String {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -445,8 +446,11 @@ fn answered(client: impl FnOnce(&mut std::net::TcpStream) + Send + 'static) -> S
             String::from_utf8(answer).expect("UTF-8")
         });
         let (stream, _) = listener.accept().await.expect("a connection");
-        answer(stream, &Metrics::default()).await;
-        thread.join().expect("the client")
+        let has_line = Cell::new(false);
+        answer(stream, &Metrics::default(), &has_line).await;
+        let text = thread.join().expect("the client");
+        assert_eq!(has_line.get(), !text.is_empty(), "{text}");
+        text
     })
 }
 
@@ -568,8 +572,10 @@ fn a_request_line_that_trickles_in_is_closed_at_the_limit_of_the_whole_line() {
         });
         let (stream, _) = listener.accept().await.expect("a connection");
         let started = Instant::now();
-        answer(stream, &Metrics::default()).await;
+        let has_line = Cell::new(false);
+        answer(stream, &Metrics::default(), &has_line).await;
         let waited = started.elapsed();
+        assert!(!has_line.get(), "half a line taken for a line");
         (waited, thread.join().expect("the client"))
     });
     assert!(answer.is_empty(), "an answer to half a line");

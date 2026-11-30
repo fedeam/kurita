@@ -32,9 +32,10 @@ pub const LIST_RETRY: Duration = Duration::from_secs(60);
 /// How often a term sweeps its ledger again, without a second list (0008 point 8).
 pub const SWEEP_INTERVAL: Duration = Duration::from_secs(600);
 
-/// How many connections to the endpoint are answered at once; the next waits in the listener's
-/// backlog until one ends. Each holds at most a 1 KiB buffer and one rendering for twice
-/// [`crate::metrics::IO_TIMEOUT`].
+/// How many connections to the endpoint are answered at once. With every slot taken, the next is
+/// accepted in place of the oldest that has sent no request line, which is closed; only when all
+/// have sent theirs does it wait in the listener's backlog until one ends. Each holds at most a
+/// 1 KiB buffer and one rendering for twice [`crate::metrics::IO_TIMEOUT`].
 pub const MAX_CONNECTIONS: usize = 8;
 
 /// How long the endpoint stops accepting after an accept that failed, such as `EMFILE` when the

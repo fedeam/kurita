@@ -571,18 +571,21 @@ pub const MAX_REQUEST_LINE: usize = 1024;
 pub const IO_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Answers one connection, as kausa's: reads at most [`MAX_REQUEST_LINE`] bytes, up to the first
-/// line end, within [`IO_TIMEOUT`]; answers from the first line through [`respond`], with
-/// `connection: close`, within [`IO_TIMEOUT`] again; and closes. A client that sends no line in
-/// time gets nothing. Nothing past the path is parsed.
+/// line end, within [`IO_TIMEOUT`]; sets `has_line` once it has them; answers from the first line
+/// through [`respond`], with `connection: close`, within [`IO_TIMEOUT`] again; and closes. A
+/// client that sends no line in time gets nothing. Nothing past the path is parsed.
 ///
 /// The caller accepts the connections and must bound how many it answers at once: each holds
-/// the stream, a 1 KiB buffer and one rendering for up to twice [`IO_TIMEOUT`].
-pub async fn answer(mut stream: TcpStream, metrics: &Metrics) {
+/// the stream, a 1 KiB buffer and one rendering for up to twice [`IO_TIMEOUT`]. While `has_line`
+/// is false the future has written nothing, so dropping it only closes a connection that has
+/// sent no request yet.
+pub async fn answer(mut stream: TcpStream, metrics: &Metrics, has_line: &Cell<bool>) {
     let mut buffer = [0u8; MAX_REQUEST_LINE];
     let read = tokio::time::timeout(IO_TIMEOUT, request_line(&mut stream, &mut buffer)).await;
     let Ok(Ok(n)) = read else {
         return;
     };
+    has_line.set(true);
     let request = String::from_utf8_lossy(&buffer[..n]);
     let first = request.lines().next().unwrap_or_default();
     let (status, content_type, body) = respond(first, metrics);

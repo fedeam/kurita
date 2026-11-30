@@ -101,7 +101,7 @@ starts from step 1 with a fresh list.
 | `LIST_RETRY` | 60 s | The wait after a list that gave no ledger, before the next | `src/run/mod.rs`; 0008 point 9's 60 s |
 | `SWEEP_INTERVAL` | 600 s | Between two sweeps of a term's ledger | `src/run/mod.rs`; a reading, 0008 is silent |
 | `STATE_LOG_INTERVAL` | 60 s | A source not ready, a full queue, an Incident too large: logged again at most this often, with the count of the lines not logged | `src/run/mod.rs` |
-| `MAX_CONNECTIONS` | 8 | Connections to the endpoint answered at once | `src/run/mod.rs` |
+| `MAX_CONNECTIONS` | 8 | Connections to the endpoint answered at once; past it, the oldest that has sent no request line is closed | `src/run/mod.rs` |
 | `ACCEPT_RETRY` | 1 s | After an accept that failed (`EMFILE`, for one), the listener is left this long; the election, the work and the open connections go on | `src/run/mod.rs` |
 | `IO_TIMEOUT` | 2 s | Reading a request line, and again writing the answer | `src/metrics/mod.rs`; 0008 point 12, as kausa's |
 | `PAGE_LIMIT` | 5 | Remediations asked of one page | `src/record_requests/mod.rs`; 0008 point 8 |
@@ -203,8 +203,13 @@ logged.
 ## The endpoint
 
 The endpoint's connections run in the same `select!` as the renewals, at most `MAX_CONNECTIONS` at
-once; the next waits in the listener's backlog until one ends. Each is bounded by twice
-`IO_TIMEOUT`, so a slow client holds a slot, never the loop, and never delays a renewal. A
+once. With every slot taken, the next is accepted in place of the oldest connection that has not
+sent its request line, which is dropped and so closed: such a connection has written nothing, and
+its slot's buffer is the new one's. Only when every slot's connection has sent its line does the
+next wait in the listener's backlog until one ends. Each is bounded by twice `IO_TIMEOUT`, so a
+slow client holds a slot, never the loop, and never delays a renewal; and clients that open
+connections and send nothing cannot hold the probes past their timeout, since each new
+connection, the probe's included, takes the slot of the oldest silent one at once. A
 connection that fails before it is accepted is not answered, and the listener is left for
 `ACCEPT_RETRY` before the next accept, so a lasting error such as `EMFILE` does not spin the thread.
 `/readyz` answers `503` until this replica takes the Lease or a standby's read leaves it a standby,

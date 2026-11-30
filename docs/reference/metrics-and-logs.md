@@ -66,7 +66,9 @@ closed:
 
 The bodies end with a line end. Each connection holds its stream, a 1 KiB buffer and one
 rendering for up to 4 seconds; the loop answers at most 8 at once (`MAX_CONNECTIONS`), in the same
-`select!` as the Lease's renewals, and the next waits in the listener's backlog until one ends
+`select!` as the Lease's renewals. With all 8 taken, the next connection is accepted in place of
+the oldest that has not sent its request line, which is closed with no answer; only when all 8
+have sent theirs does the next wait in the listener's backlog until one ends, within 2 seconds
 ([The loop](loop.md#the-endpoint)).
 
 ## Log line

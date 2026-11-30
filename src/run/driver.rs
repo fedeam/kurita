@@ -2,7 +2,7 @@
 //! and the one `select!` that runs the election, the term's work and the endpoint's
 //! connections. Nothing here is spawned; the client's own tasks run on the same runtime.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::future::{Future, poll_fn};
 use std::io::{self, Write};
 use std::pin::{Pin, pin};
@@ -291,8 +291,11 @@ pub(crate) struct Parts<'a, A, L, W> {
 impl<A: Api, L: LeaseApi, W: Write + Clone> Parts<'_, A, L, W> {
     /// The loop, until `shutdown` resolves: a standby until the Lease is taken, then the term's
     /// work beside the renewals, back to a standby when the term is lost, and the endpoint on
-    /// `listener` throughout, at most [`MAX_CONNECTIONS`] at once. After an accept that failed,
-    /// the listener is left for [`ACCEPT_RETRY`] while the rest goes on.
+    /// `listener` throughout, at most [`MAX_CONNECTIONS`] at once. With every slot taken, a new
+    /// connection is still accepted while one of them has sent no request line: the oldest such
+    /// one is closed to make room, so connections that send nothing cannot keep the probes
+    /// waiting. After an accept that failed, the listener is left for [`ACCEPT_RETRY`] while the
+    /// rest goes on.
     ///
     /// On `shutdown`, no Incident is taken and no write starts; a write in flight ends within its
     /// bound, then the Lease is released and the loop returns [`Exit::Stopped`].
@@ -322,6 +325,11 @@ impl<A: Api, L: LeaseApi, W: Write + Clone> Parts<'_, A, L, W> {
         };
         let mut phase = Some(Phase::Standby(Box::pin(election.standby(&term))));
         let mut running: Option<Boxed<'_, io::Result<()>>> = None;
+        // Per slot: whether its connection has sent its request line, and when it was accepted,
+        // as a count of accepts.
+        let has_line: [Cell<bool>; MAX_CONNECTIONS] = std::array::from_fn(|_| Cell::new(false));
+        let mut accepted_at = [0_u64; MAX_CONNECTIONS];
+        let mut accepts = 0_u64;
         let mut conns: [Option<Boxed<'_, ()>>; MAX_CONNECTIONS] = std::array::from_fn(|_| None);
         let mut shutdown = pin!(shutdown);
         let mut accept_wait = pin!(tokio::time::sleep(Duration::ZERO));
@@ -335,7 +343,7 @@ impl<A: Api, L: LeaseApi, W: Write + Clone> Parts<'_, A, L, W> {
                     Err(error) => failed(&error),
                 };
             }
-            let free = conns.iter().any(Option::is_none);
+            let room = free_slot(&conns, &has_line, &accepted_at).is_some();
             let woke = tokio::select! {
                 biased;
                 () = &mut shutdown, if !gate.stopping() => Woke::Signal,
@@ -343,7 +351,7 @@ impl<A: Api, L: LeaseApi, W: Write + Clone> Parts<'_, A, L, W> {
                 done = poll_work(&mut running, &gate) => Woke::Work(done),
                 () = poll_conns(&mut conns) => Woke::Served,
                 () = &mut accept_wait, if accept_waits => Woke::AcceptAgain,
-                accepted = listener.accept(), if free && !accept_waits => Woke::Accepted(accepted),
+                accepted = listener.accept(), if room && !accept_waits => Woke::Accepted(accepted),
             };
             match woke {
                 Woke::Signal => {
@@ -379,8 +387,18 @@ impl<A: Api, L: LeaseApi, W: Write + Clone> Parts<'_, A, L, W> {
                 Woke::Served => {}
                 Woke::AcceptAgain => accept_waits = false,
                 Woke::Accepted(Ok(stream)) => {
-                    if let Some(slot) = conns.iter_mut().find(|slot| slot.is_none()) {
-                        *slot = Some(Box::pin(metrics::answer(stream, self.metrics)));
+                    if let Some(i) = free_slot(&conns, &has_line, &accepted_at) {
+                        // A connection still in the slot has written nothing: dropping it closes
+                        // it before the new one takes its buffer.
+                        conns[i] = None;
+                        has_line[i].set(false);
+                        accepts += 1;
+                        accepted_at[i] = accepts;
+                        conns[i] = Some(Box::pin(metrics::answer(
+                            stream,
+                            self.metrics,
+                            &has_line[i],
+                        )));
                     }
                 }
                 // Nothing to answer. A lasting error (`EMFILE`) would fail every accept at once:
@@ -421,6 +439,21 @@ fn poll_work<'p, 'a>(
             Poll::Pending => Poll::Pending,
         }
     })
+}
+
+/// The slot for the next connection: an empty one, else the one holding the oldest connection
+/// that has sent no request line, else none.
+fn free_slot(
+    conns: &[Option<Boxed<'_, ()>>],
+    has_line: &[Cell<bool>],
+    accepted_at: &[u64],
+) -> Option<usize> {
+    if let Some(i) = conns.iter().position(Option::is_none) {
+        return Some(i);
+    }
+    (0..conns.len())
+        .filter(|&i| !has_line[i].get())
+        .min_by_key(|&i| accepted_at[i])
 }
 
 /// The endpoint's connections: ready when one ended, so its slot is free again.

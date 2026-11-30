@@ -86,9 +86,14 @@ What `kurita run` exposes, once the chart is installed:
 - **The endpoint:** `/metrics`, `/healthz` and `/readyz` on `--metrics-address` (default
   `[::]:9090`), plain HTTP with no authentication, as kausa's. It serves counters and gauges whose
   labels come from fixed lists, never a namespace or a name; it reads at most 1,024 bytes of a
-  request line within 2 seconds and writes within 2 seconds, at most 8 connections at once, the
-  next waiting in the listener's backlog; a slow client never delays the Lease's renewal, which
-  runs in the same `select!` ([Metrics and logs](docs/reference/metrics-and-logs.md)). Who can
+  request line within 2 seconds and writes within 2 seconds, at most 8 connections at once. With
+  all 8 taken, a new connection is accepted in place of the oldest one that has not sent its
+  request line yet, which is closed unanswered; only 8 connections that have all sent theirs
+  make the next wait in the listener's backlog, each for at most 2 seconds more. So connections
+  that send nothing, however many, cannot keep `/healthz` and `/readyz` from answering and get
+  the container restarted by its liveness probe; a client whose own request line is slower than
+  8 newer connections can be closed unanswered. A slow client never delays the Lease's renewal,
+  which runs in the same `select!` ([Metrics and logs](docs/reference/metrics-and-logs.md)). Who can
   reach the port learns the counts, not the cluster's text; the chart's NetworkPolicy, off by
   default (`networkPolicy.enabled`), limits ingress to that port and egress to the API server
   ([Helm chart](docs/reference/helm-chart.md)).

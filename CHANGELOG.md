@@ -204,6 +204,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- The endpoint of `kurita run` no longer lets connections that send nothing starve its probes:
+  with its 8 slots taken, a new connection takes the slot of the oldest one that has not sent its
+  request line, which is closed. Before, the next connections waited in the listener's backlog
+  until a slot was free, up to 2 seconds for each silent connection ahead, so a Pod that reached
+  port 9090 and kept opening silent connections made the liveness probe fail and the kubelet
+  restart the container, the leader included
+  ([The loop](docs/reference/loop.md#the-endpoint)).
 - `kube` 4.2.1, for RUSTSEC-2026-0600: with a cluster CA configured, the `openssl-tls` connector
   of `kube-client` 4.2.0 also trusted OpenSSL's default CA store. kurita builds `kube` without
   `openssl-tls`, so it never had that connector; the only source change between the two releases

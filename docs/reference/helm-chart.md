@@ -261,8 +261,10 @@ A standby replica is ready: `/readyz` answers `200` with `standby`, so a rollout
 for the Lease. The endpoint takes `GET` only, a request line of at most 1,024 bytes within 2
 seconds and the answer within 2 seconds (`MAX_REQUEST_LINE`, `IO_TIMEOUT`); the probes' 3-second
 timeout is above either bound alone. A connection that used both to the end would take 4
-seconds, but a probe's request and its answer are a few bytes. In the kind tests the chart's
-probes passed on every replica, the leader and a standby.
+seconds, but a probe's request and its answer are a few bytes, and connections that send nothing
+do not make it wait: a new connection takes the slot of the oldest silent one ([The
+loop](loop.md#the-endpoint)). In the kind tests the chart's probes passed on every replica, the
+leader and a standby.
 
 The Pod runs as user and group 65532 (`runAsNonRoot`), with the `RuntimeDefault` seccomp
 profile; the container has no privilege escalation, a read-only root filesystem and drops every
