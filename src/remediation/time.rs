@@ -3,7 +3,7 @@
 //!
 //! Nothing here reads a clock: the caller passes `now`.
 
-use std::fmt;
+use std::{error, fmt, io};
 
 /// One hour, in seconds: the namespace's and the cluster's budget window (0006 §9).
 pub const HOUR: u64 = 3_600;
@@ -18,6 +18,30 @@ pub const DAY: u64 = 24 * HOUR;
 
 /// The last second a [`Time`] holds, 9999-12-31T23:59:59Z: the largest four-digit year.
 const MAX_UNIX: u64 = 253_402_300_799;
+
+/// The error of a wall clock read outside [`Time`]'s years, whoever read it.
+#[derive(Debug)]
+struct OutOfRange;
+
+impl fmt::Display for OutOfRange {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("the wall clock is outside the years 1970 to 9999")
+    }
+}
+
+impl error::Error for OutOfRange {}
+
+/// The error a caller returns when the wall clock it read is outside the years 1970 to 9999.
+pub fn clock_out_of_range() -> io::Error {
+    io::Error::other(OutOfRange)
+}
+
+/// Whether `error` is [`clock_out_of_range`]'s, not a failed write.
+pub fn is_clock_out_of_range(error: &io::Error) -> bool {
+    error
+        .get_ref()
+        .is_some_and(|inner| inner.is::<OutOfRange>())
+}
 
 /// A time in whole seconds since 1970-01-01T00:00:00Z, from 1970 to the end of 9999.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]

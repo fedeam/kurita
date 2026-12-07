@@ -5,11 +5,17 @@ controller that detects failing workloads: it is meant to take the incidents kau
 them again on the live objects, and propose one remediation from a closed list (v0.1), and later
 apply two of them, off by default and only for workloads that opt in (v0.2).
 
-Status as of 2026-11-25: **in development, not released.** The repository holds a skeleton: a binary
-that prints its version, a decision library, the parse of kausa's Incidents and the live reads
-that feed it, and the library of its record, which the binary does not call (nothing running
-reads a cluster), the CI checks, the community files and the first ADRs (scope, language and
-license, English, the name, the publication checklist, the security model, the
+Status as of 2026-11-28: **in development, not released.** The repository holds a binary whose
+`kurita run` wires the modules into one loop ([The loop](reference/loop.md)): the leader election
+on one Lease, the list of the Remediations, the source of Incidents (a paged list and a watch)
+and their parse, the live reads, the decision library, the record and its `Proposed` Event, the
+metrics with their endpoint and the log line. With it, a Helm chart that runs it, which CI
+checks with no cluster (`helm lint --strict` in each scope and `tests/chart/render.sh`) ([Helm
+chart](reference/helm-chart.md)), and end-to-end tests that install the chart in kind with
+kausa's Incident resource and hand-made Incidents, run by hand only, not by CI ([Run the
+end-to-end tests in kind](how-to/run-the-kind-tests.md)); the CI checks, the
+community files and the first ADRs (scope, language and license, English, the name, the
+publication checklist, the security model, the
 decider). The scope and positioning are decided ([0001](adr/0001-scope-and-positioning.md)), after a
 survey of existing remediation tools and decision models, and so are the threat model and the action
 catalog of v0.1, which only proposes ([0006](adr/0006-security-model-and-action-catalog.md));
@@ -25,8 +31,9 @@ work.
 ## Key facts
 
 - **What it is:** a Rust project, one static binary for linux/amd64 and linux/arm64. The
-  `Dockerfile` builds a minimal non-root image of it; no image is published. No chart yet: only
-  the Remediation's schema, which the chart will include.
+  `Dockerfile` builds a minimal non-root image of it; no image is published. A Helm chart in
+  `charts/kurita`, checked in CI with no cluster, and installed by the kind tests, run by hand
+  ([Helm chart](reference/helm-chart.md)).
 - **URL:** none: kurita is meant to run in its users' clusters.
 - **Repository:** [`fedeam/kurita`](https://github.com/fedeam/kurita) on GitHub, private as of
   2026-11-24. A private copy on the maintainer's Gitea instance runs the arm64 CI.
@@ -39,8 +46,9 @@ work.
   linux/amd64 (linux/arm64 too once the repository is public); Gitea Actions (linux/arm64) checks
   `main` after each sync and once a week.
 - **Dependency updates:** Dependabot on GitHub, weekly, for Cargo, GitHub Actions, and the `rust`
-  image together with `rust-toolchain.toml`. By hand: the three tools pinned by `ARG` in the
-  `Dockerfile` and the digest of the distroless image of its `runtime` target.
+  image together with `rust-toolchain.toml`. By hand: the four tools pinned by `ARG` in the
+  `Dockerfile` (cargo-deny, cargo-audit, gitleaks and helm) and the digest of the distroless
+  image of its `runtime` target.
 - **Changelog:** [`CHANGELOG.md`](../CHANGELOG.md), in the Keep a Changelog format.
 - **Deploy:** none from this repository.
 - **Secrets:** none needed to build or test. CI uses the automatic job token.
@@ -50,9 +58,20 @@ work.
 
 ```sh
 cargo run --locked -- --version
+cargo run --locked -- --help
+helm lint --strict charts/kurita --set rbac.scope=cluster
+helm lint --strict charts/kurita --set rbac.scope=namespaced --set 'rbac.namespaces={team-a}'
+tests/chart/render.sh
 docker build --target ci .
 ```
 
+`--help` lists the options of `kurita run`, the loop, which needs a cluster and `POD_NAME`. The
+chart's two checks need `helm` and `jq`, and no cluster ([Helm
+chart](reference/helm-chart.md#checks)). [Run the end-to-end tests in
+kind](how-to/run-the-kind-tests.md) installs the chart in a kind cluster and checks what kurita
+reads, decides and writes; it needs Docker and kind, and takes minutes. [Run the
+measurements](how-to/run-the-measurements.md) measures kurita for 0008's bars in kind, or on
+another cluster for the modes that allow it, one measurement a run.
 [Set up a development environment and run the checks](how-to/develop.md) has the full list and the
 tools; [Command line](reference/command-line.md) lists every argument and exit status.
 
@@ -61,14 +80,27 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
 - [Architecture](explanation/architecture.md): what kurita is meant to be and how it would work
   with kausa.
 - [ARCHITECTURE.md](../ARCHITECTURE.md): the map of the code and its invariants.
-- [Reading incidents](reference/reading-incidents.md): how kurita would parse one of kausa's
+- [Reading incidents](reference/reading-incidents.md): how kurita parses one of kausa's
   Incidents, each field's bound and source, the rules across fields, and why one is ignored.
-- [Live reads](reference/live-reads.md): what kurita would read from the cluster for one
+- [The Incident source](reference/incident-source.md): how kurita lists and watches kausa's
+  Incidents, its two requests, their bounds, the states of a stream, the events the loop gets and
+  the queue.
+- [Live reads](reference/live-reads.md): what kurita reads from the cluster for one
   incident, with which permissions and bounds.
 - [The Remediation resource](reference/remediation-resource.md): the record kurita writes for
-  every outcome, its schema and CEL rules, and how the proposal budget is counted from it.
+  every outcome, its schema and CEL rules, how the proposal budget is counted from it, and the
+  requests kurita sends about it and its Event.
 - [The `Proposed` Event](reference/proposed-event.md): the Event that shows a proposal to a
   person, its fields and their sources, its name, each note, and the fixed `inspect` commands.
+- [Metrics and logs](reference/metrics-and-logs.md): what kurita exposes about itself, its
+  metrics, their endpoint, the log line and the arguments of `kurita run`.
+- [The loop](reference/loop.md): what `kurita run` does, the order of a term, every wait, timeout
+  and bound, what is never retried, the shutdown, and which metric each event moves.
+- [Leader election](reference/leader-election.md): how the one replica that proposes is
+  elected on one Lease, its timings, its two permissions, its metrics and `/readyz`.
+- [Helm chart](reference/helm-chart.md): the chart's values, objects and permissions, each rule
+  against the request it allows, the memory limit against the stated bounds, what an uninstall
+  deletes, and what is not checked yet.
 - [Why kurita is a separate project](explanation/why-a-separate-project.md): why remediation does
   not live inside kausa.
 - [Security policy](../SECURITY.md): reporting, the threat model today, and the design
@@ -90,8 +122,17 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
 - Research: [Remediation landscape](research/2026-11-24-remediation-landscape.md),
   [Availability of the name kurita](research/2026-11-24-name-availability.md),
   [Measurement of the decider against the labelled
-  cases](research/2026-11-24-decider-measurement.md).
+  cases](research/2026-11-24-decider-measurement.md),
+  [Measurement of v0.1 in kind and on three Raspberry Pi 4](research/2026-11-30-v0.1-measurement.md).
 - [2026-11-24 — Repository setup](journal/2026-11-24-repository-setup.md): what was set up first
   and what is pending.
-- [2026-11-25 — Review of the Incident reader](journal/2026-11-25-reading-incidents-review.md):
-  what the review of the Incident parse found, and what was decided.
+- [2026-11-25 — The Incident reader, metrics, election, requests, source, Event and Helm
+  chart](journal/2026-11-25-reading-incidents-review.md): what the review of the Incident
+  parse found, and what was decided; the arguments of `kurita run`, the metrics, their endpoint,
+  the log line, the leader election, the requests about the record, the source of Incidents, the
+  `Proposed` Event, and the chart of v0.1 with its render test.
+- [2026-11-28 — The loop of `kurita run`](journal/2026-11-28-the-loop.md): the loop that wires
+  the modules, what it decided where no ADR speaks, the chart merged into it, and the end-to-end
+  tests in kind with what they saw.
+- [2026-11-30 — The measurement harness](journal/2026-11-30-measurement-harness.md): the scripts
+  that measure kurita for 0008's bars, what ran in kind and what did not.

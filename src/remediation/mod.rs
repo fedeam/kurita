@@ -3,8 +3,9 @@
 //! point 2, the budget ledger of points 3 and 8, and the sweep's selection of point 8.
 //!
 //! Pure like the decision core: no I/O, no clock (`now` is always a parameter), and no free text
-//! in any value or error. The binary does not call it; the list, create and delete requests come
-//! with the wiring, which no release has before 0008 is accepted.
+//! in any value or error. The loop of `kurita run` ([`crate::run`]) calls it, and sends its list,
+//! create and delete through [`crate::record_requests`]; no release ships it before 0008 is
+//! accepted.
 //!
 //! - [`RecordContext`] holds what the record needs and the [`Decision`](crate::decision::Decision)
 //!   does not carry: the Incident's name, UID and fingerprint, the namespace, the target and
@@ -15,7 +16,7 @@
 //!   `charts/kurita/files/remediation-schema.json`. The mapping is reached only through a
 //!   [`Slot`], so every body comes with the ledger's count of it.
 //! - [`ListReader`] walks the list made at the start of a term one item at a time, so the
-//!   wiring can read it page by page, and gives the [`Ledger`] or, from a list too long for one,
+//!   loop can read it page by page, and gives the [`Ledger`] or, from a list too long for one,
 //!   the sweep's selection ([`Unledgered`]).
 //! - [`Ledger`] counts the budget's three windows from that list and kurita's own creates and
 //!   deletes, feeds the cap, remembers the claimed names, and selects
@@ -57,4 +58,4 @@ pub use ledger::{
     SWEEP_BATCH, Skip, Slot, Unledgered, decidable, sweep_by_age, sweep_too_long,
 };
 pub use record::{API_VERSION, Action, KIND, Reason, Refused, Rule, check};
-pub use time::{DAY, HOUR, SIX_HOURS, Time};
+pub use time::{DAY, HOUR, SIX_HOURS, Time, clock_out_of_range, is_clock_out_of_range};

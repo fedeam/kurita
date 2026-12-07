@@ -53,3 +53,14 @@ above no longer holds as written: `deny.toml` also allows two licenses besides `
 `Unicode-3.0` for the Unicode data in `unicode-ident` (`(MIT OR Apache-2.0) AND Unicode-3.0`),
 under every procedural macro of the graph. Both permit distributing kurita under
 `MIT OR Apache-2.0`, which does not change.
+
+Update 2026-11-25: `kube` is 4.2.1 since the fix for RUSTSEC-2026-0600 (CHANGELOG.md).
+
+Update 2026-11-27: TLS came with the binary that builds a client, `kurita run`: an in-cluster API
+server is reached over HTTPS only, and kube-client without a TLS feature refuses an `https` URL.
+`kube` now has the `rustls-tls` and `ring` features, as kausa's: rustls with ring, no OpenSSL and no
+aws-lc, which `tests/dependencies.rs` checks in `Cargo.lock`. They bring 38 crates into the lock,
+most of them the platform verifier's crates for other systems. `deny.toml` allows two more
+permissive licenses for them, the same entries as kausa's: `ISC` for `ring`, `rustls-webpki` and
+`untrusted`, and `CDLA-Permissive-2.0` for the root certificates of `webpki-root-certs`;
+`BSD-3-Clause` also covers `subtle`. Distributing kurita under `MIT OR Apache-2.0` does not change.

@@ -1,0 +1,100 @@
+# Values of the kurita chart. The full reference, with what each one turns into:
+# docs/reference/helm-chart.md. Every value is checked when the chart renders; a value it refuses
+# fails helm install, helm upgrade and helm template with the reason.
+#
+# Status as of 2026-11-28: the Deployment runs `kurita run`, and no image is published. The chart
+# is installed only by the kind tests: until a release, set image.repository to your build.
+
+# 1 runs kurita alone. 2 adds a standby: only the replica that holds the Lease <fullname>-leader
+# proposes, and the other takes over if it stops
+# (docs/adr/0006-security-model-and-action-catalog.md point 10). The Lease is installed with
+# either. 1 or 2, nothing else; scale only through this value.
+replicaCount: 1
+
+image:
+  # Not published yet: no release of kurita exists. To run your own build, set the repository and
+  # the tag.
+  repository: ghcr.io/fedeam/kurita
+  # Defaults to the chart's appVersion. A string, quoted: YAML reads 1.10 as the number 1.1, which
+  # the chart refuses. Letters, digits, '_', '.' and '-', at most 128.
+  tag: ""
+  # A digest (sha256: and 64 lowercase hexadecimal digits) pins the image; it takes precedence
+  # over the tag.
+  digest: ""
+  # Always, IfNotPresent or Never.
+  pullPolicy: IfNotPresent
+# Secrets of type kubernetes.io/dockerconfigjson in the release namespace, by name ([{name: ...}]),
+# for a private registry. kurita never reads them: the kubelet does.
+imagePullSecrets: []
+
+rbac:
+  # Required, on every install and upgrade.
+  # cluster: a ClusterRole and ClusterRoleBinding, and kurita reads and records in every namespace.
+  # namespaced: a Role and RoleBinding in each namespace below, and kurita reads and records only
+  # in those namespaces. The CustomResourceDefinition and the reader ClusterRole are cluster-scoped
+  # in both.
+  scope: ""
+  # With scope namespaced: the namespaces kurita watches, at most 32. Each must exist before helm
+  # install.
+  namespaces: []
+
+remediations:
+  # Delete Remediations this many days old or more: a whole number from 1 to 65535
+  # (docs/adr/0008-contract-with-kausa.md point 8). Two other deletes reach records younger than
+  # this, by the same point: at the cap of 500 records, the sweep deletes the oldest record older
+  # than 6 hours to make room; and when a complete list holds more than 2,000 Remediations, the
+  # sweep deletes the oldest records more than 6 hours old, at most 500, whatever this says. The
+  # budget's longest window is 6 hours, and no sweep deletes a record younger than that.
+  days: 7
+
+gitops:
+  # Extra label or annotation keys that mark an object as managed by GitOps, beside the built-in
+  # Argo CD and Flux markers (docs/adr/0006-security-model-and-action-catalog.md point 6): for
+  # example the key of Argo CD's tracking label when it is not app.kubernetes.io/instance. Each is
+  # a qualified name (an optional DNS subdomain and /, then a name of at most 63 characters), none
+  # twice, and at most 16 keys: the binary's bound, which no ADR sets. They only add markers: no
+  # value turns a built-in one off.
+  extraMarkers: []
+
+serviceAccount:
+  # The name to use (a string: a DNS subdomain of at most 253 characters); defaults to the
+  # release's full name. The chart always creates it.
+  name: ""
+  annotations: {}
+
+# Placeholders until measured: the kind tests saw kurita at rest only, so these come from no
+# measurement under load; docs/reference/helm-chart.md sets the memory limit against the stated
+# bounds. A map: null is refused, since the chart does not repeat these defaults. {} merges into
+# them and keeps them: set resources.requests or resources.limits to null to drop one.
+resources:
+  requests:
+    cpu: 10m
+    memory: 48Mi
+  limits:
+    cpu: 200m
+    memory: 256Mi
+
+# Limit kurita's traffic with a NetworkPolicy: egress to the API server only, and ingress to the
+# metrics port (9090) only. No DNS: the in-cluster configuration takes the API server's address
+# from KUBERNETES_SERVICE_HOST, and kurita resolves no name. Needs a CNI that enforces
+# NetworkPolicy.
+networkPolicy:
+  enabled: false
+  # The API server's addresses and port, as seen from Pods: `kubectl get endpointslices -n default
+  # -l kubernetes.io/service-name=kubernetes`. Required when the policy is enabled: without them
+  # kurita cannot reach the API server. Each CIDR is checked as a pattern (octets to 255, hex
+  # groups, prefixes to 32 and 128), not parsed: host bits are not checked.
+  apiServer:
+    cidrs: []
+    port: 6443
+  # NetworkPolicy peers (from:) allowed to reach the metrics port; empty allows any. The kubelet's
+  # liveness and readiness probes use the same port, 9090: on a CNI that applies policy to traffic
+  # from the node, a non-empty list may block them (not verified).
+  metricsFrom: []
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+# Replaces the default with two replicas: a preferred anti-affinity that spreads them over nodes.
+affinity: {}

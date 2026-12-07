@@ -1,0 +1,8 @@
+# Lints that keep a fixed text fixed. A log field's word and message are `&'static str`
+# (src/log.rs); leaking a String or a Box would turn text read at run time into one, so the three
+# leaks are refused. `unsafe_code = "forbid"` in Cargo.toml closes the other way to make one.
+disallowed-methods = [
+    { path = "std::boxed::Box::leak", reason = "a leaked Box can pass run-time text as a fixed `&'static str` (a log field's word)" },
+    { path = "std::string::String::leak", reason = "a leaked String can pass run-time text as a fixed `&'static str` (a log field's word)" },
+    { path = "std::vec::Vec::leak", reason = "a leaked Vec can pass run-time data as a fixed `&'static` slice" },
+]

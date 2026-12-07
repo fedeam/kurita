@@ -242,7 +242,7 @@ enum Response {
 /// Reads a body frame by frame, giving up as soon as it passes `cap` bytes. The buffer doubles as
 /// it fills but never past `cap`, so it holds at most `cap` bytes, and less than `2 × cap` while it
 /// grows (the old buffer and the new one).
-async fn read_capped(mut body: Body, cap: usize) -> Option<Vec<u8>> {
+pub(crate) async fn read_capped(mut body: Body, cap: usize) -> Option<Vec<u8>> {
     let announced = body.size_hint().lower();
     if announced > cap as u64 {
         return None;
@@ -270,12 +270,12 @@ async fn read_capped(mut body: Body, cap: usize) -> Option<Vec<u8>> {
 }
 
 /// The heap a JSON value may still take, in bytes.
-struct Budget {
+pub(crate) struct Budget {
     left: usize,
 }
 
 impl Budget {
-    fn new(bytes: usize) -> Self {
+    pub(crate) fn new(bytes: usize) -> Self {
         Budget { left: bytes }
     }
 
@@ -312,7 +312,7 @@ const ENTRY_BYTES: usize = NODE_BYTES.div_ceil(5);
 /// buffer it holds (the old one and the new one while it grows), an object its B-tree nodes
 /// ([`NODE_BYTES`], [`ENTRY_BYTES`]). Numbers, booleans and `null` live in the value itself. Past
 /// the budget, the deserialization fails and what was built is dropped.
-struct Budgeted<'b>(&'b mut Budget);
+pub(crate) struct Budgeted<'b>(pub(crate) &'b mut Budget);
 
 impl<'de> DeserializeSeed<'de> for Budgeted<'_> {
     type Value = Value;
@@ -497,9 +497,9 @@ impl<'de, F: FnMut(Value) -> bool> Visitor<'de> for &mut Page<'_, F> {
 }
 
 /// Whether a string is `text` followed by `suffix`, without copying it.
-struct Equals {
-    text: &'static str,
-    suffix: &'static str,
+pub(crate) struct Equals {
+    pub(crate) text: &'static str,
+    pub(crate) suffix: &'static str,
 }
 
 impl<'de> DeserializeSeed<'de> for Equals {
@@ -523,7 +523,7 @@ impl Visitor<'_> for Equals {
 }
 
 /// The keys of a list read: nothing else of the list is kept, not even the other keys' names.
-enum KeyName {
+pub(crate) enum KeyName {
     Kind,
     ApiVersion,
     Items,
@@ -607,7 +607,7 @@ impl<'de, F: FnMut(Value) -> bool> Visitor<'de> for Items<'_, F> {
 /// token is cluster text that reaches the request's URL, and the client's trace span records the
 /// URL: only a token in the alphabet the API server writes (base64url, and `=`) of at most
 /// [`MAX_CONTINUE_BYTES`] is accepted, and anything else fails the list before it is copied.
-struct ListMeta;
+pub(crate) struct ListMeta;
 
 impl<'de> DeserializeSeed<'de> for ListMeta {
     type Value = Option<String>;
@@ -639,7 +639,7 @@ impl<'de> Visitor<'de> for ListMeta {
 }
 
 /// A continue token: `null` or empty is none; checked before it is copied.
-struct Token;
+pub(crate) struct Token;
 
 impl<'de> DeserializeSeed<'de> for Token {
     type Value = Option<String>;

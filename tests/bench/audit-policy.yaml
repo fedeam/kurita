@@ -1,0 +1,18 @@
+# The API server's audit policy of the kind cluster of tests/bench/measure.sh: every request sent
+# with a token of a service account of the release namespace, kurita-bench-system, which is
+# kurita's, and the creates of Incidents by anyone, each with its verb, URI, source address,
+# status and times, never a body; nothing else. The times of the Incidents' creates start the
+# decision latency.
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages:
+  - RequestReceived
+rules:
+  - level: Metadata
+    userGroups: ["system:serviceaccounts:kurita-bench-system"]
+  - level: Metadata
+    verbs: ["create"]
+    resources:
+      - group: kausa.fedeam.com
+        resources: ["incidents"]
+  - level: None

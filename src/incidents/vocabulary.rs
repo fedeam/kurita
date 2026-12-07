@@ -64,9 +64,9 @@ pub(super) const MISSING_CODES: [(&str, MissingCode); 2] = [
 ];
 
 /// `facts.reason`: the union of the lists compiled in kausa's `src/fact.rs` (`fn reasons`,
-/// lines 28-68 at kausa's commit `25e048d`), which kausa's ADR 0028 point 2 makes the schema's
-/// enum. A copy, pinned to that commit: recheck it when kausa ships the Incident. The parse checks
-/// the value against this table and keeps none of it.
+/// lines 28-68 at kausa's commit `25e048d`, the same at `62cfcce`), which kausa's ADR 0028 point 2
+/// makes the schema's enum. A copy, pinned to those commits: recheck it when kausa ships the
+/// Incident. The parse checks the value against this table and keeps none of it.
 pub const FACT_REASONS: [&str; 32] = [
     "CrashLoopBackOff",
     "Error",

@@ -14,3 +14,4 @@ __pycache__/
 .vscode/
 *.swp
 .DS_Store
+/tests/bench/out/

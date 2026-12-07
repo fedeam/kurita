@@ -3,7 +3,7 @@
 //! It implements
 //! [ADR 0008](https://github.com/fedeam/kurita/blob/main/docs/adr/0008-contract-with-kausa.md)
 //! as merged, while 0008 is `proposed`. The docs cite 0008 as "0008 point N".
-//! Nothing runs the core: the binary does not call it, and no release wires it before 0008 is
+//! The loop of `kurita run` ([`crate::run`]) calls the core; no release ships it before 0008 is
 //! accepted.
 //!
 //! [`decide`] takes the typed facts of one kausa incident ([`Incident`]), what kurita read live

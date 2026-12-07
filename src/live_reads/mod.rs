@@ -5,8 +5,8 @@
 //! [`read`] takes one incident, the names it carries and a Kubernetes client, and makes only the
 //! reads the incident's row in the core uses, in the core's order: a read the core would not reach,
 //! because an earlier one already decides the outcome, is not made. The read plan per detection is
-//! in `docs/reference/live-reads.md`; the `tests` module pins it request by request. Nothing runs
-//! these reads yet: the binary does not call them, and no release wires them before 0008 is
+//! in `docs/reference/live-reads.md`; the `tests` module pins it request by request. The loop of
+//! `kurita run` ([`crate::run`]) makes these reads; no release ships them before 0008 is
 //! accepted.
 //!
 //! The contract:
@@ -30,7 +30,7 @@
 //!   its requests, [`MAX_PAGES`] pages of [`PAGE_SIZE`] objects in a list, [`MAX_WALK_READS`]
 //!   owner reads in the GitOps walk. The memory this bounds is in `docs/reference/live-reads.md`.
 
-mod api;
+pub(crate) mod api;
 mod gitops;
 mod map;
 mod template;
@@ -111,6 +111,22 @@ pub struct Reading {
 /// elsewhere: the type is what makes each request be sent once.
 #[derive(Clone)]
 pub struct LiveClient(Client);
+
+impl LiveClient {
+    /// The client inside, for the requests about the record
+    /// ([`RecordClient`](crate::record_requests::RecordClient)), which take a [`LiveClient`] for
+    /// the same reason [`read`] does.
+    pub(crate) fn kube(&self) -> &Client {
+        &self.0
+    }
+
+    /// The client of a test's fake API server, which has no retry layer. Not in a build without
+    /// tests.
+    #[cfg(test)]
+    pub(crate) fn from_client(client: Client) -> LiveClient {
+        LiveClient(client)
+    }
+}
 
 /// Builds the client [`read`] takes from `config`, with kube's retry layer off: the only way to
 /// build a [`LiveClient`] outside this module.

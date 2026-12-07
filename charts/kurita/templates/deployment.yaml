@@ -1,0 +1,135 @@
+{{- /* Every map is read nil-safe, as in kurita.validate: rbac.yaml refuses a bad value first. */}}
+{{- $rbac := .Values.rbac | default dict }}
+{{- $scope := $rbac.scope | default "" | toString }}
+{{- $namespaces := $rbac.namespaces | default list }}
+{{- $g := .Values.gitops | default dict }}
+{{- $markers := $g.extraMarkers | default list }}
+{{- $image := .Values.image | default dict }}
+{{- $standby := eq (include "kurita.replicas" .) "2" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kurita.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kurita.labels" . | nindent 4 }}
+spec:
+  {{- /*
+  One replica, or two with leader election (replicaCount). Recreate stops the old Pods before the
+  new ones start, so a rollout never runs two versions; with either count only the holder of the
+  Lease proposes.
+  */}}
+  replicas: {{ include "kurita.replicas" . }}
+  strategy:
+    type: Recreate
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "kurita.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kurita.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "kurita.serviceAccountName" . | quote }}
+      # kurita talks to the API server with this token, its only volume.
+      automountServiceAccountToken: true
+      # No variables for the namespace's Services: kurita reads none. The in-cluster configuration
+      # reads KUBERNETES_SERVICE_HOST and KUBERNETES_SERVICE_PORT, which the kubelet sets anyway.
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kurita
+          image: {{ include "kurita.image" . | quote }}
+          imagePullPolicy: {{ $image.pullPolicy }}
+          args:
+            - run
+            - --leader-lease
+            - {{ printf "%s/%s" .Release.Namespace (include "kurita.leaderLease" .) | quote }}
+            {{- if eq $scope "namespaced" }}
+            {{- range $namespaces }}
+            - --namespace
+            - {{ . | toString | quote }}
+            {{- end }}
+            {{- end }}
+            - --remediation-days
+            - {{ include "kurita.remediationDays" . | quote }}
+            {{- range $markers }}
+            - --gitops-marker
+            - {{ . | toString | quote }}
+            {{- end }}
+            - --metrics-address
+            - "[::]:9090"
+          env:
+            # The holder identity in the Lease, and the reporting instance of kurita's Events.
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          ports:
+            - name: metrics
+              containerPort: 9090
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 20
+            timeoutSeconds: 3
+          # 200 for the leader and for a standby, so a standby stays in the Service.
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: metrics
+            periodSeconds: 10
+            timeoutSeconds: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if and $standby (not .Values.affinity) }}
+      {{- /*
+      Spreads the two replicas over nodes when it can; preferred, not required, so that a one-node
+      cluster still runs both. Any affinity in the values replaces it.
+      */}}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    {{- include "kurita.selectorLabels" . | nindent 20 }}
+      {{- end }}

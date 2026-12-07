@@ -17,13 +17,22 @@ ignore = []
 allow = [
     "Apache-2.0",
     "MIT",
+    # The TLS stack of the Kubernetes client: ring, rustls-webpki and untrusted. The same entry as
+    # kausa's.
+    "ISC",
     # encoding_rs (with Apache-2.0 OR MIT), under the Kubernetes client's kubeconfig parser
-    # (kube-client, serde-saphyr, encoding_rs_io). The same entry as kausa's.
+    # (kube-client, serde-saphyr, encoding_rs_io), and subtle (constant-time primitives, under
+    # rustls). The same entry as kausa's.
     "BSD-3-Clause",
     # The Unicode data in unicode-ident (with MIT OR Apache-2.0), under proc-macro2 and so under
     # every procedural macro of the graph (kube-core's derive_more among them). The same entry as
     # kausa's.
     "Unicode-3.0",
+    # The root certificates bundled by webpki-root-certs. rustls-platform-verifier (under
+    # kube-client) depends on it only on wasm32 and as a dev-dependency, so no Linux build has it:
+    # `cargo tree --target x86_64-unknown-linux-gnu -i webpki-root-certs` prints nothing. It is
+    # here because the graph is checked for every target. The same entry as kausa's.
+    "CDLA-Permissive-2.0",
 ]
 confidence-threshold = 0.93
 exceptions = []

@@ -1,25 +1,31 @@
 # The `Proposed` Event
 
-The core Event kurita would write after the create of a Remediation that proposes something, so
+The core Event kurita writes after the create of a Remediation that proposes something, so
 that a person who runs `kubectl describe` or `kubectl get events` sees the proposal, as of
 2026-11-25. The design is [0008](../adr/0008-contract-with-kausa.md) point 10, with the fixed
 command of each `inspect.what` that point 2 places in the reference; what a proposal shows is
 [0006](../adr/0006-security-model-and-action-catalog.md) point 8. 0008 is `proposed`, not
 accepted, and where this page and 0008 differ, 0008 holds.
 
-**Nothing runs any of this.** The code is `src/remediation/event.rs`, part of the record's
-library, which the binary does not call: it makes the body of the Event's create from the body of
-the Remediation's create, and sends nothing. The create request, and what the writer does with its
-answer, come with the wiring, which no release has before 0008 is accepted.
+The code is `src/remediation/event.rs`, part of the record's library: it makes the body of the
+Event's create from the body of the Remediation's create, and sends nothing. `kurita run` sends
+it once the Remediation's create answered `Created`, after asking the term again, and counts its
+answer ([The loop](loop.md#the-order-of-a-term)); it is never sent again. When the shutdown has
+begun, or the term was lost, between the `Created` answer and that second ask, the Event is not
+sent, and the record stays with no Event: kurita keeps nothing across terms and reads no Events,
+and the next term finds the record and writes nothing for it ([Dropped
+futures](loop.md#dropped-futures)). The Remediation, not the Event, is the proposal of record. No
+release ships the Event before 0008 is accepted.
 
 ## The functions
 
 - `remediation::proposed_event(record, time)`: from the JSON body that `record` returns for a
   Remediation's create, and the `Time` the caller passes, the JSON body of the Event's create, or
   `None`. It reads no clock: `time` is the caller's, the time of the Remediation's successful
-  create in the wiring. The input is the body kurita sent, which the caller still holds when the
-  create answers, not the object the API server stores: a Remediation read back from the API
-  server, with its `uid`, `resourceVersion`, `managedFields` or `status`, gets no Event.
+  create, the wall clock once that create answered, in the loop. The input is the body kurita sent,
+  which the caller still holds when the create answers, not the object the API server stores: a
+  Remediation read back from the API server, with its `uid`, `resourceVersion`, `managedFields` or
+  `status`, gets no Event.
 - `remediation::event_name(incident)`: the Event's name for the record of an Incident (below).
 
 The function parses the record again, strictly, rather than trusting it: the keys at each level
@@ -378,27 +384,50 @@ and that section, never from an Event.
 - Events are kept one hour by default (`kube-apiserver --event-ttl`, 0008's Context); the
   Remediation is kept `remediations.days` days.
 
+## Seen in kind
+
+Seen on 2026-11-28 by the kind tests ([Run the end-to-end tests in
+kind](../how-to/run-the-kind-tests.md)): kind v0.33.0, node image `kindest/node:v1.36.4`, the
+`kubectl` of the workstation (v1.37.1), each command run through `sh`. Not on the supported k3s
+versions.
+
+- **The Event:** kurita's create got `201`; a second create of the same name with kurita's token
+  got `409`, a Status with `reason: AlreadyExists` and no cause. `kubectl describe` of the
+  target Deployment and `kubectl get events` both showed it, `Normal`, reason `Proposed`.
+- **`previous-logs` of a Job:** on a Job whose Pod's init container failed, the command exited
+  `0` and printed the init container's log, with two lines that start with `error:`, one of
+  them for the main container, which never started. Without `--ignore-errors`, the same command
+  exited `1`.
+- **`pod-events`:** exited `0` and listed the Pod's Events.
+- **`node`:** as cluster-admin it exited `0` and described the node; as a service account bound
+  to `view` in the namespace it read the Pod and was refused the node (`forbidden`, exit `1`);
+  after the Pod was replaced by one of the same name, it described no node (exit `1`).
+- **`quota`, `storage-class`, `metrics-api`:** each exited `0` on an object of its kind.
+
+### What kind contradicts
+
+These are reported, not changed: the commands are fixed by the code and by 0008 point 2.
+
+- **`previous-logs` of a Pod does not show the crash on this node.** On a Pod with an init
+  container that succeeded and a main container that crash-loops, after its first restart, the
+  command exited `0` and printed no log of the crash: one line `unable to retrieve container
+  logs for containerd://…` for the main container, and one line that starts with `error:` for
+  the init container. `--previous` reads the container of `lastState`, which the node had
+  already removed: its runtime kept only the latest exited container of the main one. The same
+  command without `--previous` printed the crash. On this node the kubelet also reports a
+  crash-looping container as `terminated` (reason `Error`) for the whole back-off, minutes,
+  rather than `waiting` in `CrashLoopBackOff`; kurita's `D001` check takes both. Without
+  `--ignore-errors` the command exited `1`.
+- **`kubectl logs job/<name>` picked the running Pod.** On an indexed Job with one failed Pod
+  and one running Pod, it printed the running Pod's log, not the failed one's: the page's
+  "chosen by `kubectl`" holds, and it is not the Pod that failed.
+
 ## Not verified
 
-- **Nothing here ran against an API server.** The fields, the validation path and the kubectl
-  behaviour above are read in the Kubernetes source at v1.34.0, not run. Test: the chart's kind
-  test, once the wiring exists, creates the Event of each action with kurita's service account,
-  which has `create` on core Events only, and checks the `201`, the `409` of a second create,
-  `kubectl describe` of the target, and `kubectl get events`.
-- **That each command works as written,** in a POSIX shell with the `kubectl` of the supported
-  versions. Test, in kind: run each on an object of its kind; `node` as 0008's "Not verified"
-  says, as a subject bound to `view` in the namespace and as cluster-admin, and after replacing
-  the Pod with one of the same name.
-- **That `kubectl logs job/<name>` picks a Pod of the Job that failed,** rather than any Pod of
-  it. Test: in kind, a Job with a retry that failed and one that is running.
-- **That `--ignore-errors` behaves so against a cluster.** Read, not run, in kubectl v1.34.0:
-  with `--all-containers` the requests of a Pod's containers (init, regular, ephemeral) are put
-  in a map and consumed in the map's order, which is not defined (`logs.go`, `RunLogs`;
-  `logsforobject.go`); without `--follow` they are consumed one after another, and the first
-  request that fails ends the command unless `--ignore-errors` is set, in which case kubectl
-  prints `error: <the error>` and goes on (`logs.go`, `sequentialConsumeRequest`). Not run: the
-  flag against a cluster. Test: in kind, a Pod with an init container and a crash-looping main
-  container, and each command run on it.
+- **The fields and the validation path** beyond the answers above, read in the Kubernetes source
+  at v1.34.0.
+- **The order of the containers** with `--all-containers`, read in kubectl v1.34.0 as a map's
+  order, not defined: one run shows one order.
 - **The k3s versions kurita supports** were not compared with v1.34.0 for these files.
 
 ## Sources

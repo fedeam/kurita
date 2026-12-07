@@ -59,8 +59,8 @@ fn the_vocabularies_copied_from_kausa() {
 }
 
 #[test]
-fn the_fact_reasons_pinned_to_kausa_25e048d() {
-    // kausa's `src/fact.rs`, `fn reasons`, lines 28-68, at commit `25e048d`.
+fn the_fact_reasons_copied_from_kausa() {
+    // kausa's `src/fact.rs`, `fn reasons`, lines 28-68, at commit `62cfcce`, as at `25e048d`.
     let pinned = [
         "CrashLoopBackOff",
         "Error",

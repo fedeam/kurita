@@ -1,0 +1,712 @@
+{
+  "field-affinity-replaces-spread": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "field-ambiguous-namespaces": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--namespace",
+      "123",
+      "--namespace",
+      "true",
+      "--namespace",
+      "on",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "field-api-server-port": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "field-bounds": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr-k-leader",
+      "--namespace",
+      "n01aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n02aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n03aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n04aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n05aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n06aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n07aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n08aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n09aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n10aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n11aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n12aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n13aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n14aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n15aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n16aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n17aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n18aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n19aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n20aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n21aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n22aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n23aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n24aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n25aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n26aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n27aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n28aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n29aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n30aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n31aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--namespace",
+      "n32aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--remediation-days",
+      "65535",
+      "--gitops-marker",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/Za-_.a-_.a-_.a-_.a-_.a-_.a-_.a-_.a-_.a-_.a-_.a-_.a-_.a-_.a-_.9z",
+      "--gitops-marker",
+      "m1.example.com/K_1.x",
+      "--gitops-marker",
+      "m2.example.com/K_2.x",
+      "--gitops-marker",
+      "m3.example.com/K_3.x",
+      "--gitops-marker",
+      "m4.example.com/K_4.x",
+      "--gitops-marker",
+      "m5.example.com/K_5.x",
+      "--gitops-marker",
+      "m6.example.com/K_6.x",
+      "--gitops-marker",
+      "m7.example.com/K_7.x",
+      "--gitops-marker",
+      "m8.example.com/K_8.x",
+      "--gitops-marker",
+      "m9.example.com/K_9.x",
+      "--gitops-marker",
+      "m10.example.com/K_10.x",
+      "--gitops-marker",
+      "m11.example.com/K_11.x",
+      "--gitops-marker",
+      "m12.example.com/K_12.x",
+      "--gitops-marker",
+      "m13.example.com/K_13.x",
+      "--gitops-marker",
+      "m14.example.com/K_14.x",
+      "--gitops-marker",
+      "m15.example.com/K_15.x",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr-k"
+  },
+  "field-days-1": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "1",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "field-days-65535": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "65535",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "field-digest": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "field-marker-bounds": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--gitops-marker",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "--gitops-marker",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/a",
+      "--gitops-marker",
+      "a_b.c-d",
+      "--gitops-marker",
+      "A",
+      "--gitops-marker",
+      "1",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "field-markers-16": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--gitops-marker",
+      "m1",
+      "--gitops-marker",
+      "m2",
+      "--gitops-marker",
+      "m3",
+      "--gitops-marker",
+      "m4",
+      "--gitops-marker",
+      "m5",
+      "--gitops-marker",
+      "m6",
+      "--gitops-marker",
+      "m7",
+      "--gitops-marker",
+      "m8",
+      "--gitops-marker",
+      "m9",
+      "--gitops-marker",
+      "m10",
+      "--gitops-marker",
+      "m11",
+      "--gitops-marker",
+      "m12",
+      "--gitops-marker",
+      "m13",
+      "--gitops-marker",
+      "m14",
+      "--gitops-marker",
+      "m15",
+      "--gitops-marker",
+      "m16",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "field-metrics-from": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "field-np-cidrs-valid": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "field-pull-policy": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "field-release-name": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/prod-kurita-leader",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "prod-kurita"
+  },
+  "field-release-name-53": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr-k-leader",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr-k"
+  },
+  "field-release-name-kurita-53": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr-leader",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita-rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+  },
+  "field-resources-dropped": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "field-scheduling": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "field-service-account": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "field-service-account-253": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "field-service-account-quoted": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "field-tag": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "field-tag-128": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "render-cluster-r1-np-off": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "render-cluster-r1-np-off-markers": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--gitops-marker",
+      "example.com/managed-by",
+      "--gitops-marker",
+      "team_owner",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "render-cluster-r1-np-on": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "render-cluster-r1-np-on-markers": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--gitops-marker",
+      "example.com/managed-by",
+      "--gitops-marker",
+      "team_owner",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "render-cluster-r2-np-off": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "render-cluster-r2-np-off-markers": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--gitops-marker",
+      "example.com/managed-by",
+      "--gitops-marker",
+      "team_owner",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "render-cluster-r2-np-on": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "render-cluster-r2-np-on-markers": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--remediation-days",
+      "7",
+      "--gitops-marker",
+      "example.com/managed-by",
+      "--gitops-marker",
+      "team_owner",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "render-namespaced-one": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--namespace",
+      "team-a",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "render-namespaced-own": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--namespace",
+      "team-a",
+      "--namespace",
+      "kurita-system",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "render-namespaced-r1-np-off": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--namespace",
+      "team-a",
+      "--namespace",
+      "team-b",
+      "--namespace",
+      "team-c",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "render-namespaced-r1-np-off-markers": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--namespace",
+      "team-a",
+      "--namespace",
+      "team-b",
+      "--namespace",
+      "team-c",
+      "--remediation-days",
+      "7",
+      "--gitops-marker",
+      "example.com/managed-by",
+      "--gitops-marker",
+      "team_owner",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "render-namespaced-r1-np-on": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--namespace",
+      "team-a",
+      "--namespace",
+      "team-b",
+      "--namespace",
+      "team-c",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "render-namespaced-r1-np-on-markers": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--namespace",
+      "team-a",
+      "--namespace",
+      "team-b",
+      "--namespace",
+      "team-c",
+      "--remediation-days",
+      "7",
+      "--gitops-marker",
+      "example.com/managed-by",
+      "--gitops-marker",
+      "team_owner",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "render-namespaced-r2-np-off": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--namespace",
+      "team-a",
+      "--namespace",
+      "team-b",
+      "--namespace",
+      "team-c",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "render-namespaced-r2-np-off-markers": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--namespace",
+      "team-a",
+      "--namespace",
+      "team-b",
+      "--namespace",
+      "team-c",
+      "--remediation-days",
+      "7",
+      "--gitops-marker",
+      "example.com/managed-by",
+      "--gitops-marker",
+      "team_owner",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "render-namespaced-r2-np-on": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--namespace",
+      "team-a",
+      "--namespace",
+      "team-b",
+      "--namespace",
+      "team-c",
+      "--remediation-days",
+      "7",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  },
+  "render-namespaced-r2-np-on-markers": {
+    "args": [
+      "run",
+      "--leader-lease",
+      "kurita-system/kurita-leader",
+      "--namespace",
+      "team-a",
+      "--namespace",
+      "team-b",
+      "--namespace",
+      "team-c",
+      "--remediation-days",
+      "7",
+      "--gitops-marker",
+      "example.com/managed-by",
+      "--gitops-marker",
+      "team_owner",
+      "--metrics-address",
+      "[::]:9090"
+    ],
+    "deployment": "kurita"
+  }
+}

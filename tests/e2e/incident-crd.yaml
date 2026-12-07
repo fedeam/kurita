@@ -1,0 +1,338 @@
+# The Incident CustomResourceDefinition as the sibling project's chart renders it at commit
+# d048b40efba4050c52d63d958076dfa2f294e13b (helm template, rbac.scope=cluster, incidents.enabled=true).
+---
+# Source: kausa/templates/incident-crd.yaml
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: incidents.kausa.fedeam.com
+  labels:
+    app.kubernetes.io/name: kausa
+    app.kubernetes.io/instance: kausa
+    app.kubernetes.io/version: "0.6.3"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: kausa-0.6.3
+spec:
+  group: kausa.fedeam.com
+  scope: Namespaced
+  names:
+    kind: Incident
+    listKind: IncidentList
+    plural: incidents
+    singular: incident
+  conversion:
+    strategy: None
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          description: 'One incident kausa detected, written by kausa in one create and never
+            changed: what it read, as typed values, and nothing a tenant or a model wrote. Named
+            kausa.<fingerprint>.<firstSeenUnix>, in the namespace of the workload it is about.'
+          properties:
+            spec:
+              description: The incident, as kausa read it when it settled. It is required and
+                immutable, for kausa and for everyone else.
+              properties:
+                deployment:
+                  description: For D014, the Deployment's generation and revision when the rule
+                    matched.
+                  properties:
+                    generation:
+                      description: The Deployment's metadata.generation.
+                      format: int64
+                      minimum: 1
+                      type: integer
+                    revision:
+                      description: The Deployment's deployment.kubernetes.io/revision.
+                      format: int64
+                      maximum: 9007199254740992
+                      minimum: 1
+                      type: integer
+                  required:
+                  - generation
+                  - revision
+                  type: object
+                detection:
+                  description: The id of the detection rule that found the incident.
+                  enum:
+                  - D001
+                  - D002
+                  - D003
+                  - D004
+                  - D005
+                  - D006
+                  - D007
+                  - D008
+                  - D009
+                  - D010
+                  - D011
+                  - D012
+                  - D013
+                  - D014
+                  type: string
+                facts:
+                  description: The values of the incident's fact statement but its revision,
+                    which deployment holds.
+                  properties:
+                    container:
+                      description: The sample container's name, when it is a DNS-1123 label.
+                      maxLength: 63
+                      pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                      type: string
+                    exitCode:
+                      description: The sample container's exit code, when it has one.
+                      format: int32
+                      maximum: 2147483647
+                      minimum: -2147483648
+                      type: integer
+                    podsNow:
+                      description: How many Pods of the owner kausa held in the namespace when
+                        the incident settled.
+                      maximum: 1000000
+                      minimum: 0
+                      type: integer
+                    podsSeen:
+                      description: How many Pods kausa saw failing, at most 100; 0 for an incident
+                        about an object that is not a Pod.
+                      maximum: 100
+                      minimum: 0
+                      type: integer
+                    podsSeenIsMinimum:
+                      description: 'Whether podsSeen is a lower bound: true when kausa saw 100
+                        failing Pods or more.'
+                      type: boolean
+                    reason:
+                      description: The sample's reason, when it is on the list of a detection.
+                      enum:
+                      - CrashLoopBackOff
+                      - Error
+                      - ErrImagePull
+                      - ImagePullBackOff
+                      - InvalidImageName
+                      - ErrImageNeverPull
+                      - OOMKilled
+                      - CreateContainerConfigError
+                      - CreateContainerError
+                      - RunContainerError
+                      - Unschedulable
+                      - SchedulerError
+                      - Unhealthy
+                      - FailedMount
+                      - FailedAttachVolume
+                      - BackoffLimitExceeded
+                      - DeadlineExceeded
+                      - PodFailurePolicy
+                      - MaxFailedIndexesExceeded
+                      - FailedIndexes
+                      - Evicted
+                      - FailedCreatePodSandBox
+                      - FailedCreate
+                      - ProvisioningFailed
+                      - FailedGetResourceMetric
+                      - FailedGetContainerResourceMetric
+                      - FailedGetPodsMetric
+                      - FailedGetObjectMetric
+                      - FailedGetExternalMetric
+                      - FailedComputeMetricsReplicas
+                      - FailedGetScale
+                      - ProgressDeadlineExceeded
+                      type: string
+                  required:
+                  - podsSeen
+                  - podsSeenIsMinimum
+                  - podsNow
+                  type: object
+                  x-kubernetes-validations:
+                  - message: podsSeenIsMinimum is true exactly when podsSeen is 100
+                    rule: self.podsSeenIsMinimum == (self.podsSeen == 100)
+                fingerprint:
+                  description: 'The incident''s fingerprint: 16 hexadecimal characters.'
+                  maxLength: 16
+                  pattern: ^[0-9a-f]{16}$
+                  type: string
+                firstSeen:
+                  description: When kausa first saw the incident's failure, in UTC to the second,
+                    for example 2026-11-24T10:00:00Z. The name holds it in Unix seconds.
+                  maxLength: 20
+                  pattern: ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$
+                  type: string
+                missing:
+                  description: 'Which of kausa''s reads failed: the owner lookup, the read of
+                    a ReplicaSet''s revision, both or none.'
+                  items:
+                    description: A read that failed.
+                    enum:
+                    - owner-lookup-failed
+                    - revision-lookup-failed
+                    type: string
+                  maxItems: 2
+                  type: array
+                  x-kubernetes-list-type: set
+                object:
+                  description: The incident's top-level owner, the object its Detected Event
+                    is about.
+                  properties:
+                    apiVersion:
+                      description: The owner's apiVersion, for example apps/v1.
+                      maxLength: 253
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[a-z]([-a-z0-9]*[a-z0-9])?$
+                      type: string
+                    kind:
+                      description: The owner's kind, for example Deployment.
+                      maxLength: 63
+                      pattern: ^[A-Z][A-Za-z0-9]*$
+                      type: string
+                    name:
+                      description: The owner's name.
+                      maxLength: 253
+                      pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                      type: string
+                    uid:
+                      description: 'The owner''s UID, when kausa holds one: an Event incident''s
+                        owner may have none.'
+                      maxLength: 36
+                      pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+                      type: string
+                  required:
+                  - apiVersion
+                  - kind
+                  - name
+                  type: object
+                regarding:
+                  description: For an Event incident about an object that is not a Pod, that
+                    object.
+                  properties:
+                    kind:
+                      description: The object's kind.
+                      enum:
+                      - Job
+                      - ReplicaSet
+                      - StatefulSet
+                      - DaemonSet
+                      - CronJob
+                      - PersistentVolumeClaim
+                      - HorizontalPodAutoscaler
+                      type: string
+                    name:
+                      description: The object's name.
+                      maxLength: 253
+                      pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                      type: string
+                    uid:
+                      description: The object's UID, when the Event gives one.
+                      maxLength: 36
+                      pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+                      type: string
+                  required:
+                  - kind
+                  - name
+                  type: object
+                sample:
+                  description: The sample Pod, for an incident about Pods, and its controller.
+                  properties:
+                    controller:
+                      description: The sample Pod's controller ownerReference, when it has one.
+                      properties:
+                        kind:
+                          description: The controller's kind; Other for any kind not listed.
+                          enum:
+                          - ReplicaSet
+                          - Job
+                          - StatefulSet
+                          - DaemonSet
+                          - Other
+                          type: string
+                        revision:
+                          description: A ReplicaSet's deployment.kubernetes.io/revision, as
+                            kausa read it before the create; absent when that read failed.
+                          format: int64
+                          maximum: 9007199254740992
+                          minimum: 1
+                          type: integer
+                        uid:
+                          description: The controller's UID, from the Pod's ownerReference.
+                          maxLength: 36
+                          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+                          type: string
+                      required:
+                      - kind
+                      - uid
+                      type: object
+                      x-kubernetes-validations:
+                      - message: only a ReplicaSet has a revision
+                        rule: '!has(self.revision) || self.kind == ''ReplicaSet'''
+                    pod:
+                      description: The sample Pod's name and UID.
+                      properties:
+                        name:
+                          description: The sample Pod's name.
+                          maxLength: 253
+                          pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                          type: string
+                        uid:
+                          description: The sample Pod's UID.
+                          maxLength: 36
+                          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+                          type: string
+                      required:
+                      - name
+                      - uid
+                      type: object
+                  required:
+                  - pod
+                  type: object
+                settledAt:
+                  description: When the incident settled and kausa reported it, in UTC to the
+                    second.
+                  maxLength: 20
+                  pattern: ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$
+                  type: string
+              required:
+              - detection
+              - fingerprint
+              - firstSeen
+              - settledAt
+              - object
+              - facts
+              - missing
+              type: object
+              x-kubernetes-validations:
+              - message: spec is immutable
+                rule: self == oldSelf
+              - message: sample is set exactly when podsSeen is above 0
+                rule: has(self.sample) == (self.facts.podsSeen > 0)
+              - message: podsSeen is 0 exactly for D008 and D011 to D014
+                rule: (self.facts.podsSeen == 0) == (self.detection in ['D008', 'D011', 'D012',
+                  'D013', 'D014'])
+              - message: deployment is set exactly for D014
+                rule: has(self.deployment) == (self.detection == 'D014')
+              - message: missing names revision-lookup-failed exactly when a ReplicaSet controller
+                  has no revision
+                rule: ('revision-lookup-failed' in self.missing) == (has(self.sample) && has(self.sample.controller)
+                  && self.sample.controller.kind == 'ReplicaSet' && !has(self.sample.controller.revision))
+              - message: sample and regarding are never both set
+                rule: '!(has(self.sample) && has(self.regarding))'
+              - message: missing names owner-lookup-failed only for an incident about a Pod,
+                  D008 or D011
+                rule: '!(''owner-lookup-failed'' in self.missing) || has(self.sample) || self.detection
+                  in [''D008'', ''D011'']'
+              - message: a D008 or D011 with owner-lookup-failed names in object the object
+                  of regarding, a Job of batch/v1 or a ReplicaSet of apps/v1
+                rule: '!(''owner-lookup-failed'' in self.missing && self.detection in [''D008'',
+                  ''D011'']) || (has(self.regarding) && ((self.object.kind == ''Job'' && self.object.apiVersion
+                  == ''batch/v1'') || (self.object.kind == ''ReplicaSet'' && self.object.apiVersion
+                  == ''apps/v1'')) && self.object.kind == self.regarding.kind && self.object.name
+                  == self.regarding.name && has(self.object.uid) == has(self.regarding.uid)
+                  && (!has(self.object.uid) || self.object.uid == self.regarding.uid))'
+            status:
+              description: 'Empty: kausa writes no status, and the schema keeps no field in
+                it.'
+              type: object
+          required:
+          - spec
+          type: object
+      subresources:
+        status: {}

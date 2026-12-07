@@ -8,12 +8,15 @@ Remediation that only kurita writes, whose create is the claim](../adr/0008-cont
 point 1, and the schema it copies is kausa's ADR 0028, point 2; both are `proposed`, not
 accepted, and where this page and 0008 differ, 0008 holds.
 
-**Nothing runs any of this.** The code is a library, `src/incidents/`, that the binary does not
-call: it parses one Incident as a watch or a list delivers it, and decides which ignored Incidents
-are logged, but it watches nothing, logs nothing and counts nothing. The watch, the counters and
-the log lines come with the wiring, which no release has before 0008 is accepted. The parse was
-checked against the text of kausa's ADR 0028 and kausa's code at commit `25e048d`, not against an
-Incident kausa wrote: kausa's Incident is being written at the same time.
+The code is a library, `src/incidents/`, that `kurita run` calls through
+[The Incident source](incident-source.md), the list and the watch that feed it: it parses one
+Incident as a watch or a list delivers it, and decides which ignored Incidents are logged, but it
+watches nothing, logs nothing and counts nothing; the loop counts and logs
+([The loop](loop.md#metrics-per-event)). No release ships it before 0008 is accepted. The parse
+was
+checked against the text of kausa's ADR 0028 and kausa's code at commit `25e048d`; its bounds were
+compared again with kausa's schema file and code at `62cfcce`, and it took the Incidents a kausa
+of that commit wrote in kind ("Seen with kausa", below).
 
 Cited lines are of `docs/adr/0008-contract-with-kausa.md` in this repository and of kausa's
 `docs/adr/0028-incident-resource-and-remediation-report.md` at `25e048d`.
@@ -54,7 +57,7 @@ The first check that fails gives the reason; the later ones are not made.
 | `metadata.name` | RFC 1123 subdomain, at most 253; then the name rule | :172, :224-228 | :154-156 |
 | `metadata.namespace` | RFC 1123 label, at most 63 | :234-235 | :154 |
 | `metadata.uid` | 8-4-4-4-12 lowercase hexadecimal digits | :228-229 | (set by the API server) |
-| `metadata.creationTimestamp` | exactly `YYYY-MM-DDTHH:MM:SSZ` | :229-230, :357-358 (point 3) | (set by the API server) |
+| `metadata.creationTimestamp` | exactly `YYYY-MM-DDTHH:MM:SSZ` | :229-230, :377-378 (point 3) | (set by the API server) |
 
 Nothing else of `metadata` is read: no label and no annotation (0008:235-236), no owner, no
 `generation`. The root's other keys, `status` among them, are not read and not counted.
@@ -136,7 +139,9 @@ A key the parse does not know inside `spec` is skipped and counted in `Parsed::s
 kausa can add fields within `v1alpha1` (0008:223-224, 0028:273). It is counted at every level of
 `spec`: `spec`, `object`, `facts`, `sample`, `sample.pod`, `sample.controller`, `deployment` and
 `regarding`. Keys at the root and in `metadata` are neither read nor counted. An ignored Incident
-counts none.
+counts none. The loop adds each Incident's count to `kurita_incident_fields_skipped_total` when
+the source hands it over, before the age and claim checks, so an Incident that decides nothing
+counts its fields too.
 
 ## The reasons
 
@@ -160,16 +165,17 @@ The names 0008 proposes, fixed here with the code (`src/incidents/mod.rs`):
 |---|---|---|
 | `kurita_incidents_ignored_total` | counter, label `reason` | :222 |
 | `kurita_incident_fields_skipped_total` | counter of the unknown fields of `spec` | :223-224 |
-| `kurita_incident_source_ready` | gauge, 0 while the Incident resource is not installed | :604-605 |
-| `kausa's Incident resource is not installed: install kausa with incidents.enabled=true` | the log line while it is not installed | :603-604 |
+| `kurita_incident_source_ready` | gauge, 0 while the Incident resource is not installed | :653-654 |
+| `kausa's Incident resource is not installed: install kausa with incidents.enabled=true` | the log line while it is not installed | :652-653 |
 
-**Two more values of `reason`, which the loop supplies later.** 0008 counts two skips in point
-1's counter with their own reason: an Incident 6 hours old or more (point 3, :357-360) and one met
-while the count of Remediations is at the cap (point 8, :550-552). They come from the ledger's
+**Two more values of `reason`, which the loop supplies.** 0008 counts two skips in point
+1's counter with their own reason: an Incident 6 hours old or more (point 3, :377-380) and one met
+while the count of Remediations is at the cap (point 8, :579-581). They come from the ledger's
 `Skip::TooOld` and `Skip::AtCap` in `src/remediation/ledger.rs`, not from the parse, so they are
 not in `Ignored`: they are the constants `TOO_OLD_LABEL` (`too-old`) and `AT_CAP_LABEL`
-(`at-cap`), and a test checks that they differ from every label above. The loop that wires the
-parse to the ledger counts them.
+(`at-cap`), and a test checks that they differ from every label above. The loop counts them, from
+the ledger's `Skip`. The four names in the table are the registry's and the log's ([Metrics and
+logs](metrics-and-logs.md)).
 
 ## The log rate
 
@@ -217,27 +223,35 @@ Where 0008 and 0028 leave a choice, the parse takes one:
 - `Ignored::at` is set for every reason but a root that is not an object, as soon as `namespace`
   and `name` are names, even when `apiVersion` differs.
 
+## Seen with kausa
+
+On 2026-11-30, kausa at commit `62cfccee1f5dfbdde794290b434ed12afb7d7471` (image
+`sha256:2ccd4ee252c811be6ee97c5ef66ebcaea75fbed2028605b8d5d6c32abc040ec8`), installed from its
+chart in kind with `incidents.enabled=true` ([Run the end-to-end tests in
+kind](../how-to/run-the-kind-tests.md#with-kausa)), in both of kurita's scopes:
+
+- **kausa's Incidents.** kurita took kausa's `D001` Incident of a crash-looping Deployment,
+  and wrote a Remediation naming it and its UID; kurita's count of ignored Incidents was not
+  read. The Incident schema kausa's chart
+  installs equals `tests/e2e/incident-crd.yaml`, kurita's copy.
+- **What followed kausa's implementation.** At `62cfcce` kausa's schema file,
+  `charts/kausa/files/incident-schema.json`, holds R4 as `has(self.deployment) == (self.detection
+  == 'D014')` (`:34`); `deployment.revision` 1 to 9,007,199,254,740,992, that is 2^53 (`:299-302`),
+  and `deployment.generation` an `int64` from 1 (`:291-295`); the lower-case UID pattern
+  (`:123`, `:236`, `:269`, `:336`); R7 (`:42`); R8 as "`owner-lookup-failed` only with a
+  `sample` or for `D008` and `D011`" (`:46`), the same as kurita's given R1 and R2; and R9, the
+  kinds `Job` of `batch/v1` and `ReplicaSet` of `apps/v1` included (`:50`). Each bound and rule
+  of this page agrees; none differs.
+- **kausa's `apiVersion` pattern.** At `62cfcce`, `object.apiVersion`'s pattern is the text of
+  kurita's, with a maximum of 253 characters (`:105-106`): the version begins with a letter.
+- **The fact reasons.** kausa's list at `62cfcce` (`src/fact.rs:28-68`) has the 32 reasons of
+  `FACT_REASONS`, in the same order; `the_fact_reasons_copied_from_kausa` pins them.
+
 ## Not verified
 
-- **Against kausa's Incidents.** Nothing here ran against an Incident kausa wrote, nor against an
-  API server: kausa's ADR 0028 is `proposed` and its Incident is being written. The parse follows
-  the text of 0028 and kausa's code at `25e048d`. It would be verified by parsing the Incidents of
-  a kausa with `incidents.enabled=true` in a test cluster, and by comparing kurita's copy with
-  kausa's CRD schema file once kausa ships it.
-- **What follows kausa's implementation of its ADR 0028, not its merged text.** R4, `deployment`
-  exactly for `D014`, where 0028:252 writes "D014 only"; `deployment.revision` 1 to 2^53, where
-  0028:252 writes `int64 >= 1`; the lower-case UID pattern, where 0028:261-262 says "a UID pattern
-  of 36 characters"; and R7 to R9, which kausa's schema and its check before a create do not
-  enforce yet (asked of kausa). Each is to be checked again at the end-to-end test of the two
-  charts.
-- **kausa's `apiVersion` pattern.** 0028:231 says "a group/version pattern" without writing one.
-  kausa's implementation of its ADR 0028, not merged yet, lets the version begin with a digit and
-  bounds it at 63 characters; kausa's schema is to carry kurita's pattern, which is being changed
-  on kausa's side. Compare the two when it merges.
-- **The fact reasons after `25e048d`.** A reason kausa adds later is `vocabulary` here until
-  `FACT_REASONS` is updated; the test that pins it fails only when kurita's copy changes. A check
-  against kausa's list at a newer commit would find it.
+- **Against every detection.** kausa's Incidents were seen for `D001` only; the other detections,
+  the rules R2 to R9 and a `deployment` were not written by kausa in a test cluster.
+- **A reason kausa adds after `62cfcce`** is `vocabulary` here until `FACT_REASONS` is updated;
+  the test that pins it fails only when kurita's copy changes.
 - **How the API server writes integers.** The parse reads JSON integers only; that the API server
   writes `podsSeen`, `exitCode` and the revisions as integers, never as `1.0`, was not checked.
-- **The metric names and the log.** They are constants with no registry and no logger behind them
-  yet; the wiring uses them.

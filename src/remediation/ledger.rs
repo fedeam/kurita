@@ -15,7 +15,7 @@
 //!
 //! # Bounds
 //!
-//! A [`ListReader`] takes the list one item at a time, so the wiring can drop each page once
+//! A [`ListReader`] takes the list one item at a time, so the loop can drop each page once
 //! read; it keeps at most [`MAX_LISTED`] entries and [`SWEEP_BATCH`] candidates of the same
 //! bound, whatever the list's length. While the count is 500 or more, nothing is created, so the
 //! entries never number more than [`MAX_LISTED`]; the names claimed by others during the term
@@ -28,7 +28,7 @@
 //! and [`Ledger::sweep`] sorts at most as many borrowed candidates, at most 48 bytes each, 96,000
 //! bytes. So the peak, with one walk or one ledger at a time, is the ledger while it sweeps:
 //! 3,808,000 bytes, about 3.6 MiB, 0.18% of 2 GiB. The bound is computed, not measured. A page
-//! of the list the wiring reads is not counted here.
+//! of the list the loop reads is not counted here.
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -100,7 +100,7 @@ impl fmt::Display for ResourceVersion {
     }
 }
 
-/// One list of Remediations, as the wiring read it.
+/// One list of Remediations, as the loop read it.
 #[derive(Clone, Debug)]
 pub enum Listing<I> {
     /// Every page was read: the items.
@@ -416,7 +416,7 @@ impl Ledger {
 /// The sweep's selection from a partial view, a list that gave no ledger: only the items
 /// `remediations.days` old or more that carry their namespace, name, `creationTimestamp`, UID
 /// and `resourceVersion`, at most [`MAX_LISTED`]. Never "the oldest", which needs the whole view.
-/// It looks at each item alone, so the wiring can call it on each page and stop at
+/// It looks at each item alone, so the loop can call it on each page and stop at
 /// [`MAX_LISTED`] in all.
 pub fn sweep_by_age<'v, I>(items: I, days: RetentionDays, now: Time) -> Vec<Deletion>
 where
@@ -458,7 +458,7 @@ where
         .map_or_else(|unledgered| unledgered.sweep, |_| Vec::new())
 }
 
-/// One walk of a list of Remediations made at `now`, fed one item at a time, so the wiring can
+/// One walk of a list of Remediations made at `now`, fed one item at a time, so the loop can
 /// read the list page by page and drop each page once read. It keeps at most [`MAX_LISTED`]
 /// entries and [`SWEEP_BATCH`] candidates, whatever the list's length, and gives either the
 /// ledger or, without one, the long list's selection.

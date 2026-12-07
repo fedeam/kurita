@@ -1,0 +1,71 @@
+name: e2e
+
+# The end-to-end tests in kind (tests/e2e/run.sh, docs/how-to/run-the-kind-tests.md): kurita's
+# image, built from this checkout, and its Helm chart in a kind cluster, with kausa's Incident
+# resource and hand-made Incidents. One run per chart rbac.scope. Started by hand only: it is not
+# a check of pull requests, and nothing requires it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Pinned tools, each checked against a SHA-256 before it is installed; bumped by hand, as in
+  # kausa's e2e workflow. kind: the checksum published next to the binary in its GitHub release.
+  # helm: the version and checksums of the Dockerfile's HELM_VERSION and HELM_SHA256_* ARGs.
+  KIND_VERSION: v0.33.0
+  KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
+  HELM_VERSION: 3.16.1
+  HELM_SHA256_AMD64: e57e826410269d72be3113333dbfaac0d8dfdd1b0cc4e9cb08bdf97722731ca9
+  HELM_SHA256_ARM64: 780b5b86f0db5546769b3e9f0204713bbdd2f6696dfdaac122fbe7f2f31541d2
+  # The node image is pinned by digest in tests/e2e/lib.sh, the one kind's release lists.
+
+jobs:
+  kind:
+    name: kind (${{ matrix.scope }})
+    runs-on: ubuntu-24.04
+    # The image is compiled from scratch (about 10 minutes on a hosted runner, a hypothesis), and
+    # each scope's checks take about 10 more.
+    timeout-minutes: 45
+    strategy:
+      # Each run reports on its own: a failure in one does not cancel the other.
+      fail-fast: false
+      matrix:
+        scope: [cluster, namespaced]
+    env:
+      # tests/e2e/run.sh installs the chart with this rbac.scope.
+      KURITA_E2E_SCOPE: ${{ matrix.scope }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install kind and helm
+        run: |
+          set -eu
+          releases=https://github.com/kubernetes-sigs/kind/releases/download
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 5 -o /tmp/kind \
+            "$releases/$KIND_VERSION/kind-linux-amd64"
+          echo "$KIND_SHA256  /tmp/kind" | sha256sum -c -
+          sudo install -m 0755 /tmp/kind /usr/local/bin/kind
+          # helm by the runner's architecture, as the Dockerfile picks it; kind's checksum above
+          # is the amd64 binary's, the architecture of ubuntu-24.04.
+          arch=$(dpkg --print-architecture)
+          case "$arch" in
+            amd64) sum="$HELM_SHA256_AMD64" ;;
+            arm64) sum="$HELM_SHA256_ARM64" ;;
+            *) echo "no helm checksum for $arch" >&2; exit 1 ;;
+          esac
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 5 -o /tmp/helm.tar.gz \
+            "https://get.helm.sh/helm-v$HELM_VERSION-linux-$arch.tar.gz"
+          echo "$sum  /tmp/helm.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/helm.tar.gz -C /tmp "linux-$arch/helm"
+          sudo install -m 0755 "/tmp/linux-$arch/helm" /usr/local/bin/helm
+          kind version
+          helm version --short
+          kubectl version --client
+
+      - name: Run the end-to-end tests
+        run: tests/e2e/run.sh

@@ -760,6 +760,11 @@ handover, 0008 point 8). In point 2, `inspect{node}` names the Pod whose node to
 Node, which kurita never reads (point 11); its fixed command reads the Pod's UID and
 `spec.nodeName` in one `get` and describes the node only when the UID is the recorded one.
 
+Update 2026-11-25, proposed in 0008 (its point 3): in point 10, "every write carries the object's
+UID and `resourceVersion`" holds for kurita's deletes. A patch of the Lease carries its
+`resourceVersion` only, and a create carries neither. This also corrects the sentence "kurita's
+other writes still carry the UID and `resourceVersion`" of the update above about points 3 and 8.
+
 Update 2026-11-25, proposed in 0008 (its point 10): the Event of point 8 is written only for a
 proposal, an `inspect` or an acting id, after its Remediation, and not for an `inspect` whose
 pair of `what` and object kind has no fixed command; a `none` and every `needs-human`, the
@@ -768,3 +773,10 @@ budget's and the cooldown's included, are shown by the Remediation alone. The Ev
 per pair of `what` and the kind of the object, not per `what` (`previous-logs` has one for a Pod
 and one for a Job), and it is filled with the namespace, the name and, where the command checks
 it, the UID of that object, all values the schema validated.
+
+Update 2026-11-28: the v0.1 chart grants less than point 11's table: on `pods`, `get` only, not
+`list`. Nothing in v0.1 lists Pods: `D009` always ends in `needs-human{no-safe-action}` (0008
+point 5), and the live reads read the sample Pod by its name. With `rbac.scope=cluster`, a
+`list` on Pods would let a compromised kurita read every Pod's spec in the cluster. The table is
+not rewritten; the `list` comes back with the change that wires the live Pod list, under that
+change's ADR.

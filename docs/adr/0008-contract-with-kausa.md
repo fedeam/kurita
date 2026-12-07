@@ -235,6 +235,24 @@ others of that minute without logging them, as kausa does for ignored Remediatio
 namespace is taken from `metadata.namespace` only: the `spec` has no namespace. kurita reads no
 label or annotation of an Incident, since the schema does not bound them.
 
+kurita reads them by a list in pages of 10 and a watch from the list's `resourceVersion`, one
+stream across the cluster or one per listed namespace, and holds the Incidents waiting to be
+decided in one queue of at most 1,000, kausa's worst case between two sweeps (the costs below),
+one entry per name. While the queue is full, an Incident of a new name is dropped, and the loop is
+told, which logs it. After a drop, every stream starts a list from its first page, and that relist,
+which bar 4 counts, reads the dropped Incident again: a list whose first page was asked before the
+drop does not count, and a stream that waits for its retry list keeps its wait. The streams that
+still owe one are made to list once the queue is empty, or 300 seconds after the oldest drop not
+yet settled if the queue is not empty by then, and never sooner than a minute after the last
+forced relist. Bar 4's 1024 creates in a row overflow it only if kurita decides them more slowly
+than they come. One list reads at most 500 pages, 5,000 Incidents: a scope holding more shows as
+failing, which kausa's own Incidents do not reach (kausa's ADR 0028, point 4: at most 1,000
+after a sweep that completes, until the next). The API server ends a watch within 290 seconds;
+one still open 330 seconds after its request is dropped by kurita and sent again from its last
+`resourceVersion`. A watch line or a list item over 4 MiB, over the heap budget of one JSON value,
+or nested deeper than 64 levels is ignored as `too-large`. The reference page "The Incident
+source" fixes the bounds, the waits and the states with the code.
+
 ### 2. The Remediation resource
 
 kurita records every outcome, acting or not, in `remediations.kurita.fedeam.com/v1alpha1`:
@@ -350,9 +368,19 @@ make kausa report about another namespace's incident; kausa's ADR 0028 records i
 The replica that holds the Lease of 0006 point 10 decides an Incident, then creates its
 Remediation with the name of point 2. That create is the claim and the record in one write. If
 the server answers `AlreadyExists`, the Incident is already claimed and kurita writes nothing more
-for it, no Event included. This replaces 0006 point 10's claim "with a `resourceVersion`
+for it, no Event included. `AlreadyExists` is a `409` whose Status has `reason: AlreadyExists`,
+the reason the API server gives a create of a name taken; a `409` with another reason, such as
+`Conflict` from a ResourceQuota's update, or none, claims nothing and is an answer not known
+(point 8). kurita reads that one field of the `409`'s body, under a small cap, and nothing else
+of it. This replaces 0006 point 10's claim "with a `resourceVersion`
 precondition": a create cannot carry one. kurita's deletes, for retention (point 8), carry the
-UID and `resourceVersion` preconditions.
+UID and `resourceVersion` preconditions. A patch of the Lease, by the election, carries
+`metadata.resourceVersion` only, the precondition the election needs: a merge patch with a stale
+version gets `409` (kausa's ADR 0019, checked in kind), so one writer wins each version, and the
+UID would refuse nothing more while the version of a Lease deleted and installed again differs
+from every one the old Lease had, which is not verified (below). A create carries neither: the
+Remediation's exclusion is the server's `AlreadyExists`, and the `Proposed` Event (point 10) is
+written only after that create succeeded.
 
 kurita decides an Incident only while it is younger than 6 hours, the longest window of 0006
 point 9, by the Incident's `metadata.creationTimestamp`, which the API server sets and no writer
@@ -446,6 +474,11 @@ kausa did not report": the list is read only for the Deployment of an incident k
 and no Pod in it becomes a target. E3 would take a Pod's failure time from live data, not from
 kausa; which live field gives it is open ("Not verified").
 
+v0.1's chart does not grant `list` on Pods, because nothing in v0.1 lists them: `D009` always ends
+in `needs-human{no-safe-action}`, and the sample Pod is read by its name (below). The `list` comes
+back with the change that wires the live Pod list, under that change's ADR (0006, `Update
+2026-11-28`).
+
 For `D001` to `D005`, the live sample Pod is read by its name. If it is gone, or read with
 another UID, the outcome is `none{target-replaced}` before any candidate, as 0006 point 5 has for
 a replaced target: the next candidate would be an `inspect` of that Pod, which cannot be named
@@ -476,6 +509,8 @@ The open row of 0006 point 11 becomes two rules, in every namespace or in the li
 - **`kausa.fedeam.com`, `incidents`:** `list` and `watch`, for point 1.
 - **`kurita.fedeam.com`, `remediations`:** `create`, for points 2 and 3; `list`, for point 8;
   `delete`, for retention.
+
+- **Pods:** v0.1's chart grants `get` only, not the `list` of 0006 point 11 (point 5).
 
 - **Never:** `get` on incidents; any write on `incidents` or `incidents/status`; `update`,
   `patch` or `deletecollection` on `remediations`; `remediations/status`, until the execution ADR.
@@ -512,7 +547,14 @@ alone: kausa's fingerprint is not cryptographic and, for an Event incident, hash
 Event's writer chooses. A record counts at its `metadata.creationTimestamp`, which the API server
 sets, never at its `proposedAt`, which any writer of Remediations sets. The holder of the Lease
 lists the Remediations at the start of its term, so a restart or a failover does not refill a
-window; during the term it counts from that list and its own creates and deletes. The holder
+window; during the term it counts from that list and its own creates and deletes. Its own delete
+is one the server answers as carried out (`200` or `202`); a delete answered `404` (the record is
+gone, deleted by someone else), `409` (its precondition failed) or not at all keeps the record
+counted until the next term's list, towards not proposing. A `200` may not mean the record is
+gone: on a record with a finalizer, which a writer of Remediations can add, the API server
+answers `200` and the object stays, with a `deletionTimestamp` (a reading of the API server's
+behaviour, "Not verified"); the ledger then counts one fewer for the rest of the term while the
+object stays, and each next term's list counts it and its sweep deletes it again. The holder
 decides one Incident at a time, or counts a create in flight before the next decision reads the
 counts, so no two decisions read the same counts. Records that others create or delete during a
 term count from the next term's list. So do the creates of the previous holder that land after
@@ -547,7 +589,8 @@ another namespace does not count; a record exactly 1 or 6 hours old drops out; a
 `needs-human` records leaves the counts unchanged.
 
 The records are kept by age, `remediations.days` days (default 7, at least 1, since the budget's
-windows are 6 hours and less and G3's is a day), and capped at 500. The cap is on what kurita
+windows are 6 hours and less and G3's is a day, and at most 65,535, the most the ledger's count of
+days holds), and capped at 500. The cap is on what kurita
 creates: while its count of Remediations is 500 or more, kurita creates none, so it claims and
 decides nothing new; the Incident is skipped and counted in point 1's counter with its own reason,
 and is decided later only if a slot frees while it is still younger than 6 hours. kurita keeps
@@ -585,8 +628,30 @@ across the cluster until the records pass 6 hours and then for ⌈(L − 2,000) 
 for a list of L records: 1 at 2,001, 6 at 5,000, 36 at 20,000; then the cap's case above
 applies. L has no bound but a ResourceQuota in each namespace, which the operator sets and
 kurita's chart does not. A writer that keeps more than 2,000 records younger than 6 hours, one
-every 21,600 / 2,000 = 10.8 seconds, holds it for as long as it goes on. How often a pass lists
-is the code's to settle ("Not verified"). kausa still notifies.
+every 21,600 / 2,000 = 10.8 seconds, holds it for as long as it goes on. A pass that gives no counts
+lists again 60 seconds after its sweep's deletes end; a pass that gives them lists no more in that
+term, and sweeps every 10 minutes ([The loop](../reference/loop.md)). kausa still notifies.
+
+kurita reads the list in pages of 5 records, the most records of etcd's default 1.5 MiB that fit in
+a page's cap of 8 MiB, each page sent once with a timeout of 10 seconds. It reads at most 20,000
+records of one list, counted as it reads them: the page that takes it past 20,000 is the last it
+asks for. A bound of 4,032 pages, 20,000 records in full pages and one page more per listed
+namespace, stops a list of short pages. So one list takes at most 4,032 pages of 10 seconds, about
+11.2 hours; the loop bounds no list by time, and drops one still going when the term ends. A page
+that fails, is refused (`410` for an expired `continue` among them) or does not parse, the record
+bound, or the page bound, makes the list incomplete: no counts, no decisions in that pass, and no
+sweep but by age (at most 2,000 records `remediations.days` old or more, from the records read),
+which never deletes a record younger than `remediations.days`. kurita never restarts a list within a
+pass. The sweep by age sees only the records read: the first ones in the list's order, by namespace
+and then by name (the order of etcd's keys, not checked here; in a listed scope, in the order of the
+namespaces given). So for a list of more than 20,000 records the silence lasts until enough of those
+first records are `remediations.days` old and deleted to bring the list to 20,000, and then as
+above. A writer of Remediations in a namespace kurita reads (the trust statement) that keeps young
+records at the head of that order holds it for as long as it goes on, whatever older records lie
+after them. The page of 5 rests on the datastore's limit on one object: a datastore that stores
+larger objects (another backend, or etcd with a raised limit) can hold records of which a page of
+five goes over 8 MiB, and then every list ends incomplete and kurita stays silent until someone else
+deletes those records ("Not verified"). The reference page fixes these bounds with the code.
 
 Within a term kurita remembers each name it finds taken (`AlreadyExists`, point 3) until its
 Incident is 6 hours old, and at most 500 of them, as many Incidents as kausa creates in 6 hours
@@ -603,7 +668,7 @@ applies. kausa still notifies.
 - **No Incident resource installed:** kurita logs `kausa's Incident resource is not installed:
   install kausa with incidents.enabled=true`, sets a gauge to 0 (this ADR proposes the name
   `kurita_incident_source_ready`; the reference page fixes it with the code), retries every 60
-  seconds, and writes nothing.
+  seconds, and creates nothing; it still lists its Remediations and sweeps them (point 8).
 - **kausa with its defaults** creates no Incident, so kurita proposes nothing; kausa behaves as
   before this contract.
 - **Within `v1alpha1` changes are additive only;** each side parses strictly and counts what it
@@ -668,6 +733,45 @@ statement). Its fields, name, notes and commands are in
 `probes`, `command` and `volumes`, with the `pod-template-hash` label excepted. It appears only as
 that enum value.
 
+### 12. What kurita exposes about itself
+
+kurita serves `/metrics` (the Prometheus text format), `/healthz` (`ok`) and `/readyz` (`ready`
+while it holds the Lease, `standby` while it does not, `503 starting` before it is ready) on one
+address, by `GET` only: the request line, of at most 1,024 bytes, within 2 seconds, and the
+answer within 2 seconds. The reference page "Metrics and logs" fixes the names below with the code:
+
+- `kurita_incidents_ignored_total{reason}`: point 1's counter, with point 3's `too-old` and point
+  8's `at-cap`; the parse adds its own six reasons (`version`, `metadata`, `schema`,
+  `vocabulary`, `name`, `rule`), and the reading of the Incidents `too-large` (point 1).
+- `kurita_incidents_skipped_total{reason}`: no create because the name is `claimed`
+  (`AlreadyExists`, point 3), or `claimed-full`, the 500 names claimed by others that a term
+  remembers (point 8).
+- `kurita_decisions_total{action}`: the decisions, by the record's action id.
+- `kurita_remediation_creates_total{result}`: `created`, `exists` or `unknown` (points 3 and 8).
+- `kurita_remediations_deleted_total{reason}`: the sweep's deletes, by the selection that chose
+  them, `retention-or-cap` from the whole list, `retention` from a partial one, `too-long` from a
+  list over 2,000 (point 8).
+- `kurita_events_created_total{result}`: the `Proposed` Events, `created`, `exists` or `failed`
+  (point 10).
+- `kurita_leader`, `kurita_leadership_changes_total{to}`, `kurita_lease_errors_total{call}`: the
+  Lease, as kausa's.
+- `kurita_watch_relists_total`, `kurita_watch_restarts_total`: bar 4's relists and restarts.
+- `kurita_incident_fields_skipped_total`: point 1's count of the unknown fields of `spec`, summed
+  over the Incidents the source hands over.
+- `kurita_incident_source_ready` (point 9), `kurita_ledger_ready` (the term's list gave a ledger,
+  point 8), `kurita_remediations_listed` (the cap's count) and `kurita_remediations_future`
+  (records dated after the list, point 8).
+
+No label takes a value from the cluster: every label value is from a fixed list. The log is one
+JSON object per line, as kausa's, whose message is a fixed text and whose fields are numbers,
+fixed words, or a namespace or name the API server validated; no other value read from the
+cluster is logged.
+
+`kurita run` takes `--leader-lease <NAMESPACE>/<NAME>`, required, with `POD_NAME` as the
+identity (0006 point 10); `--namespace`, repeatable, none for every namespace (0006 point 11);
+`--remediation-days`, `remediations.days` (point 8); `--gitops-marker`, repeatable, the extra
+marker keys (0006 point 6); and `--metrics-address`, this point's address, `[::]:9090` by default.
+
 ### Trust statement
 
 "Among principals with no wildcard or cluster-admin grant, the charts give write verbs on
@@ -725,7 +829,9 @@ a new create, or a create with any valid `spec`.
     each pass deletes the oldest records more than 6 hours old, at most 500, of any namespace and
     younger than `remediations.days` included, for 6 hours and ⌈(L − 2,000) / 500⌉ passes more
     for a list of L records (point 8); one record every 10.8 seconds holds it, again towards not
-    proposing;
+    proposing; past 20,000 records the list is incomplete, and the silence lasts until enough of
+    the first 20,000 in the list's order reach `remediations.days` to bring it back to 20,000, so
+    young records kept at the head of that order hold it for as long as they are kept (point 8);
   - with Incidents to match, which a writer of Incidents makes, create first the records of 500
     Incidents kurita reaches in one term, which fills kurita's memory of names others claimed:
     kurita decides no other Incident in any namespace until the oldest of those Incidents is 6
@@ -876,8 +982,17 @@ bar 2, 3 or 6 measures it.
   oldest of 500 records younger than 6 hours passes 6 hours, held across terms by one record
   every 21,600 / 500 = 43.2 seconds; from a list of L records over 2,000, 6 hours and
   ⌈(L − 2,000) / 500⌉ passes more: ⌈1 / 500⌉ = 1 at 2,001, 3,000 / 500 = 6 at 5,000 and
-  18,000 / 500 = 36 at 20,000, held by one record every 21,600 / 2,000 = 10.8 seconds; with 500
-  names claimed in a term, until the oldest of their Incidents is 6 hours old or the term ends.
+  18,000 / 500 = 36 at 20,000, held by one record every 21,600 / 2,000 = 10.8 seconds; past
+  20,000, until enough of the records read, the first in the list's order, are
+  `remediations.days` old for the sweep by age, at most 2,000 a pass, to bring the list to
+  20,000, then as at 20,000, held by young records kept at the head of that order whatever older
+  ones lie after them; with 500 names claimed in a term, until the oldest of their Incidents is 6
+  hours old or the term ends.
+- **One list's time** (point 8): at most 4,032 pages of 10 seconds, 40,320 seconds, about 11.2
+  hours; the loop bounds no list by time, and drops one still going when the term ends.
+- **kurita's silence from a datastore with larger objects** (point 8): pages of 5 fit in 8 MiB
+  for records within etcd's default limit of 1.5 MiB; where the datastore stores larger ones,
+  every list holding five of them in a page ends incomplete, until someone else deletes them.
 - **Write latency, for reference:** 7.7 to 21 ms a write, **computed** from Event totals, not
   measured for these resources: 1024 `Detected` Events took 7,906 to 21,487 ms in all on three
   Raspberry Pi 4 Model B (kausa's research for its ADR 0027), and 7,906 / 1024 = 7.7 ms and
@@ -921,8 +1036,80 @@ If bar 2 fails after the extra data is trimmed, the maintainer chooses between d
 `regarding.name`, so that `D008` with a controller and `D011` give `needs-human{unconfirmable}`
 again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordingly.
 
+### Seen in kind
+
+Seen on 2026-11-28 by kurita's end-to-end tests ([Run the end-to-end tests in
+kind](../how-to/run-the-kind-tests.md)): kind v0.33.0, node image `kindest/node:v1.36.4` (etcd
+with its default limits), kurita's chart installed in each `rbac.scope`, the requests sent with
+a token of kurita's service account unless said otherwise. Not on the supported k3s versions, so
+no bar above is met by it. Nothing seen changes the decision above.
+
+- **The answers kurita's writes get** (points 3 and 8): a create of a taken name got `409` with
+  `reason: AlreadyExists`; a delete whose `resourceVersion` or UID precondition failed got `409`
+  with `reason: Conflict`; a delete carried out got `200` with a Status, and the object was gone;
+  a create the schema refuses got `422`, `reason: Invalid`, with one `FieldValueInvalid` cause
+  carrying the broken rule's message, in 20 cases that break each of the 15 CEL rules checked at
+  create (the rule on `inspect.what` six ways) and for a pattern; a change of `spec` was refused
+  by the 16th rule, `spec is immutable`. With `fieldValidation=Strict`, which kurita sends on
+  both its creates, the Remediation's and the Event's, an unknown field got `400` `BadRequest`;
+  without it, the field was pruned and the create got `201`. The consequence: a field the
+  cluster's Remediation schema does not know, as when the chart's CRD is older than the binary,
+  gets `400` on every create, which kurita counts as `unknown`, with no record and no Event, so
+  it proposes nothing until the CRD matches; it shows in the `unknown` count of
+  `kurita_remediation_creates_total`. The decision stands.
+- **A create past a full ResourceQuota on `count/remediations.kurita.fedeam.com`** got `403`
+  with `reason: Forbidden`, not a `409`: an answer not known (point 8), which kurita counted as
+  `unknown`, logged as `result: unknown`, and followed with no Event. The quota bounded the
+  records of its namespace, kurita's own creates included. A `409` with `reason: Conflict` from
+  a quota's update was not provoked.
+- **A delete answered `200` can leave the record** (point 8): on a Remediation with a finalizer,
+  the delete got `200` with the Remediation, not a Status, in the body, and the object stayed
+  with a `deletionTimestamp`.
+- **A page of five Remediations under the page's cap** (point 8): the largest Remediation etcd
+  accepted read 1,570,444 bytes in a `get`, and a page of five of them 7,852,351 bytes, under
+  8 MiB.
+- **`limit` and `continue` on a custom resource,** and the leading empty pair of kube 4.2's
+  queries: a list of six Remediations with `limit=5` gave five items and a token, then one;
+  kurita's lists of Remediations and Incidents, and its watch of Incidents, got `200`.
+- **The fixed command for `node`** (point 2), run through `sh` on a crash-looping Pod: as
+  cluster-admin it exited `0` and described the node; as a subject bound to `view` in N it
+  exited `1`, the node's description forbidden; after the Pod was replaced by one of the same
+  name, not scheduled, it exited `1` and described no node.
+- **`view` bound in N cannot `get` Nodes:** `kubectl auth can-i get nodes` as a service account
+  of N bound to `view` in N answered `no`.
+- **A Lease deleted and installed again under a leader** (point 3) had a `resourceVersion` higher
+  than the old one's, and the leader's next renewal got `409`, sent by the replica that held the
+  Lease before the delete (its Pod's address in the audit log); a replica then led the new Lease.
+- **Both CustomResourceDefinitions** were accepted by kind's API server, CEL rules included; on
+  Kubernetes v1.36.4, not on the oldest supported k3s (bar 7).
+
+Seen on 2026-11-30 with kausa at commit `62cfccee1f5dfbdde794290b434ed12afb7d7471`, installed
+from its chart in the same kind ([Run the end-to-end tests in
+kind](../how-to/run-the-kind-tests.md#with-kausa)), in each `rbac.scope`. Reported against the
+trust statement, not decided:
+
+- **A Remediation written by another principal** in the workload's namespace N: `edit` alone got
+  `403`; a subject of N given `create` on `remediations` there, with kurita stopped, wrote a
+  `needs-human` record naming kausa's Incident, and kausa sent one `remediation` message for it
+  within 2 s, as for kurita's own; a record naming an Incident kausa never created was counted as
+  ignored, `incident-unknown`, with no message. kurita, started again, counted that Incident
+  `claimed`, sent no create and wrote no Event.
+- **Who writes what:** kurita's service account cannot write `incidents` or `incidents/status`,
+  kausa's cannot write `remediations`, and neither can read a Secret or a ConfigMap, in N, in
+  either controller's namespace and across the cluster.
+
 ### Not verified
 
+- **The answers kind did not give** (points 3 and 8): a `409` with `reason: Conflict` from a
+  ResourceQuota's update conflict, and a `202` to a delete. A create answered `429`, `503` or
+  `504`, which counts as spent and is not sent again (point 8, and the loop's reference page,
+  "Never retried"): kind gave none of the three without a proxy, so no audit entry showed it sent
+  once. Every other answer is under "Seen in kind".
+- **That a page of five Remediations passes the page's cap on k3s** (point 8): the page of 5
+  rests on the datastore's limit on one object, and in kind, with etcd's default, five of the
+  largest came under 8 MiB; a datastore that stores larger objects silences every list. Test: on
+  the supported k3s, with its default datastore, find the largest Remediation the server accepts,
+  and whether a list page of five of them passes 8 MiB.
 - **Whether kausa's metadata `get` on a ReplicaSet returns its annotations,** where the revision is.
   Test: read a ReplicaSet with a metadata-only `get` in kind and check the
   `deployment.kubernetes.io/revision` annotation.
@@ -944,11 +1131,19 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   ADR 0028: its watch on `remediations` asks for pages of 50, and since the schema bounds the
   `spec`, not `metadata`, it computes the worst transient page at 50 × 12 MiB = 600 MiB, past its
   chart's memory limit, and lists the measurement. kurita's watch on `incidents` has the same
-  exposure to writers of Incidents, but no figure is given here: the page size and the memory per
-  object of the Kubernetes client kurita would use are not known, since there is no code. Test:
-  read the client's source for the page size of its initial list and relists, or count the list
-  requests against 500 Incidents in kind; then, in kind, create a page of Incidents with about
-  1.5 MiB of `metadata` each, force a relist, and read kurita's peak memory.
+  exposure to writers of Incidents, bounded by its code, computed and not measured: it lists in
+  pages of 10 read item by item, keeps one line or item of at most 4 MiB a stream, builds one JSON
+  value at a time under a heap budget of 8 MiB, and holds a queue of at most 1,000 × 2,392 =
+  2,392,000 bytes; about 4 + 8 + 2.28 = 14.3 MiB at the worst moment across the cluster, and
+  32 × 4 + 8 + 2.28 = 138.3 MiB in 32 namespaces with every stream in the middle of a 4 MiB line,
+  each plus the frame being read (not measured; "The Incident source"). The pages rest on `limit`
+  and `continue` on a list of a custom resource, seen in kind ("Seen in kind"). It was not seen
+  whether an API server stores and serves back an Incident nested deeper than 64 levels, which
+  kurita ignores as `too-large` (the tests nest it in `metadata.managedFields[0].fieldsV1`).
+  Test: in kind, list more than 10 Incidents and count the list requests; create a page of
+  Incidents with about 1.5 MiB of `metadata` each, force a relist, and read kurita's peak memory;
+  create an Incident nested 65 levels deep in `metadata.managedFields[0].fieldsV1` and read it
+  back.
 - **That a `/status` write cannot change `metadata` or `spec`, and that root CEL rules run on
   `/status` writes:** checked in source only. Test both in kind before the execution ADR, or
   kausa's outcome check, relies on them.
@@ -973,13 +1168,8 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   Node.** It matters only to whether `node` is the right `what` for `D003`. Test: in kind, cap a
   node's memory, run a container with no limit that exhausts it, and compare the Node's Events
   with the Pod's.
-- **That the fixed command for `node` works as written** (point 2). Test: in kind, run it on the
-  Pod of a `D003` and of a `D010` incident as a subject bound to `view` in N, expecting the read
-  of the Pod to work and the description of the node to be refused, and as cluster-admin,
-  expecting both to work; then replace the Pod with one of the same name and expect the command
-  to describe no node.
-- **That `view` bound in N cannot `get` Nodes, end to end.** Test: `kubectl auth can-i get nodes`
-  as a service account of N with a RoleBinding to `view` in N; expect `no`.
+- **The fixed command for `node` on the Pods of `D003` and `D010` incidents:** kind ran it on a
+  crash-looping Pod ("Seen in kind"), not on an OOM-killed or evicted one.
 - **That the API server refuses a change to a bound Pod's `spec.nodeName` and an invalid node name
   on the supported k3s** as it does in the Kubernetes source of v1.34.0, read for this ADR, which
   validates the name as a DNS-1123 subdomain. Test: in kind at
@@ -994,16 +1184,18 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   full** (trust statement), since that bound is a rolling 60 minutes and its code is not
   written. Test: read kausa's code for the bound once it exists.
 - **What a ResourceQuota on `count/remediations.kurita.fedeam.com` bounds** (trust statement):
-  how many records a namespace holds, kurita's own creates there included, and not the cap. From
-  the Kubernetes documentation's object count quota, not tested. Test: in kind, set the quota in
-  one namespace and create records there as another principal and as kurita.
+  in kind it bounded kurita's creates in its namespace ("Seen in kind"); records created there by
+  another principal, and that it does not bound the cap, were not tried. Test: in kind, set the
+  quota in one namespace and create records there as another principal.
 - **How often kurita lists while the list is over 2,000** (point 8), and so how long its
-  ⌈(L − 2,000) / 500⌉ passes take: the code that lists settles it, and none is written. Test, with
-  that code: in kind, create 2,501 Remediations, and once they are 6 hours old, count the passes
-  and the time until kurita decides again; expect 2 passes.
+  ⌈(L − 2,000) / 500⌉ passes take: 60 seconds after a pass's deletes end, which the loop's tests
+  check against scripted answers, not against an API server. Test: in kind, create 2,501
+  Remediations, and once they are 6 hours old, count the passes and the time until kurita decides
+  again; expect 2 passes.
 - **Not found:** a research note of kurita's on the rules table, which the design brief named;
   the data 0007 found missing was taken from 0007 point 7 instead.
-- **Nothing above is measured.** The Event latency is computed from measured totals.
+- **Nothing above is measured,** but what "Seen in kind" lists. The Event latency is computed
+  from measured totals.
 
 ## Consequences
 
@@ -1038,7 +1230,10 @@ again (point 6), and changing kausa's ADR 0027 §10; this ADR is amended accordi
   the cap for as long as they come; forged Remediations count only from each term's list.
   Retention never widens the budget. More than 2,000 Remediations silence kurita for 6 hours and
   a pass more per 500 records, or part of 500, past 2,000, and make its sweep delete records
-  younger than `remediations.days`; 500 names claimed first in one term silence it until the
+  younger than `remediations.days`; past 20,000, until enough of the first 20,000 in the list's
+  order are `remediations.days` old to bring the list back to 20,000, which young records at the
+  head of that order put off for as long as they are kept; 500 names claimed first in one term
+  silence it until the
   oldest of their Incidents is 6 hours old or the term ends (point 8). A create whose answer is
   not known, or is a refusal, spends for the term (point 8).
 - **The budget's numbers are defaults:** 1 proposal per namespace and fingerprint in 6 hours, 10
