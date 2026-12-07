@@ -1,5 +1,5 @@
 //! kurita's own metrics, rendered in the Prometheus text format, and the endpoint that serves
-//! them with `/healthz` and `/readyz` (ADR 0008 point 12, proposed; the names are fixed in
+//! them with `/healthz` and `/readyz` (ADR 0008 point 12, accepted; the names are fixed in
 //! [Metrics and logs](https://github.com/fedeam/kurita/blob/main/docs/reference/metrics-and-logs.md)).
 //!
 //! Every family is in one fixed table, [`FAMILIES`], with its help; a labelled family's values

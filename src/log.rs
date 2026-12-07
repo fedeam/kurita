@@ -1,5 +1,5 @@
 //! kurita's log: one JSON object per line, as kausa's, written through a serializer so that no
-//! value can break a line or forge a field (ADR 0008 point 12, proposed).
+//! value can break a line or forge a field (ADR 0008 point 12, accepted).
 //!
 //! A line is `ts`, `level` and `msg`, then the fields in the alphabetical order of their keys, as
 //! kausa's. The message is a fixed text (`&'static str`). A field's value is a number, a closed

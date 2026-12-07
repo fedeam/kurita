@@ -2,9 +2,8 @@
 //!
 //! It implements
 //! [ADR 0008](https://github.com/fedeam/kurita/blob/main/docs/adr/0008-contract-with-kausa.md)
-//! as merged, while 0008 is `proposed`. The docs cite 0008 as "0008 point N".
-//! The loop of `kurita run` ([`crate::run`]) calls the core; no release ships it before 0008 is
-//! accepted.
+//! as merged, accepted on 2026-12-07. The docs cite 0008 as "0008 point N".
+//! The loop of `kurita run` ([`crate::run`]) calls the core; no release has shipped it yet.
 //!
 //! [`decide`] takes the typed facts of one kausa incident ([`Incident`]), what kurita read live
 //! ([`Observations`]) and the guard inputs ([`Guards`]), and returns a [`Decision`]: one id of the

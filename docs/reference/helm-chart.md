@@ -17,7 +17,7 @@ execution to a later ADR bounded by an admission
 policy](../adr/0006-security-model-and-action-catalog.md), points 6, 10 and 11, and [0008. Read
 kausa's incidents from an immutable Incident that only kausa writes, and record every outcome in
 an immutable Remediation that only kurita writes, whose create is the
-claim](../adr/0008-contract-with-kausa.md), points 7 and 8. 0008 is `proposed`, not accepted;
+claim](../adr/0008-contract-with-kausa.md), points 7 and 8. 0008 was accepted on 2026-12-07;
 where this page and an ADR differ, the ADR holds. The chart follows kausa's
 (`charts/kausa` in [kausa](https://github.com/fedeam/kausa)) wherever kurita needs the same
 thing.

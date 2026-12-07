@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The decision core, a library that `kurita run` (below) runs: one pure function from a typed
   incident, typed live observations and the guards to one proposed outcome of the closed vocabulary
   of [ADR 0006](docs/adr/0006-security-model-and-action-catalog.md), in the order of [ADR
-  0007](docs/adr/0007-the-decider.md), with every rule as 0008 (proposed) states it.
+  0007](docs/adr/0007-the-decider.md), with every rule as 0008 (accepted on 2026-12-07) states it.
 - ADR 0008 decides its two open items: a record counts in the proposal budget's windows only when
   its action is `inspect` or an acting id (`Outcome::spends_budget`), so a limit's own
   `needs-human` record never extends its window, and `inspect{node}` names the sample Pod, never
@@ -113,22 +113,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ADR 0008 point 10 says the Event is a core `v1` Event whose `involvedObject` is the target, and
   that `none` and `needs-human` get none, with the cost: a person who watches only Events does not
   see a `needs-human`.
-- `kurita run`, the loop that wires the modules, which no release ships before [ADR
-  0008](docs/adr/0008-contract-with-kausa.md) is accepted (`src/run/`): in one task of its own on a
-  `current_thread` runtime, it handles SIGTERM and SIGINT, reads the in-cluster configuration or a
-  kubeconfig, builds one client, serves `/metrics`, `/healthz` and `/readyz`, and runs the election;
-  each term lists the Remediations into the ledger, sweeps it every 10 minutes, starts the Incident
-  source and decides each Incident in order (age, claim, cap, reads, core, create, then the
-  `Proposed` Event once the create answered `Created`), asking the term before every write, so a
-  shutdown or a lost term between the two writes leaves the record with no Event. At a
-  signal no Incident is taken and no write starts, a write already sent ends within 10 s, and the
-  Lease is released within 2 s, all within 12 s. Every wait and bound is in [The
+- `kurita run`, the loop that wires the modules (`src/run/`), which no release has shipped yet
+  ([ADR 0008](docs/adr/0008-contract-with-kausa.md) was accepted on 2026-12-07): in one task of its
+  own on a `current_thread` runtime, it handles SIGTERM and SIGINT, reads the in-cluster
+  configuration or a kubeconfig, builds one client, serves `/metrics`, `/healthz` and `/readyz`, and
+  runs the election; each term lists the Remediations into the ledger, sweeps it every 10 minutes,
+  starts the Incident source and decides each Incident in order (age, claim, cap, reads, core,
+  create, then the `Proposed` Event once the create answered `Created`), asking the term before
+  every write, so a shutdown or a lost term between the two writes leaves the record with no Event.
+  At a signal no Incident is taken and no write starts, a write already sent ends within 10 s, and
+  the Lease is released within 2 s, all within 12 s. Every wait and bound is in [The
   loop](docs/reference/loop.md), the arguments and exit statuses in [Command
   line](docs/reference/command-line.md). `KubeLease::from_live` builds the election's client from
   the live reads' `LiveClient`, so the Lease's calls too are sent once. `tests/run.rs` runs the
   binary against a fake API server on a loopback port; the term and the driver are tested against
-  scripted answers. Two driver tests, one across namespaces and one with `--namespace`, check
-  every request of a 40 s run against the chart's rules in `tests/chart/rules.json`, by API group,
+  scripted answers. Two driver tests, one across namespaces and one with `--namespace`, check every
+  request of a 40 s run against the chart's rules in `tests/chart/rules.json`, by API group,
   resource and verb; `tests/chart/render.sh` compares the chart with the same file.
 - The Helm chart of v0.1 in `charts/kurita`, which runs `kurita run`, is installed only by the kind
   tests and has no published image: the Remediation CustomResourceDefinition with its schema file
@@ -203,6 +203,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or nested past 64 levels is `too-large`; point 12 names the reasons the parse and the source
   add; "Not verified" gives the computed memory of kurita's list and watch in place of "no
   figure", and names `limit` and `continue` on a custom resource and a deeply nested Incident.
+- ADR 0008 was accepted on 2026-12-07, together with kausa's ADR 0028, the other half of the
+  contract, with its bars measured as its closing Update records: bar 1 as amended, bars 2 and 3 on
+  kausa's unit tests, bar 6 observational. Condition 1 is amended to kausa's wording: kausa's idle
+  anonymous memory within the spread of its previous release, the growth of its resident code
+  recorded, not bounded, and the `can-i` matrix unchanged from kausa's after its ADR 0027. Bar 4
+  counts 500 Incident creates and 524 refusals, as the table of 500 lets kausa make.
 
 ### Security
 

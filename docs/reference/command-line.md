@@ -1,8 +1,8 @@
 # Command line
 
 Every argument the `kurita` binary accepts, every exit status it returns and the signals it
-handles, as of 2026-11-28. No release ships `kurita run` before
-[0008](../adr/0008-contract-with-kausa.md) is accepted.
+handles, as of 2026-11-28. No release has shipped `kurita run` yet;
+[0008](../adr/0008-contract-with-kausa.md) was accepted on 2026-12-07.
 
 ## Usage
 

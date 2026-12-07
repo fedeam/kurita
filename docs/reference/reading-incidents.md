@@ -5,21 +5,54 @@ each and where the bound comes from, the rules across fields, the name rule, why
 ignored, and the names of the counters and the log. The design is [0008. Read kausa's incidents
 from an immutable Incident that only kausa writes, and record every outcome in an immutable
 Remediation that only kurita writes, whose create is the claim](../adr/0008-contract-with-kausa.md),
-point 1, and the schema it copies is kausa's ADR 0028, point 2; both are `proposed`, not
-accepted, and where this page and 0008 differ, 0008 holds.
+point 1, and the schema it copies is kausa's ADR 0028, point 2; both were accepted on
+2026-12-07, and where this page and 0008 differ, 0008 holds.
 
 The code is a library, `src/incidents/`, that `kurita run` calls through
 [The Incident source](incident-source.md), the list and the watch that feed it: it parses one
 Incident as a watch or a list delivers it, and decides which ignored Incidents are logged, but it
 watches nothing, logs nothing and counts nothing; the loop counts and logs
-([The loop](loop.md#metrics-per-event)). No release ships it before 0008 is accepted. The parse
-was
+([The loop](loop.md#metrics-per-event)). No release has shipped it yet. The parse was
 checked against the text of kausa's ADR 0028 and kausa's code at commit `25e048d`; its bounds were
 compared again with kausa's schema file and code at `62cfcce`, and it took the Incidents a kausa
 of that commit wrote in kind ("Seen with kausa", below).
 
 Cited lines are of `docs/adr/0008-contract-with-kausa.md` in this repository and of kausa's
-`docs/adr/0028-incident-resource-and-remediation-report.md` at `25e048d`.
+`docs/adr/0028-incident-resource-and-remediation-report.md` at `dcd209a`, where 0028 is accepted.
+The text they cite is the same as at `25e048d`, except where 0028 changed it in between: the name's
+seconds have 1 to 10 digits, as kurita parses them, and kausa refuses a `firstSeen` outside them
+(0028:155-160); `apiVersion` is worded (0028:245-246), with no mismatch ([The Remediation
+resource](remediation-resource.md#the-spec)); `deployment.revision` is `int64` 1 to 2^53,
+`deployment` is present exactly for `D014`, and `regarding` never with `sample` (0028:267-269);
+`Time`'s pattern is written with `[0-9]` in place of `\d` (0028:281-282); kausa refuses a `D014`
+with no `deployment.generation` (0028:310-311); and for `D008` and `D011` with
+`owner-lookup-failed`, `object` and `regarding` share the UID, and `object` is a Job of `batch/v1`
+or a ReplicaSet of `apps/v1` (0028:374-379).
+
+The parse was checked again against those six changes, and all six match. Each is given with
+kausa's `src/incident_resource.rs` (k) and `charts/kausa/files/incident-schema.json` (s) at
+`dcd209a`, kurita's files at `c38d4eb`, and the tests that pin it:
+
+- The name's seconds: k:71-72, :432, :439-446; `src/incidents/parse.rs:251-258`,
+  `src/incidents/mod.rs:78-81`, `src/remediation/context.rs:65-80`. `the_name_rule`,
+  `the_name_rule_at_the_limits_of_time`.
+- `apiVersion`: s:105-106, k:379-391; `src/remediation/context.rs:113-135`
+  ([The Remediation resource](remediation-resource.md#the-spec)).
+  `the_targets_values_are_validated`.
+- `deployment` and `regarding`: s:34, :42, :286-302, k:489-491, :511-515;
+  `src/incidents/parse.rs:325`, :331-332, :466-471. `a_deployment_exactly_for_d014`,
+  `the_deployments_bounds`, `never_a_sample_and_a_regarding`.
+- `Time`, ASCII digits on both sides: s:84, :90, k:345-360; `src/remediation/time.rs:63-98`.
+  `times_are_exactly_utc_to_the_second`, `time_refuses_what_is_not_the_api_servers_form`.
+- A `D014` with no `generation`: s:286-289, k:493-496; `src/incidents/parse.rs:469`.
+  `a_required_field_missing_or_null_is_schema`.
+- R9: s:50, k:516-535; `src/incidents/parse.rs:336-357`, `src/remediation/context.rs:184-197`.
+  `after_an_event_owner_lookup_failed_the_object_is_the_regarding`,
+  `an_owner_lookup_failed_event_names_its_object_twice`, `an_object_and_a_regarding_without_uid`.
+
+The parse is stricter in one place: a time before 1970 is `schema` (`src/remediation/time.rs:86`),
+which kausa never writes: it refuses such a `firstSeen` (k:443), and `settledAt` is a value it
+makes, which fits by construction (0028:321).
 
 ## What the parse gives
 
@@ -52,10 +85,10 @@ The first check that fails gives the reason; the later ones are not made.
 
 | Field | Bound | 0008 | 0028 |
 |---|---|---|---|
-| `apiVersion` | exactly `kausa.fedeam.com/v1alpha1` | :170 | :151-152 |
-| `kind` | exactly `Incident` | :170 | :152 |
-| `metadata.name` | RFC 1123 subdomain, at most 253; then the name rule | :172, :224-228 | :154-156 |
-| `metadata.namespace` | RFC 1123 label, at most 63 | :234-235 | :154 |
+| `apiVersion` | exactly `kausa.fedeam.com/v1alpha1` | :170 | :152-153 |
+| `kind` | exactly `Incident` | :170 | :153 |
+| `metadata.name` | RFC 1123 subdomain, at most 253; then the name rule | :172, :224-228 | :155-160 |
+| `metadata.namespace` | RFC 1123 label, at most 63 | :234-235 | :155 |
 | `metadata.uid` | 8-4-4-4-12 lowercase hexadecimal digits | :228-229 | (set by the API server) |
 | `metadata.creationTimestamp` | exactly `YYYY-MM-DDTHH:MM:SSZ` | :229-230, :377-378 (point 3) | (set by the API server) |
 
@@ -71,31 +104,31 @@ another JSON type or out of its bound is `schema`; a string outside a closed lis
 
 | Field | Required | Bound | 0008 | 0028 |
 |---|---|---|---|---|
-| `detection` | yes | `D001` to `D014` | :182 | :226 |
-| `fingerprint` | yes | 16 lowercase hexadecimal digits | :182 | :227 |
-| `firstSeen` | yes | `Time` | :182-184 | :228, :261 |
-| `settledAt` | yes | `Time`, its form only | :182-184 | :229, :261 |
-| `object.apiVersion` | yes | an optional DNS-1123 subdomain group and `/`, then a DNS-1035 label (its first character a letter); at most 253 in all, with no limit of its own for the group's labels or the version | :185 | :231 |
-| `object.kind` | yes | `^[A-Z][A-Za-z0-9]*$`, at most 63 | :185 | :232 |
-| `object.name` | yes | `Name` | :185 | :233, :262 |
-| `object.uid` | no | `UID` | :185 | :234, :261-262 |
-| `facts.reason` | no | one of the 32 values of [the fact reasons](#the-fact-reasons) | :186 | :236, :264 |
-| `facts.exitCode` | no | a JSON integer that fits an `i32` | :187 | :237 |
-| `facts.container` | no | RFC 1123 label, at most 63 | :187 | :238 |
-| `facts.podsSeen` | yes | 0 to 100 | :187-189 | :239 |
-| `facts.podsSeenIsMinimum` | yes | a boolean | :187-189 | :240 |
-| `facts.podsNow` | yes | 0 to 1,000,000 | :187 | :241 |
-| `sample.pod.name` | with `sample` | `Name` | :190 | :243 |
-| `sample.pod.uid` | with `sample` | `UID` | :190 | :243 |
-| `sample.controller.kind` | with `controller` | `ReplicaSet`, `Job`, `StatefulSet`, `DaemonSet`, `Other` | :190-192 | :245 |
-| `sample.controller.uid` | with `controller` | `UID` | :192 | :246 |
-| `sample.controller.revision` | no | 1 to 2^53 | :192, :206-207 | :247, :250-251 |
-| `deployment.generation` | with `deployment` | 1 to 2^63 - 1 | :194 | :252 |
-| `deployment.revision` | with `deployment` | 1 to 2^53 | :194-195 | :252, :290 |
-| `regarding.kind` | with `regarding` | `Job`, `ReplicaSet`, `StatefulSet`, `DaemonSet`, `CronJob`, `PersistentVolumeClaim`, `HorizontalPodAutoscaler` | :196-198 | :254-255 |
-| `regarding.name` | with `regarding` | `Name` | :198 | :256 |
-| `regarding.uid` | no | `UID` | :198 | :257 |
-| `missing` | yes | an array of at most 2 codes, each once: `owner-lookup-failed`, `revision-lookup-failed` | :199 | :258 |
+| `detection` | yes | `D001` to `D014` | :182 | :240 |
+| `fingerprint` | yes | 16 lowercase hexadecimal digits | :182 | :241 |
+| `firstSeen` | yes | `Time` | :182-184 | :242, :281-282 |
+| `settledAt` | yes | `Time`, its form only | :182-184 | :243, :281-282 |
+| `object.apiVersion` | yes | an optional DNS-1123 subdomain group and `/`, then a DNS-1035 label (its first character a letter); at most 253 in all, with no limit of its own for the group's labels or the version | :185 | :245-246 |
+| `object.kind` | yes | `^[A-Z][A-Za-z0-9]*$`, at most 63 | :185 | :247 |
+| `object.name` | yes | `Name` | :185 | :248, :282 |
+| `object.uid` | no | `UID` | :185 | :249, :281-282 |
+| `facts.reason` | no | one of the 32 values of [the fact reasons](#the-fact-reasons) | :186 | :251, :284 |
+| `facts.exitCode` | no | a JSON integer that fits an `i32` | :187 | :252 |
+| `facts.container` | no | RFC 1123 label, at most 63 | :187 | :253 |
+| `facts.podsSeen` | yes | 0 to 100 | :187-189 | :254 |
+| `facts.podsSeenIsMinimum` | yes | a boolean | :187-189 | :255 |
+| `facts.podsNow` | yes | 0 to 1,000,000 | :187 | :256 |
+| `sample.pod.name` | with `sample` | `Name` | :190 | :258 |
+| `sample.pod.uid` | with `sample` | `UID` | :190 | :258 |
+| `sample.controller.kind` | with `controller` | `ReplicaSet`, `Job`, `StatefulSet`, `DaemonSet`, `Other` | :190-192 | :260 |
+| `sample.controller.uid` | with `controller` | `UID` | :192 | :261 |
+| `sample.controller.revision` | no | 1 to 2^53 | :192, :206-207 | :262, :265-266 |
+| `deployment.generation` | with `deployment` | 1 to 2^63 - 1 | :194 | :267 |
+| `deployment.revision` | with `deployment` | 1 to 2^53 | :194-195 | :267, :310-311 |
+| `regarding.kind` | with `regarding` | `Job`, `ReplicaSet`, `StatefulSet`, `DaemonSet`, `CronJob`, `PersistentVolumeClaim`, `HorizontalPodAutoscaler` | :196-198 | :270-271 |
+| `regarding.name` | with `regarding` | `Name` | :198 | :272 |
+| `regarding.uid` | no | `UID` | :198 | :273 |
+| `missing` | yes | an array of at most 2 codes, each once: `owner-lookup-failed`, `revision-lookup-failed` | :199 | :274 |
 
 `facts` is checked in full, but only `podsSeen` and `podsSeenIsMinimum` are kept, for the rules
 below: the core does not use the others.
@@ -106,15 +139,15 @@ Each holds, or the Incident is ignored with `rule`.
 
 | | Rule | 0008 | 0028 |
 |---|---|---|---|
-| R1 | `sample` is present exactly when `podsSeen` is above 0 | :190 | :242, :318-321 |
-| R2 | `podsSeen` is 0 exactly for `D008` and `D011` to `D014` | :187-188 | :239, :306-310 |
-| R3 | `podsSeenIsMinimum` is true exactly when `podsSeen` is 100 | :189 | :315-318 |
-| R4 | `deployment` is present exactly for `D014` | :194 | :252, :357-358 |
-| R5 | `sample.controller.revision` only with the kind `ReplicaSet` | :192 | :251 |
-| R6 | `revision-lookup-failed` exactly when a `ReplicaSet` controller has no `revision` | :205-207 | :247-251, :355-356 |
-| R7 | never both `sample` and `regarding` | (none) | :340-342 |
-| R8 | `owner-lookup-failed` never for `D012`, `D013` and `D014` | :199-201 | :345-351 |
-| R9 | for `D008` and `D011` with `owner-lookup-failed`, `regarding` names the same Job or ReplicaSet as `object`: the same kind, the same name, and both the same UID or both none | :201-202 | :348-351 |
+| R1 | `sample` is present exactly when `podsSeen` is above 0 | :190 | :257, :339-342 |
+| R2 | `podsSeen` is 0 exactly for `D008` and `D011` to `D014` | :187-188 | :254, :327-331 |
+| R3 | `podsSeenIsMinimum` is true exactly when `podsSeen` is 100 | :189 | :336-339 |
+| R4 | `deployment` is present exactly for `D014` | :194 | :267, :385-386 |
+| R5 | `sample.controller.revision` only with the kind `ReplicaSet` | :192 | :266 |
+| R6 | `revision-lookup-failed` exactly when a `ReplicaSet` controller has no `revision` | :205-207 | :262-266, :383-384 |
+| R7 | never both `sample` and `regarding` | (none) | :366-368 |
+| R8 | `owner-lookup-failed` never for `D012`, `D013` and `D014` | :199-201 | :371-379 |
+| R9 | for `D008` and `D011` with `owner-lookup-failed`, `regarding` names the same Job or ReplicaSet as `object`: the same kind, the same name, and both the same UID or both none | :201-202 | :374-379 |
 
 R9 compares the kinds through `Target::object_kind`: `regarding.kind` `Job` with an `object` of
 `batch/v1` `Job`, `ReplicaSet` with `apps/v1` `ReplicaSet`.
@@ -123,7 +156,7 @@ R9 compares the kinds through `Target::object_kind`: `regarding.kind` `Job` with
 
 `metadata.name` must be exactly the text `kausa.<fingerprint>.<firstSeenUnix>` of the Incident's
 own `spec.fingerprint` and `spec.firstSeen`, the seconds in decimal with no leading zero
-(0008:224-228, 0028:154-156). Anything else is `name`. The record's name follows from it with
+(0008:224-228, 0028:155-160). Anything else is `name`. The record's name follows from it with
 `kurita.` in place of `kausa.` (0008 point 2).
 
 The seconds have at most 10 digits, the pattern of the record's `incident.name`
@@ -136,7 +169,7 @@ first, with no `at`, and never reaches the name rule.
 ## Unknown fields
 
 A key the parse does not know inside `spec` is skipped and counted in `Parsed::skipped`, so that
-kausa can add fields within `v1alpha1` (0008:223-224, 0028:273). It is counted at every level of
+kausa can add fields within `v1alpha1` (0008:223-224, 0028:293). It is counted at every level of
 `spec`: `spec`, `object`, `facts`, `sample`, `sample.pod`, `sample.controller`, `deployment` and
 `regarding`. Keys at the root and in `metadata` are neither read nor counted. An ignored Incident
 counts none. The loop adds each Incident's count to `kurita_incident_fields_skipped_total` when
@@ -190,17 +223,17 @@ first Incident ignored in it, and the counter counts every one, logged or not.
 ## The fact reasons
 
 `facts.reason` is one of the 32 values kausa's fact statement admits, the union of `fn reasons` in
-kausa's `src/fact.rs`, lines 28-68, at commit `25e048d` (0028:236, :264), in
-`incidents::FACT_REASONS`: `CrashLoopBackOff`, `Error`, `ErrImagePull`, `ImagePullBackOff`,
-`InvalidImageName`, `ErrImageNeverPull`, `OOMKilled`, `CreateContainerConfigError`,
-`CreateContainerError`, `RunContainerError`, `Unschedulable`, `SchedulerError`, `Unhealthy`,
-`FailedMount`, `FailedAttachVolume`, `BackoffLimitExceeded`, `DeadlineExceeded`,
-`PodFailurePolicy`, `MaxFailedIndexesExceeded`, `FailedIndexes`, `Evicted`,
+kausa's `src/fact.rs`, lines 28-68, at commit `25e048d`; at `dcd209a` it is `pub(crate)`, with the
+same values (0028:251, :284), in `incidents::FACT_REASONS`: `CrashLoopBackOff`, `Error`,
+`ErrImagePull`, `ImagePullBackOff`, `InvalidImageName`, `ErrImageNeverPull`, `OOMKilled`,
+`CreateContainerConfigError`, `CreateContainerError`, `RunContainerError`, `Unschedulable`,
+`SchedulerError`, `Unhealthy`, `FailedMount`, `FailedAttachVolume`, `BackoffLimitExceeded`,
+`DeadlineExceeded`, `PodFailurePolicy`, `MaxFailedIndexesExceeded`, `FailedIndexes`, `Evicted`,
 `FailedCreatePodSandBox`, `FailedCreate`, `ProvisioningFailed`, `FailedGetResourceMetric`,
 `FailedGetContainerResourceMetric`, `FailedGetPodsMetric`, `FailedGetObjectMetric`,
 `FailedGetExternalMetric`, `FailedComputeMetricsReplicas`, `FailedGetScale`,
-`ProgressDeadlineExceeded`. The parse does not check that the reason belongs to the detection's
-own list.
+`ProgressDeadlineExceeded`. The parse does not check that the reason belongs to the detection's own
+list.
 
 ## Readings taken
 
@@ -211,8 +244,9 @@ Where 0008 and 0028 leave a choice, the parse takes one:
   `listType: set`), whatever the codes; an unknown code is `vocabulary`.
 - `facts.exitCode` must be a JSON integer: `1.0` is `schema`.
 - `deployment` is present exactly for `D014`, a rule (R4), not only "for `D014` only".
-- `deployment.revision` is 1 to 2^53, like the sample's revision, where 0028:252 writes `int64 >=
-  1`; `deployment.generation` is 1 to 2^63 - 1, an `int64`.
+- `deployment.revision` is 1 to 2^53, like the sample's revision, where 0028 wrote `int64 >= 1`
+  at `25e048d` (0028:267 writes 1 to 2^53 at `dcd209a`); `deployment.generation` is 1 to
+  2^63 - 1, an `int64`.
 - `revision-lookup-failed` without a `ReplicaSet` controller is `rule` (R6).
 - Times are read only in the exact form `YYYY-MM-DDTHH:MM:SSZ`: any other RFC 3339 form is
   `schema`. `settledAt` is checked for its form only; a `settledAt` before `firstSeen` is not

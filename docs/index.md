@@ -21,10 +21,9 @@ survey of existing remediation tools and decision models, and so are the threat 
 catalog of v0.1, which only proposes ([0006](adr/0006-security-model-and-action-catalog.md));
 execution has a planned design, not decided. The decider of v0.1 is the rules table alone, and since
 it did not meet the bars measured against labelled cases, no action is marked for execution
-([0007](adr/0007-the-decider.md)). The contract with kausa is proposed, not accepted
-([0008](adr/0008-contract-with-kausa.md)); kausa's half, the machine-readable incident that kurita
-would read, is being written at the same time as kausa's ADR 0028, the number kausa will give it;
-acceptance waits for their bars to be measured and for kausa's 0028 to be accepted. Pending: the
+([0007](adr/0007-the-decider.md)). The contract with kausa was accepted on 2026-12-07
+([0008](adr/0008-contract-with-kausa.md)), together with kausa's half, the machine-readable incident
+that kurita reads, kausa's ADR 0028, once their bars were measured. Pending: the
 execution ADR with the experiments in kind it depends on (K1 to K9 in 0006), not in this round of
 work.
 
@@ -118,7 +117,7 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   mark no action for execution](adr/0007-the-decider.md),
   [0008. Read kausa's incidents from an immutable Incident that only kausa writes, and record every
   outcome in an immutable Remediation that only kurita writes, whose create is the
-  claim](adr/0008-contract-with-kausa.md) (proposed, not accepted).
+  claim](adr/0008-contract-with-kausa.md) (accepted on 2026-12-07).
 - Research: [Remediation landscape](research/2026-11-24-remediation-landscape.md),
   [Availability of the name kurita](research/2026-11-24-name-availability.md),
   [Measurement of the decider against the labelled

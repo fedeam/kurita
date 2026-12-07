@@ -1,11 +1,11 @@
 # 0008. Read kausa's incidents from an immutable Incident that only kausa writes, and record every outcome in an immutable Remediation that only kurita writes, whose create is the claim
 
-- Status: proposed. Acceptance needs the bars of "Conditions of acceptance" measured, and kausa's
-  ADR 0028, the other half of this contract, accepted. Until then [0006. Propose from a closed,
-  typed catalog checked again on live objects, and leave execution to a later ADR bounded by an
-  admission policy](0006-security-model-and-action-catalog.md) and [0007. Decide with the rules
-  table alone in v0.1, keep a model as an optional extension, and mark no action for
-  execution](0007-the-decider.md) hold as written.
+- Status: accepted on 2026-12-07 with its bars measured as the closing `Update 2026-12-07` records:
+  bar 1 as amended, bars 2 and 3 on kausa's unit tests, bar 6 observational; together with kausa's
+  ADR 0028, the other half of this contract. Until then [0006. Propose from a closed, typed catalog
+  checked again on live objects, and leave execution to a later ADR bounded by an admission
+  policy](0006-security-model-and-action-catalog.md) and [0007](0007-the-decider.md) held as
+  written.
 - Date: 2026-11-24
 - Amends: [0006. Propose from a closed, typed catalog checked again on live
   objects, and leave execution to a later ADR bounded by an admission
@@ -1003,14 +1003,27 @@ bar 2, 3 or 6 measures it.
 Measured on three Raspberry Pi 4 Model B (8 GB, k3s, about 100 Pods) and in kind with 10,000 Pods,
 before this ADR and kausa's ADR 0028 are accepted:
 
-1. With incidents off: kausa's idle memory within the run-to-run spread of its previous release,
-   and the `kubectl auth can-i` matrix unchanged.
+1. With incidents off: kausa's idle anonymous (dirty) memory within the run-to-run spread of its
+   previous release, and the growth of its resident code recorded against that release, not
+   bounded; and the `kubectl auth can-i` matrix unchanged from that of kausa's `main` after its
+   ADR 0027 (kausa's commit `4b85369`). Against the previous release, v0.6.3, the only difference
+   is 0027's rule (its point 7: `create` and `patch` on `events.k8s.io` `events` in the watched
+   namespaces).
+
+   Amended on 2026-12-07, after kausa's kind run: the condition read "With incidents off: kausa's
+   idle memory within the run-to-run spread of its previous release, and the `kubectl auth can-i`
+   matrix unchanged." In kind, every run of kausa with incidents off sat above v0.6.3's range of
+   resident memory, and a probe put the whole growth in the code mapped from its larger binary and
+   none in its dirty memory: in a spread of about 100 KiB, no change that adds code could pass. The
+   `can-i` half named no baseline, and v0.6.3's matrix predates 0027's rule. kausa's ADR 0028,
+   condition 1, has the numbers.
 2. A full fact queue at the longest names adds at most 2 MiB (kausa's ADR 0027, §10, unchanged).
 3. kausa's table of created Incidents at 500 entries is at most 0.5 MiB.
-4. 1024 `Detected` Events and 1024 Incident creates in a row: no watch error, relist or restart in
-   kausa or kurita; the drain time recorded against the 7.9 to 21.5 seconds of Events alone, with
-   the `get`s of kausa's read of the revision counted and the time they held the slot, and the
-   fact queue's length recorded while they ran.
+4. 1,024 failing workloads; 500 Incident creates, then 524 answered `refused{table-full}`, and
+   their 1,024 `Detected` Events in a row: no watch error, relist or restart in kausa or kurita;
+   the drain time recorded against the 7.9 to 21.5 seconds of Events alone, with the `get`s of
+   kausa's read of the revision counted and the time they held the slot, and the fact queue's
+   length recorded while they ran.
 5. A sweep of 1,000 Incidents, kausa's worst case between two sweeps (kausa's ADR 0028), deletes
    the 500 beyond the cap within the sweep's 30-second deadline and causes no relist.
 6. The stored sizes of both resources, `managedFields` included, on k3s with its default
@@ -1031,6 +1044,10 @@ before this ADR and kausa's ADR 0028 are accepted:
 
 Bars 1 to 7 are kausa's ADR 0028's bars 1 to 7, and bar 10 is its bar 8; bars 8 and 9 are this
 ADR's own.
+
+Aligned on 2026-12-07 with kausa's ADR 0028, which corrected bar 4 on 2026-11-28, before it was
+measured: the bar read "1024 `Detected` Events and 1024 Incident creates in a row", more creates
+than the table of 500 lets kausa make.
 
 If bar 2 fails after the extra data is trimmed, the maintainer chooses between dropping
 `regarding.name`, so that `D008` with a controller and `D011` give `needs-human{unconfirmable}`
@@ -1255,3 +1272,44 @@ trust statement, not decided:
   before G3 counts from them.
 - **Reference pages, the chart and the code** (the Remediation resource, kurita's permissions, the
   command line) come with the implementation, not with this ADR.
+
+Update 2026-12-07: accepted on 2026-12-07, together with kausa's ADR 0028. The text above is the
+proposal's of 2026-11-24 with its corrections, and condition 1 as amended on 2026-12-07; the
+Decision's "Proposed on 2026-11-24" and the Consequences' "once this is accepted" are from before.
+The bars were measured on three Raspberry Pi 4 Model B (8 GB) with k3s and in kind: kausa's in its
+research notes [The Incident resource on Raspberry
+Pi](https://github.com/fedeam/kausa/blob/main/docs/research/2026-11-30-incident-resource-on-raspberry-pi.md)
+and [The Incident resource in
+kind](https://github.com/fedeam/kausa/blob/main/docs/research/2026-12-07-incident-resource-in-kind.md),
+and kurita's in [Measurement of v0.1 in kind and on three Raspberry Pi
+4](../research/2026-11-30-v0.1-measurement.md):
+
+- **Bar 1,** in kausa's notes: its memory half did not hold as first written, in kind; as amended,
+  it held on the probe's three rounds of kausa's process on macOS's host, whose dirty memory stayed
+  at 4,288 to 4,384 KiB against v0.6.3's 4,320 to 4,384 KiB, and the Pis' Linux process was not
+  split this way. Its `can-i` matrix, on the Pis, differs from v0.6.3's by 0027's rule only.
+- **Bars 2 and 3,** in kausa's notes: accepted on kausa's unit tests, a full fact queue of 1.65 MiB
+  against 2 MiB and a full table of 392,000 bytes against 0.5 MiB; not shown by RSS, on the Pis or
+  in kind.
+- **Bar 4:** kausa's half, in kausa's notes, held on the Pis, with its `get`s not counted, and in
+  kind, with them counted; its drain, 190.0 s in kind, is recorded. kurita's half, in kurita's
+  research: no relist, watch restart, leadership change or restart for 1,024 Incidents in a row,
+  in kind (handled in 50.0 s) and on the Pis (51.9 s), and no relist, restart or leadership change
+  on the Pis with kausa's 1,024 failing Deployments.
+- **Bar 5,** in kausa's notes: held on the Pis, in three runs, and in kind, where the sweep deleted
+  the 500 beyond the cap in 0.758 s.
+- **Bar 6,** in kausa's notes: observational. The sizes served on the Pis, and an Incident's
+  1,122 bytes stored on k3s v1.32.0, were under the estimates of 2.5 KB and 7 KB.
+- **Bar 7,** in kausa's notes: held on k3s v1.32.0, the oldest the chart allows, and on kind's
+  Kubernetes v1.36.4.
+- **Bar 8,** in kurita's research: held in kind; after a forced relist with 500 claimed Incidents,
+  the audit log has 0 creates on `remediations`.
+- **Bar 9,** in kurita's research: held in kind, with the ages rewritten in etcd: at a cap of 500
+  young records, no create and no delete; an Incident 7 hours old skipped without a create; and,
+  once records were 7 hours old, the sweep deleted the oldest of them and one record was created.
+- **Bar 10,** in kausa's notes (its bar 8) and in kurita's research, each in its own kind run:
+  held; the count of 1,000 Incidents after a restart went back to 500 in one sweep, the hourly
+  sweep of the process the first restart started. In kausa's run, that sweep deleted 500 within
+  1.1 s of when it was due, a bound read from its log line, and restart 2's sweep found 500 and
+  deleted none; in kurita's, the sweep deleted 500 1.177 s after it was due, and kurita created
+  500 Remediations with no relist or watch restart.
