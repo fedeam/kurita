@@ -30,7 +30,7 @@ publish = false
 # `rt`, `net`, `signal` and `sync`. Every request goes through the `LiveClient` that
 # `live_reads::client` builds from a `Config`, with kube's retry layer off
 # (docs/reference/live-reads.md, Bounds).
-kube = { version = "4.2.1", default-features = false, features = ["client", "rustls-tls", "ring"] }
+kube = { version = "5.2.0", default-features = false, features = ["client", "rustls-tls", "ring"] }
 # The Kubernetes API types under kube-core, which needs one API version selected: the oldest this
 # release supports, as kausa's. The live reads map JSON themselves and use none of these types;
 # the leader election writes the Lease's two times with its `MicroTime`, from the wall clock's
