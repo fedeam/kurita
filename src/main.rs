@@ -22,7 +22,7 @@ const HELP_HEAD: &str = concat!(
     ".\n",
     "\n",
     "Status: pre-release. kurita run proposes Remediations for kausa's Incidents\n",
-    "and applies nothing; no release ships it before ADR 0008 is accepted.\n",
+    "and applies nothing; no release has shipped it yet (ADR 0008 was accepted).\n",
     "\n",
     "Usage:\n",
     "  kurita                 Print the version\n",

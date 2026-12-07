@@ -39,11 +39,11 @@
 //!   decisions, the Incident source, the endpoint and the signals, in one task of its own on a
 //!   `current_thread` runtime.
 //!
-//! The binary runs [`run`] for `kurita run`. No release wires or ships these modules before
-//! [0008](https://github.com/fedeam/kurita/blob/main/docs/adr/0008-contract-with-kausa.md) is
-//! accepted.
+//! The binary runs [`run`] for `kurita run`. No release has wired or shipped these modules yet;
+//! [0008](https://github.com/fedeam/kurita/blob/main/docs/adr/0008-contract-with-kausa.md) was
+//! accepted on 2026-12-07.
 //!
-//! The core and the record implement 0008 as merged, while 0008 is `proposed`. Their input types
+//! The core and the record implement 0008 as merged, accepted on 2026-12-07. Their input types
 //! are what 0008 specifies, not what kausa sends today. The core was not measured: the numbers of
 //! [0007](https://github.com/fedeam/kurita/blob/main/docs/adr/0007-the-decider.md) are the
 //! prototype's.

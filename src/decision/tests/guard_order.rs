@@ -1,6 +1,6 @@
 //! The order of 0007 point 1: the live check, the change since detection, the budget, the row's
 //! candidates, `no-safe-action`; and the missing data that skips an undo (0006 §4, "Until `0008`
-//! lands"; ADR 0008 (proposed): only values the incident does not carry skip it).
+//! lands"; ADR 0008 (accepted): only values the incident does not carry skip it).
 
 use super::allowed::key;
 use super::*;

@@ -1,6 +1,6 @@
 //! The arguments of `kurita run`, parsed into one checked configuration
 //! ([Metrics and logs](https://github.com/fedeam/kurita/blob/main/docs/reference/metrics-and-logs.md)
-//! and ADR 0008 point 12, proposed).
+//! and ADR 0008 point 12, accepted on 2026-12-07).
 //!
 //! [`parse_run`] takes the arguments after `run` and the value of `POD_NAME`, both read by the
 //! caller: this module reads no environment variable and no file. Each mistake has its own fixed
