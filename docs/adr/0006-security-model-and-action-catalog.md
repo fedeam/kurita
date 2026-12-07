@@ -3,8 +3,8 @@
 - Status: accepted for v0.1, which only proposes. The execution design in "Planned design for
   execution" is not decided. The rows `D001`, `D004` and `D014` are amended by
   [0007](0007-the-decider.md) (the `Update 2026-11-24` paragraphs at the end). Points 1, 2, 4, 5,
-  8, 9, 10 and 11 would be amended by [0008](0008-contract-with-kausa.md), proposed and not
-  accepted (the last `Update 2026-11-24` paragraphs); until it is accepted, the text here holds.
+  8, 9, 10 and 11 are amended by [0008](0008-contract-with-kausa.md), accepted on 2026-12-07
+  (the last `Update 2026-11-24` paragraphs and the `Update 2026-12-07` line).
 - Date: 2026-11-24
 - Depends on, not decided here: `0007` (the decider); `0008` (the contract with kausa), designed
   together with a kausa ADR not written as of 2026-11-24; a later ADR for execution.
@@ -780,3 +780,6 @@ point 5), and the live reads read the sample Pod by its name. With `rbac.scope=c
 `list` on Pods would let a compromised kurita read every Pod's spec in the cluster. The table is
 not rewritten; the `list` comes back with the change that wires the live Pod list, under that
 change's ADR.
+
+Update 2026-12-07: 0008 was accepted on 2026-12-07; the updates above that it proposed take
+effect.

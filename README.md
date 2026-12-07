@@ -13,7 +13,8 @@
 > objects, decides with the rules table and records a proposal and its Event, while it serves its
 > metrics. Beyond fake API servers, it has run only in the end-to-end tests in kind, run by hand,
 > which install the chart in `charts/kurita`; no image is published, nothing is applied, and no
-> release ships it before [0008](docs/adr/0008-contract-with-kausa.md) is accepted.
+> release has shipped it yet; [0008](docs/adr/0008-contract-with-kausa.md) was accepted on
+> 2026-12-07.
 >
 > The `internet: no` badge means kurita is meant to run inside its users' clusters and serve
 > nothing on the internet.
@@ -33,8 +34,8 @@ The design and its commitments: [Architecture](docs/explanation/architecture.md)
 [0001](docs/adr/0001-scope-and-positioning.md), and the security model and action catalog of
 v0.1 in [0006](docs/adr/0006-security-model-and-action-catalog.md), and the decider in
 [0007](docs/adr/0007-the-decider.md): the rules table alone, with no model. Execution is not
-decided, and the contract with kausa has no accepted ADR yet: it is proposed in
-[0008](docs/adr/0008-contract-with-kausa.md), not accepted.
+decided, and the contract with kausa was accepted in
+[0008](docs/adr/0008-contract-with-kausa.md) on 2026-12-07, with kausa's ADR 0028.
 The map of the code: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Build

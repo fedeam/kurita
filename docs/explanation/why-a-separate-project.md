@@ -45,5 +45,6 @@ A separate controller keeps the two promises apart:
 Two controllers have to agree on a contract: how kausa publishes an incident in a form a machine
 can trust, and how kurita records what it did. Events cannot carry that, because anyone allowed to
 create Events can forge one; the contract has to travel in a resource that only the two
-controllers can write. That contract is designed in ADRs of both projects, and none is accepted as
-of 2026-11-24 ([Architecture](architecture.md#what-has-to-exist-first)).
+controllers can write. That contract is designed in ADRs of both projects, kurita's 0008 and
+kausa's 0028, accepted together on 2026-12-07
+([Architecture](architecture.md#what-has-to-exist-first)).

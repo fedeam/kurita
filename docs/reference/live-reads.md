@@ -4,7 +4,8 @@ What the live reads of one incident request from the Kubernetes API, in which or
 bounds, and what each answer becomes for the decision core, as of 2026-11-24. The code is
 `src/live_reads/`; its `tests` module pins every request listed here. `kurita run` makes them
 for each Incident it decides, within the loop's order ([The loop](loop.md#the-order-of-a-term));
-no release ships them before [0008](../adr/0008-contract-with-kausa.md) is accepted.
+no release has shipped them yet; [0008](../adr/0008-contract-with-kausa.md) was accepted on
+2026-12-07.
 
 `live_reads::read` takes one typed incident, the names the incident carries (`Names`: the object,
 the sample Pod, the object `regarding` names, which the Incident parse gives:
@@ -15,9 +16,9 @@ fails is `Failed` in the observations, and the core decides what that means
 ([0006](../adr/0006-security-model-and-action-catalog.md) point 5).
 
 Two sections are provisional, not reference: the
-[Choices the ADRs leave open](#choices-the-adrs-leave-open) are settled when
-[0008](../adr/0008-contract-with-kausa.md) is accepted, and the [Hypotheses](#hypotheses) by the
-measurement of v0.1 in kind.
+[Choices the ADRs leave open](#choices-the-adrs-leave-open) were to be settled when
+[0008](../adr/0008-contract-with-kausa.md) was accepted, which it was on 2026-12-07, and the
+[Hypotheses](#hypotheses) by the measurement of v0.1 in kind.
 
 ## Permissions
 

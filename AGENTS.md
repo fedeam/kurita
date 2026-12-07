@@ -27,13 +27,13 @@ serves its metrics ([The loop](docs/reference/loop.md)). It has run against fake
 the kind tests, run by hand; nothing is applied. The chart in `charts/kurita` renders the Deployment
 that runs `kurita run`, its permissions, the Lease and the Remediation's CustomResourceDefinition,
 and CI checks it with no cluster ([Helm chart](docs/reference/helm-chart.md)); only the kind tests
-install it. No image is published and no release exists, nor will before 0008 is accepted. The scope
-and positioning are decided ([0001](docs/adr/0001-scope-and-positioning.md)), and so are the
-security model and action catalog of v0.1, which only proposes
+install it. No image is published and no release exists yet; 0008 was accepted on 2026-12-07.
+The scope and positioning are decided ([0001](docs/adr/0001-scope-and-positioning.md)), and so are
+the security model and action catalog of v0.1, which only proposes
 ([0006](docs/adr/0006-security-model-and-action-catalog.md)), and the decider, the rules table alone
 with no model and no action marked for execution ([0007](docs/adr/0007-the-decider.md)); execution
-is not decided, and the contract with kausa in [Architecture](docs/explanation/architecture.md) has
-no accepted ADR yet: it is proposed in [0008](docs/adr/0008-contract-with-kausa.md), not accepted.
+is not decided, and the contract with kausa in [Architecture](docs/explanation/architecture.md) was
+accepted in [0008](docs/adr/0008-contract-with-kausa.md) on 2026-12-07, with kausa's ADR 0028.
 The other accepted ADRs are about the language, the license, the language of the docs, the name and
 the publication checklist.
 

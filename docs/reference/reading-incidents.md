@@ -5,14 +5,14 @@ each and where the bound comes from, the rules across fields, the name rule, why
 ignored, and the names of the counters and the log. The design is [0008. Read kausa's incidents
 from an immutable Incident that only kausa writes, and record every outcome in an immutable
 Remediation that only kurita writes, whose create is the claim](../adr/0008-contract-with-kausa.md),
-point 1, and the schema it copies is kausa's ADR 0028, point 2; both are `proposed`, not
-accepted, and where this page and 0008 differ, 0008 holds.
+point 1, and the schema it copies is kausa's ADR 0028, point 2; both were accepted on
+2026-12-07, and where this page and 0008 differ, 0008 holds.
 
 The code is a library, `src/incidents/`, that `kurita run` calls through
 [The Incident source](incident-source.md), the list and the watch that feed it: it parses one
 Incident as a watch or a list delivers it, and decides which ignored Incidents are logged, but it
 watches nothing, logs nothing and counts nothing; the loop counts and logs
-([The loop](loop.md#metrics-per-event)). No release ships it before 0008 is accepted. The parse
+([The loop](loop.md#metrics-per-event)). No release has shipped it yet. The parse
 was
 checked against the text of kausa's ADR 0028 and kausa's code at commit `25e048d`; its bounds were
 compared again with kausa's schema file and code at `62cfcce`, and it took the Incidents a kausa

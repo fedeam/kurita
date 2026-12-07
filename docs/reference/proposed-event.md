@@ -4,8 +4,8 @@ The core Event kurita writes after the create of a Remediation that proposes som
 that a person who runs `kubectl describe` or `kubectl get events` sees the proposal, as of
 2026-11-25. The design is [0008](../adr/0008-contract-with-kausa.md) point 10, with the fixed
 command of each `inspect.what` that point 2 places in the reference; what a proposal shows is
-[0006](../adr/0006-security-model-and-action-catalog.md) point 8. 0008 is `proposed`, not
-accepted, and where this page and 0008 differ, 0008 holds.
+[0006](../adr/0006-security-model-and-action-catalog.md) point 8. 0008 was accepted on
+2026-12-07, and where this page and 0008 differ, 0008 holds.
 
 The code is `src/remediation/event.rs`, part of the record's library: it makes the body of the
 Event's create from the body of the Remediation's create, and sends nothing. `kurita run` sends
@@ -15,7 +15,7 @@ begun, or the term was lost, between the `Created` answer and that second ask, t
 sent, and the record stays with no Event: kurita keeps nothing across terms and reads no Events,
 and the next term finds the record and writes nothing for it ([Dropped
 futures](loop.md#dropped-futures)). The Remediation, not the Event, is the proposal of record. No
-release ships the Event before 0008 is accepted.
+release has shipped the Event yet.
 
 ## The functions
 

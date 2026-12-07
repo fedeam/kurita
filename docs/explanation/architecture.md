@@ -4,12 +4,12 @@ What kurita is meant to be, what it will not be, and how it is meant to work wit
 of 2026-11-28: **not released.** `kurita run` wires the parse of kausa's Incidents, the live reads,
 the decision library, the record, the metrics, the log line and the leader election into one loop
 ([The loop](../reference/loop.md)), which has run against fake API servers and in the kind tests,
-run by hand ([Run the end-to-end tests in kind](../how-to/run-the-kind-tests.md)); no release ships
-it before [0008](../adr/0008-contract-with-kausa.md) is accepted. The scope and positioning are
-decided in [0001. Remediate kausa's incidents in a separate controller that proposes first, from a
-fixed table](../adr/0001-scope-and-positioning.md); where this page and an ADR differ, the ADR
-holds. The rest of this page is the starting design, which later ADRs will confirm or change. The
-map of the code is in [ARCHITECTURE.md](../../ARCHITECTURE.md).
+run by hand ([Run the end-to-end tests in kind](../how-to/run-the-kind-tests.md)); no release has
+shipped it yet, and [0008](../adr/0008-contract-with-kausa.md) was accepted on 2026-12-07. The
+scope and positioning are decided in [0001. Remediate kausa's incidents in a separate controller
+that proposes first, from a fixed table](../adr/0001-scope-and-positioning.md); where this page and
+an ADR differ, the ADR holds. The rest of this page is the starting design, which later ADRs will
+confirm or change. The map of the code is in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 
 ## What kurita is
 
@@ -50,8 +50,8 @@ checks and the permissions. The decider is decided in [0007. Decide with the rul
 v0.1, keep a model as an optional extension, and mark no action for
 execution](../adr/0007-the-decider.md): the table did not meet the bars, so no action is marked for
 execution and the execution ADR is not written in this round of work. The contract between kausa and
-kurita is proposed, not accepted, in [0008](../adr/0008-contract-with-kausa.md), with kausa's half
-being written at the same time as kausa's ADR 0028; execution is the subject of an ADR not written
+kurita was accepted on 2026-12-07 in [0008](../adr/0008-contract-with-kausa.md), together with
+kausa's half, kausa's ADR 0028; execution is the subject of an ADR not written
 as of 2026-11-24. Everything below that describes one of those is the starting design, to be
 confirmed or changed by those ADRs.
 
@@ -68,7 +68,7 @@ The full loop, as designed:
    how the incident ended: resolved, not resolved, or closed with no action. kausa still never
    says a workload is healthy: it says which action there was and what it observed after.
 
-**Starting design, proposed, not accepted, in [0008](../adr/0008-contract-with-kausa.md):** the
+**Starting design, accepted in [0008](../adr/0008-contract-with-kausa.md) on 2026-12-07:** the
 coupling is through cluster resources, with no HTTP between the two controllers: kausa writes an
 Incident, kurita records its outcome in a Remediation. What triggers an execution, or what goes out
 through kausa's webhook, travels in a resource that only the two controllers can write (RBAC);
@@ -119,18 +119,18 @@ the plan that a new measurement and that ADR would start from.
 
 Everything else stays a proposal. Most detections get only a read-only command for a person
 (`inspect`) or a request for a person (`needs-human`); `D002` to `D005` may also get an undo
-proposed, but only once the contract with kausa (`0008`, proposed, not accepted) carries what the
+proposed, but only once the contract with kausa (`0008`, accepted on 2026-12-07) carries what the
 undo needs, and none before; and two get a change to manifests proposed: the image pull policy for
 `D002` and the memory limit for `D003`.
 
 ## What has to exist first
 
 - **In kausa:** the fact statement (kausa's ADR 0027, proposed as of 2026-11-24); the
-  machine-readable Incident and the report of a remediation, being written at the same time as
-  0008 as kausa's ADR 0028, the number kausa will give it; and the
+  machine-readable Incident and the report of a remediation, kausa's ADR 0028, accepted with
+  0008 on 2026-12-07; and the
   close-of-incident report with its per-action check, a later kausa ADR.
-- **In kurita:** the contract with kausa ([0008](../adr/0008-contract-with-kausa.md), proposed,
-  not accepted), with the Remediation that records what kurita proposed, designed together with
+- **In kurita:** the contract with kausa ([0008](../adr/0008-contract-with-kausa.md), accepted
+  on 2026-12-07), with the Remediation that records what kurita proposed, designed together with
   kausa's half, with the
   typed data [0007](../adr/0007-the-decider.md) found missing; and, for execution, a new
   measurement on cases the table's author has not seen.

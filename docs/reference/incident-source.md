@@ -2,15 +2,15 @@
 
 How kurita reads kausa's Incidents from the cluster, as of 2026-11-28: the two requests, the
 bounds with their sources, the states of a stream, the events the loop gets, and the queue. The
-design is [0008](../adr/0008-contract-with-kausa.md) points 1, 7 and 9, `proposed`, not accepted;
+design is [0008](../adr/0008-contract-with-kausa.md) points 1, 7 and 9, accepted on 2026-12-07;
 where this page and 0008 differ, 0008 holds. Each Incident read goes through the parse of
 [Reading incidents](reading-incidents.md).
 
 The code is a library, `src/source/`, that `kurita run` polls once a term's list gave its ledger
 ([The loop](loop.md#the-order-of-a-term)): it lists and watches only while polled. It counts
 nothing, logs nothing and decides nothing about an Incident's age, the cap or a claimed name: it
-hands closed events to the loop, which counts and logs them. No release ships it before 0008 is
-accepted. Nothing here ran against an API server: the tests feed a fake one, a function behind
+hands closed events to the loop, which counts and logs them. No release has shipped it yet.
+Nothing here ran against an API server: the tests feed a fake one, a function behind
 the Kubernetes client with no socket.
 
 ## The requests

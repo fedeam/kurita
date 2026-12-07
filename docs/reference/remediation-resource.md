@@ -4,12 +4,12 @@ The record kurita writes for every outcome, acting or not, and the rules of the 
 and counts it, as of 2026-11-24. The design is [0008. Read kausa's incidents from an immutable
 Incident that only kausa writes, and record every outcome in an immutable Remediation that only
 kurita writes, whose create is the claim](../adr/0008-contract-with-kausa.md), points 2, 3 and 8;
-0008 is `proposed`, not accepted, and where this page and 0008 differ, 0008 holds.
+0008 was accepted on 2026-12-07, and where this page and 0008 differ, 0008 holds.
 
 The code is two libraries that `kurita run` calls ([The loop](loop.md)): `src/remediation/`
 makes the create body, checks it, counts the budget and selects what to delete, but sends no
 request; `src/record_requests/` sends the list, create and delete requests and the `Proposed`
-Event's create ([The requests](#the-requests)). No release ships them before 0008 is accepted.
+Event's create ([The requests](#the-requests)). No release has shipped them yet.
 The schema is a file, `charts/kurita/files/remediation-schema.json`, that the chart's
 CustomResourceDefinition includes as it is ([Helm chart](helm-chart.md), installed in kind).
 
@@ -63,11 +63,11 @@ subdomain, at most 253; a DNS label is at most 63. Every object a parameter name
 Remediation's own namespace.
 
 `target` takes the bounds of kausa's Incident `object`, as 0008 defers to them. kausa's ADR 0028
-is `proposed` as of 2026-11-24 and gives: `apiVersion` at most 253 with "a group/version
+was `proposed` as of 2026-11-24, when it gave: `apiVersion` at most 253 with "a group/version
 pattern", `kind` `^[A-Z][A-Za-z0-9]*$` at most 63, `name` a Name, `uid` an optional UID. It
-writes no `apiVersion` pattern; the one above is kurita's (an optional DNS-1123 subdomain group
-and `/`, then a DNS-1035 label version). A test pins these bounds; recheck them when 0028 is
-accepted.
+wrote no `apiVersion` pattern; the one above is kurita's (an optional DNS-1123 subdomain group
+and `/`, then a DNS-1035 label version). A test pins these bounds; they were to be rechecked
+when 0028 was accepted, on 2026-12-07, and are not rechecked here.
 
 ### The CEL rules
 
@@ -495,7 +495,8 @@ supported k3s versions.
 ## Not verified
 
 - **The memory bound.** Computed from the sizes of the types, not measured on a running process.
-- **kausa's half.** The bounds of `target` follow kausa's ADR 0028, `proposed`.
+- **kausa's half.** The bounds of `target` follow kausa's ADR 0028 as proposed; it was accepted on
+  2026-12-07, and they are not rechecked against its accepted text.
 - **The clocks.** The ledger compares kurita's `now` with the API server's `creationTimestamp`s.
   A kurita clock ahead of the server's makes listed records look older: they leave the windows
   early, so the budget allows more than 0006 point 9 by up to the skew, the sweep can select a

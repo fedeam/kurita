@@ -35,12 +35,13 @@ list and watch of kausa's Incidents ([The Incident source](docs/reference/incide
 their strict parse ([Reading incidents](docs/reference/reading-incidents.md)), the reads of one
 incident's objects ([Live reads](docs/reference/live-reads.md)), the record of a decision and the
 requests about it ([The Remediation resource](docs/reference/remediation-resource.md)), and the
-`Proposed` Event ([The `Proposed` Event](docs/reference/proposed-event.md)). No release ships it
-before 0008 is accepted and no image is published. The chart in `charts/kurita` runs it and states
-the permissions v0.1 would request ([Helm chart](docs/reference/helm-chart.md#permissions)), but
-it has been installed only by the end-to-end tests in kind, run by hand, in clusters they
-create and delete, so no lasting install runs it; what `kurita run` would expose once installed
-is below the supply chain. The attack surface today is the build and the supply chain:
+`Proposed` Event ([The `Proposed` Event](docs/reference/proposed-event.md)). No release has
+shipped it yet, though 0008 was accepted on 2026-12-07, and no image is published. The chart in
+`charts/kurita` runs it and states the permissions v0.1 would request
+([Helm chart](docs/reference/helm-chart.md#permissions)), but it has been installed only by the
+end-to-end tests in kind, run by hand, in clusters they create and delete, so no lasting install
+runs it; what `kurita run` would expose once installed is below the supply chain. The attack
+surface today is the build and the supply chain:
 
 - **Dependencies:** the Kubernetes client `kube` (its `client` feature, which also compiles in
   kube-client's kubeconfig reader with its exec-plugin authentication and tokio's runtime,
@@ -113,7 +114,7 @@ The permissions of v0.1, in short (the exact rules are in 0006, point 11):
 - **Reads,** with `get` or `list`: Pods, Deployments, ReplicaSets, Jobs, PersistentVolumeClaims
   and HorizontalPodAutoscalers, never with `watch`. The chart grants `get` only on Pods, since
   nothing in v0.1 lists them (0006, `Update 2026-11-28`).
-  [0008](docs/adr/0008-contract-with-kausa.md), proposed and not accepted, adds `list` and
+  [0008](docs/adr/0008-contract-with-kausa.md), accepted on 2026-12-07, adds `list` and
   `watch` on kausa's incidents, never on a workload.
   The live reads use `get` on all six and `list` on ReplicaSets only, in the incident's
   namespace, each request with a timeout and a byte cap and sent once, and each JSON value built
@@ -125,25 +126,25 @@ The permissions of v0.1, in short (the exact rules are in 0006, point 11):
   four. Every request any test makes them send to a fake API server is checked against these
   permissions, the loop's own test among them.
 - **Writes:** core Events (`create`), its own Lease, patched only by the leader election
-  ([Leader election](docs/reference/leader-election.md)), and its record, whose rules wait for
-  `0008`, proposed and not accepted; the record's schema, the rules of its writer
+  ([Leader election](docs/reference/leader-election.md)), and its record, whose rules are
+  `0008`'s, accepted on 2026-12-07; the record's schema, the rules of its writer
   ([The Remediation resource](docs/reference/remediation-resource.md)) and the requests about it
   ([the table of the record's requests](docs/reference/remediation-resource.md#the-requests)) are
-  what `kurita run` sends, which no release ships before 0008 is accepted. No verb that changes a
+  what `kurita run` sends, which no release has shipped yet. No verb that changes a
   workload.
 - **Never reads:** Secrets, ConfigMaps, `pods/log`, Nodes or Events.
 
 ## Design commitments
 
 These are commitments of the design, not properties of code: `kurita run` exists, and no release
-ships it before 0008 is accepted, so nothing installed reads a cluster. They are fixed: they come
+has shipped it yet, so nothing installed reads a cluster. They are fixed: they come
 from invariants the maintainer approved with the plan that created the repository. For v0.1, which
 only proposes, the mechanisms are decided in
 [0006](docs/adr/0006-security-model-and-action-catalog.md) and, for the decider and what it
 receives, in [0007](docs/adr/0007-the-decider.md), except the record that carries what kurita
-proposes (`0008`). That record and the contract between kausa and kurita are proposed, not accepted,
-in [0008](docs/adr/0008-contract-with-kausa.md), with kausa's half being written at the same time as
-kausa's ADR 0028, the number kausa will give it; the mechanisms of execution are the subject of an
+proposes (`0008`). That record and the contract between kausa and kurita were accepted on 2026-12-07
+in [0008](docs/adr/0008-contract-with-kausa.md), together with kausa's half, kausa's ADR 0028; the
+mechanisms of execution are the subject of an
 ADR not written as of 2026-11-24; whether a model may receive what kurita derives is left by 0007 to
 the change that ships one. Each commitment will be backed by tests, and by end-to-end checks where
 it can be, before the release that needs it. A change that weakens one is a security bug.
