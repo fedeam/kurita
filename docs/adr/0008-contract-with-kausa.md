@@ -1,12 +1,11 @@
 # 0008. Read kausa's incidents from an immutable Incident that only kausa writes, and record every outcome in an immutable Remediation that only kurita writes, whose create is the claim
 
-- Status: accepted on 2026-12-07, with the bars of "Conditions of acceptance" measured, together
-  with kausa's ADR 0028, the other half of this contract (`Update 2026-12-07` at the end). Until
-  then [0006. Propose from a closed, typed catalog checked again on live objects, and leave
-  execution to a later ADR bounded by an admission
-  policy](0006-security-model-and-action-catalog.md) and [0007. Decide with the rules table alone
-  in v0.1, keep a model as an optional extension, and mark no action for
-  execution](0007-the-decider.md) held as written.
+- Status: accepted on 2026-12-07 with its bars measured as the closing `Update 2026-12-07` records:
+  bar 1 as amended, bars 2 and 3 on kausa's unit tests, bar 6 observational; together with kausa's
+  ADR 0028, the other half of this contract. Until then [0006. Propose from a closed, typed catalog
+  checked again on live objects, and leave execution to a later ADR bounded by an admission
+  policy](0006-security-model-and-action-catalog.md) and [0007](0007-the-decider.md) held as
+  written.
 - Date: 2026-11-24
 - Amends: [0006. Propose from a closed, typed catalog checked again on live
   objects, and leave execution to a later ADR bounded by an admission
@@ -1308,7 +1307,9 @@ and kurita's in [Measurement of v0.1 in kind and on three Raspberry Pi
 - **Bar 9,** in kurita's research: held in kind, with the ages rewritten in etcd: at a cap of 500
   young records, no create and no delete; an Incident 7 hours old skipped without a create; and,
   once records were 7 hours old, the sweep deleted the oldest of them and one record was created.
-- **Bar 10,** in kausa's notes (its bar 8) and in kurita's research: held in kind; the count of
-  1,000 Incidents after a restart went back to 500 in one sweep, kausa's hourly sweep of the
-  process the first restart started, in at most 1.1 s, and kurita created 500 Remediations with no
-  relist or watch restart.
+- **Bar 10,** in kausa's notes (its bar 8) and in kurita's research, each in its own kind run:
+  held; the count of 1,000 Incidents after a restart went back to 500 in one sweep, the hourly
+  sweep of the process the first restart started. In kausa's run, that sweep deleted 500 within
+  1.1 s of when it was due, a bound read from its log line, and restart 2's sweep found 500 and
+  deleted none; in kurita's, the sweep deleted 500 1.177 s after it was due, and kurita created
+  500 Remediations with no relist or watch restart.
