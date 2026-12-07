@@ -258,8 +258,10 @@ fn sigterm_releases_the_lease_and_exits_zero() {
                 .any(|s| s.line.starts_with("GET /apis/kausa"))
     });
     assert!(listed, "the Lease taken and the Incidents asked for");
-    let signal = Command::new("kill")
-        .args(["-TERM", &child.id().to_string()])
+    // The shell's builtin `kill`: the CI image has no `kill` binary (no procps), and the crate
+    // forbids the unsafe code a direct `kill(2)` would need.
+    let signal = Command::new("sh")
+        .args(["-c", "kill -TERM \"$1\"", "sh", &child.id().to_string()])
         .status()
         .unwrap();
     assert!(signal.success());
