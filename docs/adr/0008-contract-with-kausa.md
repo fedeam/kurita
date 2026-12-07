@@ -1003,8 +1003,20 @@ bar 2, 3 or 6 measures it.
 Measured on three Raspberry Pi 4 Model B (8 GB, k3s, about 100 Pods) and in kind with 10,000 Pods,
 before this ADR and kausa's ADR 0028 are accepted:
 
-1. With incidents off: kausa's idle memory within the run-to-run spread of its previous release,
-   and the `kubectl auth can-i` matrix unchanged.
+1. With incidents off: kausa's idle anonymous (dirty) memory within the run-to-run spread of its
+   previous release, and the growth of its resident code recorded against that release, not
+   bounded; and the `kubectl auth can-i` matrix unchanged from that of kausa's `main` after its
+   ADR 0027 (kausa's commit `4b85369`). Against the previous release, v0.6.3, the only difference
+   is 0027's rule (its point 7: `create` and `patch` on `events.k8s.io` `events` in the watched
+   namespaces).
+
+   Amended on 2026-12-07, after kausa's kind run: the condition read "With incidents off: kausa's
+   idle memory within the run-to-run spread of its previous release, and the `kubectl auth can-i`
+   matrix unchanged." In kind, every run of kausa with incidents off sat above v0.6.3's range of
+   resident memory, and a probe put the whole growth in the code mapped from its larger binary and
+   none in its dirty memory: in a spread of about 100 KiB, no change that adds code could pass. The
+   `can-i` half named no baseline, and v0.6.3's matrix predates 0027's rule. kausa's ADR 0028,
+   condition 1, has the numbers.
 2. A full fact queue at the longest names adds at most 2 MiB (kausa's ADR 0027, §10, unchanged).
 3. kausa's table of created Incidents at 500 entries is at most 0.5 MiB.
 4. 1024 `Detected` Events and 1024 Incident creates in a row: no watch error, relist or restart in
