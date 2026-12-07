@@ -123,7 +123,7 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   [Availability of the name kurita](research/2026-11-24-name-availability.md),
   [Measurement of the decider against the labelled
   cases](research/2026-11-24-decider-measurement.md),
-  [Measurement of v0.1 in kind](research/2026-11-30-v0.1-measurement.md).
+  [Measurement of v0.1 in kind and on three Raspberry Pi 4](research/2026-11-30-v0.1-measurement.md).
 - [2026-11-24 — Repository setup](journal/2026-11-24-repository-setup.md): what was set up first
   and what is pending.
 - [2026-11-25 — The Incident reader, metrics, election, requests, source, Event and Helm

@@ -13,9 +13,10 @@ Status as of 2026-11-30: every mode measured in kind (kind v0.33.0, node image
 `measure-crd.sh` and the modes `bar4` (kurita's side only), `replicasets-5000`, `latency` and
 `handover` at commit `1584c2a`; `bar8`, `bar9`, `records-2501` and `big-metadata` at `1c20550`,
 after fixes to the scripts; `big-metadata` again at `f8521f9`, whose read-back of the deep
-Incident keeps `managedFields` (`1839904`). Nothing has been run on k3s or on a Raspberry Pi,
-where 0008 sets its bars; the commands for those runs are below and in the research note's "Not
-measured".
+Incident keeps `managedFields` (`1839904`). On the same day bars 4, 6 and 7 ran on three
+Raspberry Pi 4 with k3s, and bar 7 on k3s v1.32, at `8c37571` (the research note's "On three
+Raspberry Pi 4"); `latency` and `replicasets-5000` have not run there, and their commands are in
+its "Not measured".
 
 ## Before you start
 
