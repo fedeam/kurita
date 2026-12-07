@@ -1,11 +1,12 @@
 # 0008. Read kausa's incidents from an immutable Incident that only kausa writes, and record every outcome in an immutable Remediation that only kurita writes, whose create is the claim
 
-- Status: proposed. Acceptance needs the bars of "Conditions of acceptance" measured, and kausa's
-  ADR 0028, the other half of this contract, accepted. Until then [0006. Propose from a closed,
-  typed catalog checked again on live objects, and leave execution to a later ADR bounded by an
-  admission policy](0006-security-model-and-action-catalog.md) and [0007. Decide with the rules
-  table alone in v0.1, keep a model as an optional extension, and mark no action for
-  execution](0007-the-decider.md) hold as written.
+- Status: accepted on 2026-12-07, with the bars of "Conditions of acceptance" measured, together
+  with kausa's ADR 0028, the other half of this contract (`Update 2026-12-07` at the end). Until
+  then [0006. Propose from a closed, typed catalog checked again on live objects, and leave
+  execution to a later ADR bounded by an admission
+  policy](0006-security-model-and-action-catalog.md) and [0007. Decide with the rules table alone
+  in v0.1, keep a model as an optional extension, and mark no action for
+  execution](0007-the-decider.md) held as written.
 - Date: 2026-11-24
 - Amends: [0006. Propose from a closed, typed catalog checked again on live
   objects, and leave execution to a later ADR bounded by an admission
@@ -1267,3 +1268,42 @@ trust statement, not decided:
   before G3 counts from them.
 - **Reference pages, the chart and the code** (the Remediation resource, kurita's permissions, the
   command line) come with the implementation, not with this ADR.
+
+Update 2026-12-07: accepted on 2026-12-07, together with kausa's ADR 0028. The text above is the
+proposal's of 2026-11-24 with its corrections, and condition 1 as amended on 2026-12-07; the
+Decision's "Proposed on 2026-11-24" and the Consequences' "once this is accepted" are from before.
+The bars were measured on three Raspberry Pi 4 Model B (8 GB) with k3s and in kind: kausa's in its
+research notes [The Incident resource on Raspberry
+Pi](https://github.com/fedeam/kausa/blob/main/docs/research/2026-11-30-incident-resource-on-raspberry-pi.md)
+and [The Incident resource in
+kind](https://github.com/fedeam/kausa/blob/main/docs/research/2026-12-07-incident-resource-in-kind.md),
+and kurita's in [Measurement of v0.1 in kind and on three Raspberry Pi
+4](../research/2026-11-30-v0.1-measurement.md):
+
+- **Bar 1,** in kausa's notes: its memory half did not hold as first written, in kind; as amended,
+  it held on the probe's three rounds of kausa's process on macOS's host, whose dirty memory stayed
+  at 4,288 to 4,384 KiB against v0.6.3's 4,320 to 4,384 KiB, and the Pis' Linux process was not
+  split this way. Its `can-i` matrix, on the Pis, differs from v0.6.3's by 0027's rule only.
+- **Bars 2 and 3,** in kausa's notes: accepted on kausa's unit tests, a full fact queue of 1.65 MiB
+  against 2 MiB and a full table of 392,000 bytes against 0.5 MiB; not shown by RSS, on the Pis or
+  in kind.
+- **Bar 4:** kausa's half, in kausa's notes, held on the Pis, with its `get`s not counted, and in
+  kind, with them counted; its drain, 190.0 s in kind, is recorded. kurita's half, in kurita's
+  research: no relist, watch restart, leadership change or restart for 1,024 Incidents in a row,
+  in kind (handled in 50.0 s) and on the Pis (51.9 s), and no relist, restart or leadership change
+  on the Pis with kausa's 1,024 failing Deployments.
+- **Bar 5,** in kausa's notes: held on the Pis, in three runs, and in kind, where the sweep deleted
+  the 500 beyond the cap in 0.758 s.
+- **Bar 6,** in kausa's notes: observational. The sizes served on the Pis, and an Incident's
+  1,122 bytes stored on k3s v1.32.0, were under the estimates of 2.5 KB and 7 KB.
+- **Bar 7,** in kausa's notes: held on k3s v1.32.0, the oldest the chart allows, and on kind's
+  Kubernetes v1.36.4.
+- **Bar 8,** in kurita's research: held in kind; after a forced relist with 500 claimed Incidents,
+  the audit log has 0 creates on `remediations`.
+- **Bar 9,** in kurita's research: held in kind, with the ages rewritten in etcd: at a cap of 500
+  young records, no create and no delete; an Incident 7 hours old skipped without a create; and,
+  once records were 7 hours old, the sweep deleted the oldest of them and one record was created.
+- **Bar 10,** in kausa's notes (its bar 8) and in kurita's research: held in kind; the count of
+  1,000 Incidents after a restart went back to 500 in one sweep, kausa's hourly sweep of the
+  process the first restart started, in at most 1.1 s, and kurita created 500 Remediations with no
+  relist or watch restart.
