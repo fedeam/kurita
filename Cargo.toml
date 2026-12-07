@@ -61,7 +61,7 @@ serde = { version = "1.0.229", default-features = false, features = ["std"] }
 # Remediation's create body, the listed Remediations the budget ledger reads leniently, the
 # Incident the parse reads strictly (src/incidents/), and the tests that read the schema file are
 # JSON values too.
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 
 [dev-dependencies]
 # The tests' runtime, with a paused clock for the timeouts, and a loopback listener (`net`,

@@ -217,3 +217,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of `kube-client` 4.2.0 also trusted OpenSSL's default CA store. kurita builds `kube` without
   `openssl-tls`, so it never had that connector; the only source change between the two releases
   is in it.
+- `serde_json` 1.0.157, for RUSTSEC-2026-0649 and RUSTSEC-2026-0650: a `RawValue` deserialized
+  from a `Map` skipped validation, and a crafted `"$serde_json::private::RawValue"` key let a
+  `Value` bypass the nesting limit of 128. Both go through `RawValue`; kurita builds `serde_json`
+  without its `raw_value` feature. `pin-project-lite` 0.2.19, because 0.2.17 was yanked.
