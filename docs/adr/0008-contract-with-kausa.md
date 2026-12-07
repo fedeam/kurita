@@ -1020,10 +1020,11 @@ before this ADR and kausa's ADR 0028 are accepted:
    condition 1, has the numbers.
 2. A full fact queue at the longest names adds at most 2 MiB (kausa's ADR 0027, §10, unchanged).
 3. kausa's table of created Incidents at 500 entries is at most 0.5 MiB.
-4. 1024 `Detected` Events and 1024 Incident creates in a row: no watch error, relist or restart in
-   kausa or kurita; the drain time recorded against the 7.9 to 21.5 seconds of Events alone, with
-   the `get`s of kausa's read of the revision counted and the time they held the slot, and the
-   fact queue's length recorded while they ran.
+4. 1,024 failing workloads; 500 Incident creates, then 524 answered `refused{table-full}`, and
+   their 1,024 `Detected` Events in a row: no watch error, relist or restart in kausa or kurita;
+   the drain time recorded against the 7.9 to 21.5 seconds of Events alone, with the `get`s of
+   kausa's read of the revision counted and the time they held the slot, and the fact queue's
+   length recorded while they ran.
 5. A sweep of 1,000 Incidents, kausa's worst case between two sweeps (kausa's ADR 0028), deletes
    the 500 beyond the cap within the sweep's 30-second deadline and causes no relist.
 6. The stored sizes of both resources, `managedFields` included, on k3s with its default
@@ -1044,6 +1045,10 @@ before this ADR and kausa's ADR 0028 are accepted:
 
 Bars 1 to 7 are kausa's ADR 0028's bars 1 to 7, and bar 10 is its bar 8; bars 8 and 9 are this
 ADR's own.
+
+Aligned on 2026-12-07 with kausa's ADR 0028, which corrected bar 4 on 2026-11-28, before it was
+measured: the bar read "1024 `Detected` Events and 1024 Incident creates in a row", more creates
+than the table of 500 lets kausa make.
 
 If bar 2 fails after the extra data is trimmed, the maintainer chooses between dropping
 `regarding.name`, so that `D008` with a controller and `D011` give `needs-human{unconfirmable}`
