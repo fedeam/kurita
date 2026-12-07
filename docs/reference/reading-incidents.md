@@ -19,16 +19,40 @@ of that commit wrote in kind ("Seen with kausa", below).
 
 Cited lines are of `docs/adr/0008-contract-with-kausa.md` in this repository and of kausa's
 `docs/adr/0028-incident-resource-and-remediation-report.md` at `dcd209a`, where 0028 is accepted.
-The text they cite is the same as at `25e048d`, except where 0028 changed it in between, and the
-parse was not checked again against those changes: the name's seconds have 1 to 10 digits, as
-kurita parses them, and kausa refuses a `firstSeen` outside them (0028:155-160); `apiVersion` is
-worded (0028:245-246), with no mismatch ([The Remediation
+The text they cite is the same as at `25e048d`, except where 0028 changed it in between: the name's
+seconds have 1 to 10 digits, as kurita parses them, and kausa refuses a `firstSeen` outside them
+(0028:155-160); `apiVersion` is worded (0028:245-246), with no mismatch ([The Remediation
 resource](remediation-resource.md#the-spec)); `deployment.revision` is `int64` 1 to 2^53,
 `deployment` is present exactly for `D014`, and `regarding` never with `sample` (0028:267-269);
 `Time`'s pattern is written with `[0-9]` in place of `\d` (0028:281-282); kausa refuses a `D014`
 with no `deployment.generation` (0028:310-311); and for `D008` and `D011` with
 `owner-lookup-failed`, `object` and `regarding` share the UID, and `object` is a Job of `batch/v1`
 or a ReplicaSet of `apps/v1` (0028:374-379).
+
+The parse was checked again against those six changes, and all six match. Each is given with
+kausa's `src/incident_resource.rs` (k) and `charts/kausa/files/incident-schema.json` (s) at
+`dcd209a`, kurita's files at `c38d4eb`, and the tests that pin it:
+
+- The name's seconds: k:71-72, :432, :439-446; `src/incidents/parse.rs:251-258`,
+  `src/incidents/mod.rs:78-81`, `src/remediation/context.rs:65-80`. `the_name_rule`,
+  `the_name_rule_at_the_limits_of_time`.
+- `apiVersion`: s:105-106, k:379-391; `src/remediation/context.rs:113-135`
+  ([The Remediation resource](remediation-resource.md#the-spec)).
+  `the_targets_values_are_validated`.
+- `deployment` and `regarding`: s:34, :42, :286-302, k:489-491, :511-515;
+  `src/incidents/parse.rs:325`, :331-332, :466-471. `a_deployment_exactly_for_d014`,
+  `the_deployments_bounds`, `never_a_sample_and_a_regarding`.
+- `Time`, ASCII digits on both sides: s:84, :90, k:345-360; `src/remediation/time.rs:63-98`.
+  `times_are_exactly_utc_to_the_second`, `time_refuses_what_is_not_the_api_servers_form`.
+- A `D014` with no `generation`: s:286-289, k:493-496; `src/incidents/parse.rs:469`.
+  `a_required_field_missing_or_null_is_schema`.
+- R9: s:50, k:516-535; `src/incidents/parse.rs:336-357`, `src/remediation/context.rs:184-197`.
+  `after_an_event_owner_lookup_failed_the_object_is_the_regarding`,
+  `an_owner_lookup_failed_event_names_its_object_twice`, `an_object_and_a_regarding_without_uid`.
+
+The parse is stricter in one place: a time before 1970 is `schema` (`src/remediation/time.rs:86`),
+which kausa never writes: it refuses such a `firstSeen` (k:443), and `settledAt` is a value it
+makes, which fits by construction (0028:321).
 
 ## What the parse gives
 
