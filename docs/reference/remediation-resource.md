@@ -1,7 +1,7 @@
 # The Remediation resource
 
 The record kurita writes for every outcome, acting or not, and the rules of the part that writes
-and counts it, as of 2026-11-24. The design is [0008. Read kausa's incidents from an immutable
+and counts it, as of 2026-12-07. The design is [0008. Read kausa's incidents from an immutable
 Incident that only kausa writes, and record every outcome in an immutable Remediation that only
 kurita writes, whose create is the claim](../adr/0008-contract-with-kausa.md), points 2, 3 and 8;
 0008 was accepted on 2026-12-07, and where this page and 0008 differ, 0008 holds.
@@ -534,8 +534,13 @@ supported k3s versions.
   its sweep deletes it again. Not run through kurita's loop.
 - **The interval between passes** while the list is over 2,000: the loop lists again 60 s
   (`LIST_RETRY`) after a pass's deletes, so the silence of "What a writer of Remediations can
-  stop" lasts that plus each list and its deletes, a pass; tested with scripted answers, not
-  measured in kind (0008, "Not verified").
+  stop" lasts that plus each list and its deletes, a pass; tested with scripted answers, and
+  measured once in kind, on 2026-11-30, with 2,501 records 7 hours old: 2 passes, 60.005 s and
+  60.003 s from a pass's last delete to the next list, and 122.8 s from the first list to the
+  Incident's record
+  ([Measurement of v0.1 in kind and on three Raspberry Pi 4](../research/2026-11-30-v0.1-measurement.md)).
+  Not measured: a longer list (0008's example of 20,000 takes 36 passes), or one with records
+  younger than 6 hours.
 - **The context of a decision that names no object.** For `none`, `needs-human`,
   `raise-memory-limit` and `set-image-pull-policy` the `Decision` carries neither namespace nor
   object, so the mapping cannot tell a context built for another Incident; it asks only for an

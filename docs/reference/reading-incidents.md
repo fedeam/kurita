@@ -1,6 +1,6 @@
 # Reading incidents
 
-How kurita reads one of kausa's Incidents, as of 2026-11-25: which fields it takes, the bound of
+How kurita reads one of kausa's Incidents, as of 2026-12-07: which fields it takes, the bound of
 each and where the bound comes from, the rules across fields, the name rule, why an Incident is
 ignored, and the names of the counters and the log. The design is [0008. Read kausa's incidents
 from an immutable Incident that only kausa writes, and record every outcome in an immutable
@@ -283,8 +283,11 @@ kind](../how-to/run-the-kind-tests.md#with-kausa)), in both of kurita's scopes:
 
 ## Not verified
 
-- **Against every detection.** kausa's Incidents were seen for `D001` only; the other detections,
-  the rules R2 to R9 and a `deployment` were not written by kausa in a test cluster.
+- **Against every detection.** kausa's Incidents were seen for `D001` and, in bar 10 of the
+  2026-11-30 measurement, for `D008`, of which kurita decided 500
+  ([Bar 10 in full](../research/2026-11-30-v0.1-measurement.md#bar-10-in-full)); the other
+  detections and a `deployment` were not written by kausa in a test cluster, and no run checked
+  the rules R2 to R9 one by one.
 - **A reason kausa adds after `62cfcce`** is `vocabulary` here until `FACT_REASONS` is updated;
   the test that pins it fails only when kurita's copy changes.
 - **How the API server writes integers.** The parse reads JSON integers only; that the API server

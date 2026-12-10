@@ -125,7 +125,7 @@ undo needs, and none before; and two get a change to manifests proposed: the ima
 
 ## What has to exist first
 
-- **In kausa:** the fact statement (kausa's ADR 0027, proposed as of 2026-11-24); the
+- **In kausa:** the fact statement (kausa's ADR 0027, accepted on 2026-11-24); the
   machine-readable Incident and the report of a remediation, kausa's ADR 0028, accepted with
   0008 on 2026-12-07; and the
   close-of-incident report with its per-action check, a later kausa ADR.

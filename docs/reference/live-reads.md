@@ -1,7 +1,7 @@
 # Live reads
 
 What the live reads of one incident request from the Kubernetes API, in which order, with which
-bounds, and what each answer becomes for the decision core, as of 2026-11-24. The code is
+bounds, and what each answer becomes for the decision core, as of 2026-12-07. The code is
 `src/live_reads/`; its `tests` module pins every request listed here. `kurita run` makes them
 for each Incident it decides, within the loop's order ([The loop](loop.md#the-order-of-a-term));
 no release has shipped them yet; [0008](../adr/0008-contract-with-kausa.md) was accepted on
@@ -263,7 +263,8 @@ caller's, in a later part.
 
 ## Hypotheses
 
-Not measured in a cluster yet; the kind tests do not cover them. None of them bears on the memory
+H1 and H2 are not measured in a cluster yet, and the kind tests do not cover them; H3 was measured
+in kind on 2026-11-30. None of them bears on the memory
 bound above, which follows from the code; each decides only whether an object is read or `Failed`,
 or how long a read takes.
 
@@ -282,7 +283,10 @@ or how long a read takes.
   allocator over objects exported from kind (Deployments, ReplicaSets and Pods of ordinary charts,
   with fake values), recording each value's budget used against its JSON size.
 - **H3. A page of 10 ReplicaSets comes back in well under 60 ms**, so that 5000 ReplicaSets fit
-  in the deadline. Measure: in kind, time a full list of 5000 ReplicaSets through the module.
+  in the deadline. Measured in kind on 2026-11-30: a list of 5,000 ReplicaSets took 500 pages in
+  0.628 s, per page a median of 0.40 ms and at most 2.66 ms
+  ([Measurement of v0.1 in kind and on three Raspberry Pi 4](../research/2026-11-30-v0.1-measurement.md)).
+  Not measured on k3s.
 
 ## Choices the ADRs leave open
 
