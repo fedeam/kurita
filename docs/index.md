@@ -45,8 +45,9 @@ work.
   linux/amd64 (linux/arm64 too once the repository is public); Gitea Actions (linux/arm64) checks
   `main` after each sync and once a week.
 - **Dependency updates:** Dependabot on GitHub, weekly, for Cargo, GitHub Actions, and the `rust`
-  image together with `rust-toolchain.toml`. By hand: the four tools pinned by `ARG` in the
-  `Dockerfile` (cargo-deny, cargo-audit, gitleaks and helm) and the digest of the distroless
+  image together with `rust-toolchain.toml`. By hand: the five tools pinned by `ARG` in the
+  `Dockerfile` (cargo-deny, cargo-audit, gitleaks, helm and Prometheus, for
+  `promtool`) and the digest of the distroless
   image of its `runtime` target.
 - **Changelog:** [`CHANGELOG.md`](../CHANGELOG.md), in the Keep a Changelog format.
 - **Deploy:** none from this repository.

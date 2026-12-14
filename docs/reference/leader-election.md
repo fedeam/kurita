@@ -1,6 +1,6 @@
 # Leader election
 
-How the one replica that proposes is elected, on one Lease, as of 2026-11-25:
+How the one replica that proposes is elected, on one Lease, as of 2026-12-07:
 [0006](../adr/0006-security-model-and-action-catalog.md) point 10 adopts kausa's election
 (kausa's ADR 0019), and kurita's follows it. The code is `src/leader/`; its tests pin everything
 listed here. `kurita run` runs it ([The loop](loop.md)); no release has shipped it yet;
@@ -206,7 +206,13 @@ chart installed with two replicas, in each `rbac.scope`. Not on the supported k3
 
 ## Not verified
 
-- **The handover of a crashed or partitioned leader** within 40 s: kind tried only a deleted Pod,
-  which releases the Lease.
-- **What the previous holder still creates after a handover** (0008 point 8).
+- **The handover of a crashed or partitioned leader** within 40 s: the kind tests try only a
+  deleted Pod, which releases the Lease. One measurement in kind, on 2026-11-30, paused the
+  holder with `SIGSTOP`, which releases nothing: the other replica held the Lease 39.23 s after
+  the pause, 0.77 s inside the bound
+  ([Measurement of v0.1 in kind and on three Raspberry Pi 4](../research/2026-11-30-v0.1-measurement.md)).
+  A crash and a network partition were not tried.
+- **What the previous holder still creates after a handover** (0008 point 8): in that one
+  measurement, 5 of 30 creates were the paused holder's, none after the new holder's list, and no
+  answer was `409`. Not repeated, and not on k3s.
 - **The supported k3s versions:** the kind tests run one Kubernetes version.

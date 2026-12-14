@@ -283,9 +283,12 @@ Everything else that needs a real API server:
   built with kube's retry layer off, as the live reads' page describes
   ([Live reads](live-reads.md#bounds)).
 - **What the previous holder still creates after a handover** (0008, "Not verified"): the kind
-  tests delete the leader's Pod, they do not pause it while it decides.
+  tests delete the leader's Pod, they do not pause it while it decides. One measurement in kind,
+  on 2026-11-30, paused it: no create after the new holder's list
+  ([Leader election](leader-election.md#not-verified)).
 - **How long the passes over a list of more than 2,000 take** in kind; the scripted tests pin one
-  list each `LIST_RETRY`.
+  list each `LIST_RETRY`. Measured once, on 2026-11-30, for 2,501 records
+  ([The Remediation resource](remediation-resource.md#not-verified)).
 - **That a write cut by the loss of a term commits or not** as the table above says: a reading of
   the API server's behaviour.
 - **A log pipe that blocks the only thread longer than `WRITE_BOUND`** while a request is half

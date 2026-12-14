@@ -2,7 +2,7 @@
 
 The core Event kurita writes after the create of a Remediation that proposes something, so
 that a person who runs `kubectl describe` or `kubectl get events` sees the proposal, as of
-2026-11-25. The design is [0008](../adr/0008-contract-with-kausa.md) point 10, with the fixed
+2026-12-07. The design is [0008](../adr/0008-contract-with-kausa.md) point 10, with the fixed
 command of each `inspect.what` that point 2 places in the reference; what a proposal shows is
 [0006](../adr/0006-security-model-and-action-catalog.md) point 8. 0008 was accepted on
 2026-12-07, and where this page and 0008 differ, 0008 holds.
