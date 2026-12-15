@@ -183,6 +183,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `observed`, then the image fixed and a `closed` message on the `state` basis with the record's
   action and time. kausa's times are compared with the API server's record of each change, and a
   step of the cluster's clock fails the run by name. Both scopes passed in kind.
+- `tests/cases.rs` runs the shipped decider against the 104 labelled cases and grades it as
+  `proto/measure/evaluate.py` grades the prototype, with its counts pinned and no bar asserted:
+  [Measurement of v0.1's decider against the labelled
+  cases](docs/research/2026-12-15-v0.1-against-the-cases.md). B1 is not met, B2 is, and E1,
+  recorded only, is 7 of 17.
 
 ### Changed
 
