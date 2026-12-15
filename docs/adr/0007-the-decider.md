@@ -200,8 +200,12 @@ decision stays within.
 
 Update 2026-12-15: the shipped decider, written to 0008, was run against the same 104 cases by
 `tests/cases.rs` ([Measurement of v0.1's decider against the labelled
-cases](../research/2026-12-15-v0.1-against-the-cases.md)). With the 14 `D014` cases unmapped,
-since none carries the generation at detection, it matches 61/104 (58.7%) at the normalized
-level, acts in 2 of the 79 "do not act" cases (2.5%) with no costly error, and proposes the
-labelled `rollout-undo` or `delete-evicted-pods` in 7 of 17. The cases are spent (point 6): this
-records how v0.1 reads them and decides nothing; v0.1 still marks no action for execution.
+cases](../research/2026-12-15-v0.1-against-the-cases.md)). No case carries the values at
+detection that 0008 point 4 needs before an undo; read as absent, which proposes less, they make
+the decider skip every undo. It then matches the label in 53/104 (51.0%) at the normalized level,
+59/104 (56.7%) with the alternatives, acts in none of the 79 "do not act" cases, with no costly
+error, and proposes the labelled `rollout-undo` or `delete-evicted-pods` in 0 of 17. Reading the
+sample's revision from the live Pod instead, which proposes more, and leaving `D014` unmapped
+gives 54/104 on the label, 61/104 with the alternatives, 2 of 79 and 7 of 17. The cases are spent
+(point 6): this records how v0.1 reads them and decides nothing; v0.1 still marks no action for
+execution.
