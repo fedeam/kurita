@@ -174,6 +174,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [0008](docs/adr/0008-contract-with-kausa.md). The checks passed in kind in both scopes against
   kausa at `62cfcce`, and `bar10` with its defaults passed in kind in 7,573 s; its checks read
   each phase's count before kausa's hourly sweep can run.
+- The end-to-end tests with kausa run against kausa's release v0.7.0 (`fef1e3a`), whose Incident
+  schema is the same as at `62cfcce`; `tests/e2e/incident-crd.yaml` is its render, with only the
+  version labels changed. They turn on `incidents.reportEnd` and check kausa's end report of its
+  [ADR 0029](https://github.com/fedeam/kausa/blob/v0.7.0/docs/adr/0029-incident-end-report.md):
+  a Deployment held in `ErrImageNeverPull` (`D002`), kurita's `set-image-pull-policy` proposal,
+  the policy changed by hand and an `outcome` message with the record's action and the result
+  `observed`, then the image fixed and a `closed` message on the `state` basis with the record's
+  action and time. kausa's times are compared with the API server's record of each change, and a
+  step of the cluster's clock fails the run by name. Both scopes passed in kind.
 
 ### Changed
 
