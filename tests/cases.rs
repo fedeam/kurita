@@ -398,8 +398,8 @@ impl Case<'_> {
             other: has("other"),
         };
         // Reading: the case does not say whether the container list changed. It is taken as
-        // unchanged when `other` is not in the diff and the Pods of both revisions, where there
-        // are some, name the same containers.
+        // unchanged only when `other` is not in the diff and listed Pods of both revisions name
+        // the same containers.
         let names = |revision: &str| -> Option<BTreeSet<String>> {
             items(self.live, "pods")
                 .iter()
@@ -411,9 +411,11 @@ impl Case<'_> {
                         .collect()
                 })
         };
+        // Without Pods of one revision, the lists cannot be compared: read as changed, which
+        // fails R6 and proposes less.
         let same_names = match (names("current"), names("previous")) {
             (Some(a), Some(b)) => a == b,
-            _ => true,
+            _ => false,
         };
         vec![TemplateDiff {
             newer: self.uid_now("ReplicaSet", current),
