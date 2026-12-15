@@ -19,7 +19,7 @@ publish = false
 
 # Every dependency needs a reason (see AGENTS.md) and must pass `cargo deny --locked check`.
 # Dependencies arrive with the code that needs them (docs/adr/0002-rust-and-dual-license.md); these
-# came with the live reads (src/live_reads/), at kausa's versions, with only the features they use.
+# came with the live reads (src/live_reads/), with only the features they use.
 [dependencies]
 # The Kubernetes client every request of `kurita run` goes through, and kube-core's request
 # builder for the paths and the list parameters. rustls with ring for TLS, as kausa's: an
@@ -30,12 +30,12 @@ publish = false
 # `rt`, `net`, `signal` and `sync`. Every request goes through the `LiveClient` that
 # `live_reads::client` builds from a `Config`, with kube's retry layer off
 # (docs/reference/live-reads.md, Bounds).
-kube = { version = "4.2.1", default-features = false, features = ["client", "rustls-tls", "ring"] }
+kube = { version = "5.3.0", default-features = false, features = ["client", "rustls-tls", "ring"] }
 # The Kubernetes API types under kube-core, which needs one API version selected: the oldest this
-# release supports, as kausa's. The live reads map JSON themselves and use none of these types;
+# release supports. The live reads map JSON themselves and use none of these types;
 # the leader election writes the Lease's two times with its `MicroTime`, from the wall clock's
 # `Timestamp` (jiff, re-exported by k8s-openapi).
-k8s-openapi = { version = "0.28.0", default-features = false, features = ["v1_32"] }
+k8s-openapi = { version = "0.29.0", default-features = false, features = ["v1_33"] }
 # The timeout of each request and the deadline of one incident's reads, the 2-second limits of
 # the metrics endpoint, and the Lease's timings (`time`); the endpoint's `TcpStream` (`net`); its
 # reads and writes on that stream, `AsyncReadExt` and `AsyncWriteExt` (`io-util`); the `select!`
