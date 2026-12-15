@@ -130,9 +130,11 @@ v0.1.0 (its 0012), with the chart on GHCR and an SBOM per architecture since 002
     skipped by point 9. Changes to `CHANGELOG.md` alone do not start it: nearly every pull request
     has one.
 11. **While the repository is private, only linux/amd64 is built,** by the same matrix expression
-    on `github.event.repository.private` as `ci.yml`. 0005 step 18's grep finds it and the
-    workflow's "is private" comment, so both go with `ci.yml`'s after the visibility change. The
-    `visibility == 'public'` condition of point 9 does not match that grep and stays.
+    on `github.event.repository.private` as `ci.yml`. 0005 step 18's grep finds that expression,
+    the `ARCHES` variable built the same way, and the comments that say the repository is
+    private, the one above `publish` included; all of them go with `ci.yml`'s after the
+    visibility change. The `visibility == 'public'` condition of point 9 does not match that
+    grep and stays.
 12. **Pins.** Only GitHub's own actions, by full commit SHA: `actions/checkout` v7.0.1,
     `actions/upload-artifact` v7.0.2, `actions/download-artifact` v8.0.2,
     `actions/attest-build-provenance` v4.2.2 and `actions/attest` v4.2.2, the same as kausa's.
