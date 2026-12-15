@@ -188,6 +188,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   detection no case carries, with their counts pinned and no bar asserted: [Measurement of
   v0.1's decider against the labelled cases](docs/research/2026-12-15-v0.1-against-the-cases.md).
   In the run that proposes less, B1 is not met, B2 is, and E1, recorded only, is 0 of 17.
+- The release workflow (`.github/workflows/release.yml`, ADR 0009): a `vX.Y.Z` tag publishes a
+  signed multi-architecture image, the chart as a signed OCI artifact and an attested SBOM per
+  architecture; pull requests rehearse it without publishing.
 
 ### Changed
 
@@ -223,6 +226,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   anonymous memory within the spread of its previous release, the growth of its resident code
   recorded, not bounded, and the `can-i` matrix unchanged from kausa's after its ADR 0027. Bar 4
   counts 500 Incident creates and 524 refusals, as the table of 500 lets kausa make.
+- The image's binary embeds its crate list (cargo-auditable).
 
 ### Security
 
