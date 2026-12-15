@@ -31,7 +31,7 @@
 
 # Same release as rust-toolchain.toml: Dependabot moves both in one pull request (the "rust" group
 # in .github/dependabot.yml). The slim variant keeps the image small on the runner's shared disk.
-FROM rust:1.99.1-slim-trixie@sha256:1a939748a7cbab172de91a014e3804a97af1394a8c844faa67fce9401c4e40fb AS ci
+FROM rust:1.100.0-slim-trixie@sha256:24516ae4487ab804e3db145c93f7240e58e225587ab9b7c62ea31a218727bf67 AS ci
 
 ARG TARGETARCH
 
@@ -217,7 +217,7 @@ RUN cargo test --locked --all-features
 # for the architecture of the build: a multi-architecture image is two native builds (the image
 # jobs of .github/workflows/ci.yml and release.yml, and the Gitea job for arm64), so no cross
 # compiler is needed.
-FROM rust:1.99.1-slim-trixie@sha256:1a939748a7cbab172de91a014e3804a97af1394a8c844faa67fce9401c4e40fb AS build
+FROM rust:1.100.0-slim-trixie@sha256:24516ae4487ab804e3db145c93f7240e58e225587ab9b7c62ea31a218727bf67 AS build
 
 ARG TARGETARCH
 
