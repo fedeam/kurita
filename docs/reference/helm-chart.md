@@ -27,8 +27,8 @@ thing.
 `rbac.scope` has no default: `helm install`, `helm upgrade` and `helm template` fail until it is
 set, on every install and upgrade. Every namespace of `rbac.namespaces` must exist first.
 
-The chart requires Kubernetes 1.32 or later (`kubeVersion: ">=1.32.0-0"` in `Chart.yaml`).
-`helm template` without a cluster needs `--kube-version` (1.32 or later): Helm's default version
+The chart requires Kubernetes 1.33 or later (`kubeVersion: ">=1.33.0-0"` in `Chart.yaml`).
+`helm template` without a cluster needs `--kube-version` (1.33 or later): Helm's default version
 can be older, and Helm 3.16 renders for 1.31 and refuses the chart.
 
 ```sh

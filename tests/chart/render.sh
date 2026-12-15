@@ -674,7 +674,7 @@ since=$FAILURES
 cargo_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$ROOT/Cargo.toml" | head -n 1)
 [ -n "$cargo_version" ] || fail "metadata: no version in Cargo.toml"
 has_line metadata "$CHART/Chart.yaml" 'apiVersion: v2' 'name: kurita' 'type: application' \
-  "version: $cargo_version" "appVersion: $cargo_version" 'kubeVersion: ">=1.32.0-0"' \
+  "version: $cargo_version" "appVersion: $cargo_version" 'kubeVersion: ">=1.33.0-0"' \
   'home: https://github.com/fedeam/kurita' '  - https://github.com/fedeam/kurita' \
   '  - name: FedeAM' '    url: https://github.com/fedeam'
 grep -q '^ *email:' "$CHART/Chart.yaml" && fail "metadata: Chart.yaml names an email"
