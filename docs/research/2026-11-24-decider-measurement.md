@@ -257,7 +257,8 @@ that agree at the action level:
 - Latency on the Raspberry Pi 4, for either model: B4's latency half is not verified.
 - `d1:2b`, `d3:2b` and `kev:0.8b-q8_0`, which did not run inside 2 GiB.
 - The table of the merged 0006, or the table as 0007 amends it: neither was run against these
-  cases.
+  cases. The shipped decider, written to 0008, was run against them on 2026-12-15: [Measurement
+  of v0.1's decider against the labelled cases](2026-12-15-v0.1-against-the-cases.md).
 - Real incidents from kausa, or any cluster.
 - A second labeller's agreement with the labels.
 

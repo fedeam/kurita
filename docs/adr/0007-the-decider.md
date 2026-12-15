@@ -197,3 +197,11 @@ decision stays within.
 - **A model can be tried again** with the extension's endpoint, against unseen cases; until then
   the documentation reports the numbers above, not a recommendation of any model.
 - **`0008` inherits point 7's list,** on top of what 0006 already leaves to it.
+
+Update 2026-12-15: the shipped decider, written to 0008, was run against the same 104 cases by
+`tests/cases.rs` ([Measurement of v0.1's decider against the labelled
+cases](../research/2026-12-15-v0.1-against-the-cases.md)). With the 14 `D014` cases unmapped,
+since none carries the generation at detection, it matches 61/104 (58.7%) at the normalized
+level, acts in 2 of the 79 "do not act" cases (2.5%) with no costly error, and proposes the
+labelled `rollout-undo` or `delete-evicted-pods` in 7 of 17. The cases are spent (point 6): this
+records how v0.1 reads them and decides nothing; v0.1 still marks no action for execution.
