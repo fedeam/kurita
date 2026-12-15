@@ -566,7 +566,6 @@ kausa_window() {
 # (kausa's D002, the kubelet's ErrImageNeverPull); the image's host is under .example, which never
 # resolves. Its Pod is replaced with no surge, so a change of the template leaves no old Pod.
 seed_pull() {
-  T_PULL=$(date +%s)
   jq -n --arg ns "$ENDS" '{apiVersion: "apps/v1", kind: "Deployment",
     metadata: {name: "pull", namespace: $ns},
     spec: {replicas: 1, selector: {matchLabels: {app: "pull"}},
@@ -579,6 +578,16 @@ seed_pull() {
     k apply -f - > /dev/null
 }
 
+# When the field manager $1 last wrote the Deployment pull, in seconds since the epoch, as the
+# API server recorded it. kausa's times come from the cluster's clock, which can drift from the
+# host's (a load on the host can hold the Docker VM's clock back): its times are compared with
+# these, never with the host's.
+written_at() {
+  k -n "$ENDS" get deployment pull -o json --show-managed-fields |
+    jq -er --arg m "$1" '[.metadata.managedFields[]
+    | select(.manager == $m) | .time | fromdateiso8601] | max'
+}
+
 # kurita's proposal for pull's D002; the change it proposes, made by hand as an operator who acts
 # on it would (kurita v0.1 executes nothing); kausa's outcome message. Then the failure itself
 # fixed by hand, the image set to one the node holds, for check_closed.
@@ -586,8 +595,10 @@ check_outcome() {
   wait_for 300 incident_about "$ENDS" pull ||
     fail "kausa must create one Incident about the Deployment pull in $ENDS"
   inc=$WORK/kincident-pull.json
-  # Timed from their creates: the checks before this one ran while they came.
-  t_inc=$(($(jq -r '.metadata.creationTimestamp | fromdateiso8601' "$inc") - T_PULL))
+  # Timed by their creates, on the cluster's clock: the checks before this one ran while they came.
+  created=$(k -n "$ENDS" get deployment pull -o json |
+    jq -r '.metadata.creationTimestamp | fromdateiso8601')
+  t_inc=$(($(jq -r '.metadata.creationTimestamp | fromdateiso8601' "$inc") - created))
   jq -e '.spec.detection == "D002" and .spec.object.kind == "Deployment"
     and .spec.object.name == "pull"' "$inc" > /dev/null ||
     fail "kausa's Incident must be a D002 about the Deployment pull"
@@ -597,7 +608,7 @@ check_outcome() {
     fail "kurita must create the Remediation $rec"
   k -n "$ENDS" get "$REMEDIATIONS" "$rec" -o json > "$WORK/record-pull.json"
   t_rec=$(($(jq -r '.metadata.creationTimestamp | fromdateiso8601' "$WORK/record-pull.json") -
-    T_PULL))
+    created))
   jq -e --slurpfile i "$inc" '.spec.incident.uid == $i[0].metadata.uid
     and .spec.mode == "proposed" and .spec.action == "set-image-pull-policy"' \
     "$WORK/record-pull.json" > /dev/null ||
@@ -609,9 +620,11 @@ check_outcome() {
   # more all the same, as kausa's own measurement waits before its acts.
   sleep 10
   t_act=$(date +%s)
-  k -n "$ENDS" patch deployment pull --type=json -p '[{"op": "replace",
-    "path": "/spec/template/spec/containers/0/imagePullPolicy", "value": "IfNotPresent"}]' \
-    > /dev/null
+  k -n "$ENDS" patch deployment pull --field-manager=kurita-e2e-policy --type=json -p '[{"op":
+    "replace", "path": "/spec/template/spec/containers/0/imagePullPolicy",
+    "value": "IfNotPresent"}]' > /dev/null
+  acted=$(written_at kurita-e2e-policy) || fail "no time of the policy's change on pull"
+  skew=$((t_act - acted))
   wait_for 120 has_hook outcome "$ENDS" pull ||
     fail "kausa must post an outcome message about pull within 120 s of the change"
   t_out=$(took "$t_act")
@@ -640,11 +653,19 @@ check_outcome() {
       "of the five results: $(jq -c '{keys: keys, outcome}' "$WORK/outcome-pull.json")"
   result=$(jq -r .outcome.result "$WORK/outcome-pull.json")
   ended=$(jq -r '.outcome.ended_at | fromdateiso8601' "$WORK/outcome-pull.json")
-  [ "$result" = observed ] && [ "$ended" -ge "$t_act" ] ||
+  [ "$result" = observed ] && [ "$ended" -ge "$acted" ] ||
     fail "the change made, the outcome must be observed at or after it: $result," \
-      "$((ended - t_act)) s from the change"
+      "$((ended - acted)) s from the change on the cluster's clock (host $skew s ahead)"
   T_FIX=$(date +%s)
-  k -n "$ENDS" set image deployment/pull "app=$PYTHON_IMAGE" > /dev/null
+  k -n "$ENDS" set image deployment/pull --field-manager=kurita-e2e-image "app=$PYTHON_IMAGE" \
+    > /dev/null
+  FIXED=$(written_at kurita-e2e-image) || fail "no time of the image's change on pull"
+  # The host's lead over the cluster's clock, at the policy's change and at the fix: a step
+  # between them is the clock's, not kausa's, and makes kausa's times not comparable.
+  step=$((T_FIX - FIXED - skew))
+  [ "${step#-}" -le 15 ] ||
+    fail "the cluster's clock stepped $((-step)) s against the host's between the policy's" \
+      "change and the fix: kausa's times are not comparable; run again on a host less loaded"
   k -n "$ENDS" rollout status deployment/pull --timeout 120s > /dev/null ||
     fail "the Deployment pull did not roll out with $PYTHON_IMAGE"
   fixed=$(took "$T_FIX")
@@ -654,7 +675,8 @@ check_outcome() {
     "posted"
   seen "outcome: the policy set to IfNotPresent by hand 10 s later; kausa's outcome message" \
     "${t_out} s after it: action the record's, condition pull-policy-not-never, window" \
-    "${window} min, result $result, ended $((ended - t_act)) s after the change; then the image" \
+    "${window} min, result $result, ended $((ended - acted)) s after the change on the" \
+    "cluster's clock (the host's $skew s ahead of it); then the image" \
     "set to one the node holds, rolled out in ${fixed} s"
 }
 
@@ -670,6 +692,14 @@ check_closed() {
     fail "kausa must post a closed message about pull within 420 s of the fix"
   [ "$(hooks_count closed "$ENDS" pull)" = 1 ] || fail "exactly one closed message about pull"
   hooks_of closed "$ENDS" pull > "$WORK/closed-pull.json"
+  # The host's lead over the cluster's clock again, as at the fix (check_outcome).
+  t_now=$(date +%s)
+  k -n "$ENDS" annotate deployment pull --field-manager=kurita-e2e-clock --overwrite \
+    "kurita-e2e/clock=$t_now" > /dev/null
+  step=$((t_now - $(written_at kurita-e2e-clock) - (T_FIX - FIXED)))
+  [ "${step#-}" -le 15 ] ||
+    fail "the cluster's clock stepped $((-step)) s against the host's between the fix and the" \
+      "closing: kausa's times are not comparable; run again on a host less loaded"
   jq -e --slurpfile i "$inc" --slurpfile r "$WORK/record-pull.json" --arg ns "$ENDS" \
     --arg v "$KAUSA_VERSION" --arg re "$TIME_RE" '
     (keys == ["closed", "detection", "fingerprint", "first_seen", "kausa_version", "object",
@@ -694,11 +724,11 @@ check_closed() {
   gap=$((at - last))
   [ "$gap" -ge 330 ] ||
     fail "kausa must close more than 330 s after the last signal: $gap s"
-  [ "$last" -ge $((T_FIX - 6)) ] ||
-    fail "the last signal must be the failure's, up to the fix: $((T_FIX - last)) s before it"
+  [ "$last" -ge $((FIXED - 6)) ] ||
+    fail "the last signal must be the failure's, up to the fix: $((FIXED - last)) s before it"
   seen "closed: kausa's closed message: stopped-observing, basis state, closed.at $gap s after" \
-    "last_seen (0029: 331 to 335 with on-time ticks) and $((at - T_FIX)) s after the fix," \
-    "last_seen $((last - T_FIX)) s from the fix, pods_now 1, remediation recorded yes with the" \
+    "last_seen (0029: 331 to 335 with on-time ticks) and $((at - FIXED)) s after the fix," \
+    "last_seen $((last - FIXED)) s from the fix, pods_now 1, remediation recorded yes with the" \
     "record's action and time"
   seen "ends: kausa_incident_ends_total stopped-observing" \
     "$(ksum kausa_incident_ends_total 'result="stopped-observing"'), no-incident" \
