@@ -64,10 +64,18 @@ surface today is the build and the supply chain:
   crates.io, checked against the checksums in `Cargo.lock`.
 - **Build tools:** the CI image pins its base image by digest and checks cargo-deny, cargo-audit,
   gitleaks, helm and Prometheus (for `promtool`) against SHA-256 checksums (jq comes from
-  Debian's signed packages); GitHub
+  Debian's signed packages), and the build stage of the image checks cargo-auditable the same
+  way; GitHub
   Actions are pinned by commit SHA. The `CI` and `PR title` workflows get a read-only token or
   none; the Scorecard job also gets `security-events: write` and `id-token: write`, to upload its
   results to code scanning and publish them.
+- **The release workflow** (`.github/workflows/release.yml`,
+  [0009](docs/adr/0009-releases.md)) downloads syft, helm and cosign checked against SHA-256
+  checksums. Its build, SBOM and packaging jobs get a read-only token, with no registry login and
+  no OIDC token; only its publish job, which runs for a tag pushed on GitHub while the repository
+  is public, gets `packages: write`, `id-token: write` and `attestations: write`, and only its
+  release job gets `contents: write`. Signatures are cosign keyless, so no signing key or
+  repository secret exists. On pull requests it rehearses the release and publishes nothing.
 - **Secrets in the repository:** gitleaks scans the full history in CI.
 
 What `kurita run` exposes, once the chart is installed:

@@ -12,8 +12,9 @@
 #     docker build --target runtime -t kurita .
 #
 # As of 2026-11-28 that binary prints its version (the image's default argument), its help, or
-# runs `kurita run`, the loop. Nothing is published: releases and a signed image come with v0.1,
-# each with its decision record. The chart in charts/kurita is checked here but not published.
+# runs `kurita run`, the loop. Nothing is published from here: the release workflow
+# (.github/workflows/release.yml, docs/adr/0009-releases.md) builds this target for a tag and
+# publishes it with the chart in charts/kurita, which is checked here.
 #
 # It comes after the ci target on purpose: the classic builder builds every stage up to the target,
 # so `--target ci` never compiles the release binary, and `--target runtime` runs the checks first.
@@ -25,8 +26,8 @@
 # BuildKit sets, falls back to the architecture of the build container.
 #
 # The same file as kausa's (https://github.com/fedeam/kausa), less what kurita does not have yet:
-# no alerting rules, so promtool only lints the metrics; no release, so no cargo-auditable. Each
-# comes back with the change that needs it.
+# no alerting rules, so promtool only lints the metrics. That comes back with the change that needs
+# it.
 
 # Same release as rust-toolchain.toml: Dependabot moves both in one pull request (the "rust" group
 # in .github/dependabot.yml). The slim variant keeps the image small on the runner's shared disk.
@@ -214,7 +215,8 @@ RUN cargo test --locked --all-features
 
 # The release binary, linked statically against musl, so the runtime image needs no libc. Built
 # for the architecture of the build: a multi-architecture image is two native builds (the image
-# job of .github/workflows/ci.yml, and the Gitea job for arm64), so no cross compiler is needed.
+# jobs of .github/workflows/ci.yml and release.yml, and the Gitea job for arm64), so no cross
+# compiler is needed.
 FROM rust:1.100.0-slim-trixie@sha256:24516ae4487ab804e3db145c93f7240e58e225587ab9b7c62ea31a218727bf67 AS build
 
 ARG TARGETARCH
@@ -222,10 +224,12 @@ ARG TARGETARCH
 # musl-gcc compiles psm's assembly for the musl target (psm comes with the Kubernetes client:
 # kube-client, jsonpath-rust, pest). Without it and the CC_ variables below, the cc crate looks
 # for <arch>-linux-musl-gcc, which no Debian package installs, and the build fails. As kausa's
-# build stage. apt checks the signatures of the Debian packages.
+# build stage. curl and xz-utils download and unpack cargo-auditable below (ca-certificates is
+# already in the image); apt checks the signatures of the Debian packages.
 RUN set -eu; \
     apt-get update; \
-    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends musl-tools; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      musl-tools curl xz-utils; \
     rm -rf /var/lib/apt/lists/*
 
 RUN set -eu; \
@@ -238,6 +242,32 @@ RUN set -eu; \
     rustup target add "$triple"; \
     echo "$triple" > /etc/kurita-triple
 
+# cargo-auditable: embeds the crate list in the binary (a linker section named .dep-v0, under
+# 4 kB), so that the SBOM of each released image, cargo audit bin, grype and Trivy can read it
+# (docs/adr/0009-releases.md). The same version and checksums as kausa's. Pinned in this stage,
+# not in the ci target: only the release binary needs it. Checksums: the .sha256 file next to each
+# archive, https://github.com/rust-secure-code/cargo-auditable/releases (also GitHub's asset
+# digests). The install ends with test -x, not a version: `cargo auditable --version` passes the
+# flag to cargo and prints cargo's version.
+ARG CARGO_AUDITABLE_VERSION=0.7.7
+ARG CARGO_AUDITABLE_SHA256_AMD64=7676443367c5e33d9fb22acef63cccb5e9202de12dae1b0579995eb3e2bc7a18
+ARG CARGO_AUDITABLE_SHA256_ARM64=c324af56990601354bbf40080f582ba46f8ec8b807a1388e25bb7e429d285c18
+RUN set -eu; \
+    arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
+    case "$arch" in \
+      amd64) triple=x86_64-unknown-linux-musl; sum="$CARGO_AUDITABLE_SHA256_AMD64" ;; \
+      arm64) triple=aarch64-unknown-linux-musl; sum="$CARGO_AUDITABLE_SHA256_ARM64" ;; \
+      *) echo "no pinned cargo-auditable for architecture '$arch'" >&2; exit 1 ;; \
+    esac; \
+    name="cargo-auditable-$triple"; \
+    curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 20 --retry 5 --retry-all-errors -o /tmp/cargo-auditable.tar.xz \
+      "https://github.com/rust-secure-code/cargo-auditable/releases/download/v$CARGO_AUDITABLE_VERSION/$name.tar.xz"; \
+    echo "$sum  /tmp/cargo-auditable.tar.xz" | sha256sum -c -; \
+    tar -xJf /tmp/cargo-auditable.tar.xz -C /tmp "$name/cargo-auditable"; \
+    install -m 0755 "/tmp/$name/cargo-auditable" /usr/local/bin/cargo-auditable; \
+    rm -rf /tmp/cargo-auditable.tar.xz "/tmp/$name"; \
+    test -x /usr/local/bin/cargo-auditable
+
 ENV RUSTUP_AUTO_INSTALL=0 \
     CC_x86_64_unknown_linux_musl=musl-gcc \
     CC_aarch64_unknown_linux_musl=musl-gcc
@@ -248,9 +278,12 @@ COPY src ./src
 # parses the manifest, so the build needs the file to exist. A release build compiles nothing of
 # tests/ into the binary.
 COPY tests ./tests
+# The build fails if the crate list did not survive LTO, strip and static linking.
 RUN set -eu; \
     triple=$(cat /etc/kurita-triple); \
-    cargo build --locked --release --target "$triple"; \
+    cargo auditable build --locked --release --target "$triple"; \
+    readelf -S --wide "target/$triple/release/kurita" | grep -q '\.dep-v0' \
+      || { echo "the binary has no .dep-v0 section: no crate list embedded" >&2; exit 1; }; \
     install -m 0755 "target/$triple/release/kurita" /kurita
 
 # The image. distroless static: CA certificates, /etc/passwd with the nonroot user, time zone

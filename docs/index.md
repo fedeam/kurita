@@ -30,7 +30,9 @@ work.
 ## Key facts
 
 - **What it is:** a Rust project, one static binary for linux/amd64 and linux/arm64. The
-  `Dockerfile` builds a minimal non-root image of it; no image is published. A Helm chart in
+  `Dockerfile` builds a minimal non-root image of it; no image is published yet: a tag will
+  publish the image and the chart, signed, through the release workflow
+  ([0009](adr/0009-releases.md)), which rehearses on pull requests. A Helm chart in
   `charts/kurita`, checked in CI with no cluster, and installed by the kind tests, run by hand
   ([Helm chart](reference/helm-chart.md)).
 - **URL:** none: kurita is meant to run in its users' clusters.
@@ -45,10 +47,10 @@ work.
   linux/amd64 (linux/arm64 too once the repository is public); Gitea Actions (linux/arm64) checks
   `main` after each sync and once a week.
 - **Dependency updates:** Dependabot on GitHub, weekly, for Cargo, GitHub Actions, and the `rust`
-  image together with `rust-toolchain.toml`. By hand: the five tools pinned by `ARG` in the
-  `Dockerfile` (cargo-deny, cargo-audit, gitleaks, helm and Prometheus, for
-  `promtool`) and the digest of the distroless
-  image of its `runtime` target.
+  image together with `rust-toolchain.toml`. By hand: the six tools pinned by `ARG` in the
+  `Dockerfile` (cargo-deny, cargo-audit, gitleaks, helm, Prometheus, for `promtool`, and
+  cargo-auditable), the tools the release workflow downloads (syft, helm and cosign) and the
+  digest of the distroless image of its `runtime` target.
 - **Changelog:** [`CHANGELOG.md`](../CHANGELOG.md), in the Keep a Changelog format.
 - **Deploy:** none from this repository.
 - **Secrets:** none needed to build or test. CI uses the automatic job token.
@@ -118,7 +120,9 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   mark no action for execution](adr/0007-the-decider.md),
   [0008. Read kausa's incidents from an immutable Incident that only kausa writes, and record every
   outcome in an immutable Remediation that only kurita writes, whose create is the
-  claim](adr/0008-contract-with-kausa.md) (accepted on 2026-12-07).
+  claim](adr/0008-contract-with-kausa.md) (accepted on 2026-12-07),
+  [0009. Release from a tag through one workflow that rehearses on pull requests and publishes only
+  from its publish job](adr/0009-releases.md).
 - Research: [Remediation landscape](research/2026-11-24-remediation-landscape.md),
   [Availability of the name kurita](research/2026-11-24-name-availability.md),
   [Measurement of the decider against the labelled
