@@ -1,0 +1,699 @@
+name: Release
+
+# A release starts with a tag vX.Y.Z on main that matches the version of Cargo.toml and of the
+# chart (docs/adr/0009-releases.md, which follows kausa's ADRs 0012 and 0023). It publishes:
+#   - the image ghcr.io/fedeam/kurita:X.Y.Z, for linux/amd64 and linux/arm64 (each built natively,
+#     with cargo auditable), signed with cosign keyless (the workflow's OIDC identity, no key to
+#     keep), with SLSA build provenance attested by GitHub, and a CycloneDX SBOM attested to the
+#     image of each architecture;
+#   - the chart as oci://ghcr.io/fedeam/charts/kurita, version X.Y.Z: the same bytes as the
+#     release's kurita-X.Y.Z.tgz, signed with cosign keyless and with SLSA build provenance;
+#   - a GitHub release with the notes of CHANGELOG.md, the packaged chart, both SBOMs, SHA256SUMS,
+#     its cosign signature bundle, and the SLSA build provenance of the chart and SHA256SUMS
+#     (kurita-X.Y.Z.intoto.jsonl, the attestation bundles, one per line).
+#
+# The same workflow is the rehearsal: on a pull request that changes this file, the Dockerfile,
+# the chart or Cargo.toml (the version), it builds and checks everything above that can exist
+# before a push (the image of each architecture, saved as a file; the SBOMs; the chart package;
+# SHA256SUMS; the notes) and stops. Nothing is pushed, signed or attested before the publish
+# job, and the publish job's `if` is the one place that decides whether a run publishes: a tag
+# push, on GitHub, in fedeam/kurita, while the repository is public. The release job needs the
+# publish job, so it is skipped with it. Gitea does not run this file: it reads .github/workflows
+# only when .gitea/workflows does not exist, and here it does.
+#
+# While the repository is private (as of 2026-12-15 it is), only linux/amd64 is built: GitHub
+# documents its arm64 hosted runners as free for public repositories (ci.yml, and ADR 0005 step
+# 18, which removes these conditions after the visibility change). A tag pushed while private
+# builds amd64 and publishes nothing.
+#
+# Each job holds only what it needs. The build, sbom and package jobs have a contents: read token
+# and no registry login or OIDC token: the images travel as `docker save` archives, checked by
+# digest. Only the publish job can push, sign and attest, and only the release job, which runs no
+# downloaded tool, can write to the repository. Artifacts handed between jobs are claims: each job
+# checks the digests the previous job wrote in its outputs, which travel outside the artifact
+# store, and publish checks what it pushed against the registry.
+# Only GitHub's own actions run here, pinned by full commit SHA; syft, helm and cosign are
+# downloaded and checked against their SHA-256, like the tools of the Dockerfile.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - Dockerfile
+      - 'charts/**'
+      - Cargo.toml
+
+permissions:
+  contents: read
+
+# One release at a time, never cancelled; a rehearsal per pull request, the older one cancelled.
+concurrency:
+  group: ${{ github.event_name == 'push' && 'release' || format('release-rehearsal-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/fedeam/kurita
+  CHART: ghcr.io/fedeam/charts/kurita
+  # The architectures built, as in the build job's matrix: amd64 only while the repository is
+  # private.
+  ARCHES: ${{ github.event.repository.private && 'amd64' || 'amd64 arm64' }}
+
+jobs:
+  # The version of this run. On a tag: the tag is on main, and Cargo.toml, the chart's version and
+  # appVersion and a dated CHANGELOG.md section all name it. In a rehearsal: Cargo.toml's version,
+  # which the chart's version and appVersion must equal.
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag, the versions and the changelog
+        id: check
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -eu
+          cargo=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          chart=$(sed -n 's/^version: //p' charts/kurita/Chart.yaml)
+          app=$(sed -n 's/^appVersion: //p' charts/kurita/Chart.yaml)
+          if [ "$EVENT" = push ]; then
+            version=${GITHUB_REF_NAME#v}
+            tag=$GITHUB_REF_NAME
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+              echo "::error::$GITHUB_REF_NAME is not on main"
+              exit 1
+            fi
+            if ! grep -q "^## \[$version\] - " CHANGELOG.md; then
+              echo "::error::CHANGELOG.md has no dated section for $version"
+              exit 1
+            fi
+          else
+            version=$cargo
+            tag=v$cargo
+          fi
+          # The version names files and fills the notes with sed: no slash, no space.
+          if ! printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?'; then
+            echo "::error::'$version' is not a version"
+            exit 1
+          fi
+          if [ "$version" != "$cargo" ] || [ "$version" != "$chart" ] \
+            || [ "$version" != "$app" ]; then
+            echo "::error::version $version, Cargo.toml $cargo, chart $chart, appVersion $app"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  # The image of each architecture, built natively and checked, then saved as a file. No registry
+  # login: nothing here can push.
+  build:
+    needs: version
+    strategy:
+      matrix:
+        # amd64 only while the repository is private (see the top of this file). A job-level `if`
+        # cannot read the matrix, so the list itself depends on the visibility.
+        arch: ${{ github.event.repository.private && fromJSON('["amd64"]') || fromJSON('["amd64", "arm64"]') }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    # Each leg sets only its own output; an output left empty does not override another leg's.
+    outputs:
+      amd64: ${{ steps.save.outputs.amd64 }}
+      arm64: ${{ steps.save.outputs.arm64 }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the runtime target, check it and save it
+        id: save
+        env:
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -eu
+          ref="$IMAGE:$VERSION-$ARCH"
+          docker build --target runtime -t "$ref" .
+          test "$(docker image inspect "$ref" --format '{{.Os}}/{{.Architecture}}')" = "linux/$ARCH"
+          test "$(docker image inspect "$ref" --format '{{.Config.User}}')" = 65532:65532
+          test "$(docker run --rm "$ref" --version)" = "kurita $VERSION"
+          docker save -o "kurita-$ARCH.tar" "$ref"
+          # One image in the archive, so the publish job pushes exactly this one.
+          test "$(tar -xOf "kurita-$ARCH.tar" manifest.json | jq length)" = 1
+          echo "$ARCH=$(sha256sum < "kurita-$ARCH.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          ls -l "kurita-$ARCH.tar"
+
+      - name: Keep the image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.arch }}
+          path: kurita-${{ matrix.arch }}.tar
+          retention-days: 1
+
+  # One CycloneDX SBOM per architecture, read from the saved image: the crates from the binary's
+  # .dep-v0 section (cargo auditable), the Debian packages from distroless's dpkg status. syft runs
+  # with a contents: read token only.
+  sbom:
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      amd64: ${{ steps.sbom.outputs.amd64 }}
+      arm64: ${{ steps.sbom.outputs.arm64 }}
+    env:
+      # syft: the line of syft_<version>_checksums.txt, whose cosign bundle verifies with the
+      # identity https://github.com/anchore/syft/.github/workflows/release.yaml@refs/heads/main;
+      # https://github.com/anchore/syft/releases. The same version as kausa's.
+      SYFT_VERSION: v1.55.0
+      SYFT_SHA256: bb65249542db5fedeeb4d3f9b018b75e7264dbfbbb10486f044581a92f90490d
+      SYFT_CHECK_FOR_APP_UPDATE: 'false'
+    steps:
+      - name: Get the images
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-*
+          path: images
+          merge-multiple: true
+
+      - name: Install syft
+        run: |
+          set -eu
+          url=https://github.com/anchore/syft/releases/download
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 5 -o /tmp/syft.tar.gz \
+            "$url/$SYFT_VERSION/syft_${SYFT_VERSION#v}_linux_amd64.tar.gz"
+          echo "$SYFT_SHA256  /tmp/syft.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/syft.tar.gz -C /tmp syft
+          sudo install -m 0755 /tmp/syft /usr/local/bin/syft
+          syft version
+
+      - name: Describe the image of each architecture
+        id: sbom
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          IMAGE_AMD64: ${{ needs.build.outputs.amd64 }}
+          IMAGE_ARM64: ${{ needs.build.outputs.arm64 }}
+        run: |
+          set -eu
+          mkdir sbom
+          for arch in $ARCHES; do
+            tar="images/kurita-$arch.tar"
+            if [ "$arch" = amd64 ]; then want=$IMAGE_AMD64; else want=$IMAGE_ARM64; fi
+            if [ -z "$want" ] || [ "$(sha256sum < "$tar" | cut -d' ' -f1)" != "$want" ]; then
+              echo "::error::$tar is not the image the build job saved"; exit 1
+            fi
+            file="sbom/kurita-$VERSION-linux-$arch.cdx.json"
+            # CycloneDX 1.6 is pinned, so that a syft bump cannot change the format silently. The
+            # source is named after the image, not after the archive's file name.
+            syft scan "docker-archive:$tar" --source-name "$IMAGE" --source-version "$VERSION-$arch" \
+              -o "cyclonedx-json@1.6=$file"
+            # Without the crates or the Debian packages, the SBOM is wrong.
+            jq -e --arg kurita "pkg:cargo/kurita@$VERSION" --arg image "$IMAGE" '
+              .specVersion == "1.6"
+              and .metadata.component.name == $image
+              and any(.components[]?; .purl == $kurita)
+              and any(.components[]?; (.purl // "") | startswith("pkg:cargo/kube@"))
+              and any(.components[]?; (.purl // "") | startswith("pkg:deb/"))' "$file" > /dev/null \
+              || { echo "::error::$file lacks CycloneDX 1.6, kurita, kube or Debian's packages"; exit 1; }
+            echo "$arch=$(sha256sum < "$file" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+            ls -l "$file"
+          done
+
+      - name: Keep the SBOMs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom/
+          retention-days: 1
+
+  # The chart package, SHA256SUMS and the notes, with the digests still placeholders: the publish
+  # job fills them from the registry. Here they are filled with zeros once, to check the template.
+  package:
+    needs: [version, sbom]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      handoff: ${{ steps.handoff.outputs.sha256 }}
+    env:
+      # helm: the same version and checksum as the Dockerfile's ci target, which checks the chart.
+      HELM_VERSION: v3.16.1
+      HELM_SHA256: e57e826410269d72be3113333dbfaac0d8dfdd1b0cc4e9cb08bdf97722731ca9
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the SBOMs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: sbom
+
+      - name: Install helm
+        run: |
+          set -eu
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 5 -o /tmp/helm.tar.gz \
+            "https://get.helm.sh/helm-$HELM_VERSION-linux-amd64.tar.gz"
+          echo "$HELM_SHA256  /tmp/helm.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/helm.tar.gz -C /tmp linux-amd64/helm
+          sudo install -m 0755 /tmp/linux-amd64/helm /usr/local/bin/helm
+          helm version --short
+
+      # The notes template's placeholders are replaced with sed: tags, versions and sha256:<hex>
+      # digests contain no slash. @INDEX@, @AMD64@, @ARM64@ and @CHART@ stay for the publish job.
+      - name: Package the chart, sum the assets, write the notes
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          TAG: ${{ needs.version.outputs.tag }}
+          SBOM_AMD64: ${{ needs.sbom.outputs.amd64 }}
+          SBOM_ARM64: ${{ needs.sbom.outputs.arm64 }}
+        run: |
+          set -eu
+          mkdir dist
+          for arch in $ARCHES; do
+            file="kurita-$VERSION-linux-$arch.cdx.json"
+            if [ "$arch" = amd64 ]; then want=$SBOM_AMD64; else want=$SBOM_ARM64; fi
+            if [ -z "$want" ] || [ "$(sha256sum < "sbom/$file" | cut -d' ' -f1)" != "$want" ]; then
+              echo "::error::sbom/$file is not the file the sbom job described"; exit 1
+            fi
+            cp "sbom/$file" dist/
+          done
+          helm package charts/kurita --destination dist
+          tgz="dist/kurita-$VERSION.tgz"
+          test "$(helm show chart "$tgz" | sed -n 's/^version: //p')" = "$VERSION"
+          test "$(helm show chart "$tgz" | sed -n 's/^appVersion: //p')" = "$VERSION"
+          (cd dist && sha256sum -- "kurita-$VERSION.tgz" kurita-"$VERSION"-linux-*.cdx.json > SHA256SUMS)
+          cat dist/SHA256SUMS
+          # The notes: the version's CHANGELOG.md section, or Unreleased until it has one.
+          section="## [$VERSION]"
+          grep -q "^## \[$VERSION\]" CHANGELOG.md || section="## [Unreleased]"
+          awk -v h="$section" 'index($0, h) == 1 { on = 1; next } on && (/^## / || /^\[/) { exit } on' \
+            CHANGELOG.md > /tmp/changes.md
+          if ! grep -q '[^[:space:]]' /tmp/changes.md; then
+            echo "::error::CHANGELOG.md's section $section is empty"; exit 1
+          fi
+          {
+            cat /tmp/changes.md
+            echo
+            sed -e "s/@TAG@/$TAG/g" -e "s/@VERSION@/$VERSION/g" <<'NOTES'
+          ## Install
+
+          kurita needs kausa with its Incidents turned on, and Kubernetes 1.32 or later. v0.1 only
+          proposes. `rbac.scope` has no default (`cluster`, or `namespaced` with `rbac.namespaces`).
+
+          ```sh
+          helm install kurita oci://ghcr.io/fedeam/charts/kurita --version @VERSION@ \
+            -n kurita --create-namespace --set rbac.scope=cluster
+          ```
+
+          The same chart is attached below as `kurita-@VERSION@.tgz`.
+
+          - Image: `ghcr.io/fedeam/kurita:@VERSION@` (`ghcr.io/fedeam/kurita@@INDEX@`); linux/amd64
+            `ghcr.io/fedeam/kurita@@AMD64@`, linux/arm64 `ghcr.io/fedeam/kurita@@ARM64@`.
+          - Chart: `oci://ghcr.io/fedeam/charts/kurita`, version `@VERSION@`
+            (`ghcr.io/fedeam/charts/kurita@@CHART@`), the same bytes as `kurita-@VERSION@.tgz`.
+          - SBOMs (CycloneDX 1.6): `kurita-@VERSION@-linux-amd64.cdx.json`, `kurita-@VERSION@-linux-arm64.cdx.json`.
+
+          ## Verify
+
+          With cosign v3 or later; no login needed. Verify by digest: tags can be moved.
+
+          ```sh
+          ID=https://github.com/fedeam/kurita/.github/workflows/release.yml@refs/tags/@TAG@
+          ISSUER=https://token.actions.githubusercontent.com
+          cosign verify ghcr.io/fedeam/kurita@@INDEX@ --certificate-identity "$ID" --certificate-oidc-issuer "$ISSUER" > /dev/null
+          cosign verify-attestation --type https://slsa.dev/provenance/v1 ghcr.io/fedeam/kurita@@INDEX@ --certificate-identity "$ID" --certificate-oidc-issuer "$ISSUER" > /dev/null
+          cosign verify-attestation --type https://cyclonedx.org/bom ghcr.io/fedeam/kurita@@AMD64@ --certificate-identity "$ID" --certificate-oidc-issuer "$ISSUER" > /dev/null
+          cosign verify-attestation --type https://cyclonedx.org/bom ghcr.io/fedeam/kurita@@ARM64@ --certificate-identity "$ID" --certificate-oidc-issuer "$ISSUER" > /dev/null
+          cosign verify ghcr.io/fedeam/charts/kurita@@CHART@ --certificate-identity "$ID" --certificate-oidc-issuer "$ISSUER" > /dev/null
+          cosign verify-attestation --type https://slsa.dev/provenance/v1 ghcr.io/fedeam/charts/kurita@@CHART@ --certificate-identity "$ID" --certificate-oidc-issuer "$ISSUER" > /dev/null
+          helm show chart oci://ghcr.io/fedeam/charts/kurita --version @VERSION@
+          ```
+
+          To install exactly the chart you checked, compare it with the signed checksums
+          (on macOS, `shasum -a 256` in place of `sha256sum`):
+
+          ```sh
+          curl -fsSLO https://github.com/fedeam/kurita/releases/download/@TAG@/SHA256SUMS
+          curl -fsSLO https://github.com/fedeam/kurita/releases/download/@TAG@/SHA256SUMS.sigstore.json
+          cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json --certificate-identity "$ID" --certificate-oidc-issuer "$ISSUER"
+          helm pull oci://ghcr.io/fedeam/charts/kurita --version @VERSION@
+          sha256sum --ignore-missing -c SHA256SUMS
+          helm install kurita kurita-@VERSION@.tgz -n kurita --create-namespace --set rbac.scope=cluster
+          ```
+
+          With the GitHub CLI, which needs `gh auth login`:
+
+          ```sh
+          W=fedeam/kurita/.github/workflows/release.yml
+          gh attestation verify oci://ghcr.io/fedeam/kurita@@INDEX@ --repo fedeam/kurita --signer-workflow "$W" --source-ref refs/tags/@TAG@
+          gh attestation verify oci://ghcr.io/fedeam/charts/kurita@@CHART@ --repo fedeam/kurita --signer-workflow "$W" --source-ref refs/tags/@TAG@
+          gh attestation verify oci://ghcr.io/fedeam/kurita@@AMD64@ --repo fedeam/kurita --signer-workflow "$W" --source-ref refs/tags/@TAG@ --predicate-type https://cyclonedx.org/bom
+          gh attestation verify oci://ghcr.io/fedeam/kurita@@ARM64@ --repo fedeam/kurita --signer-workflow "$W" --source-ref refs/tags/@TAG@ --predicate-type https://cyclonedx.org/bom
+          gh release download @TAG@ --repo fedeam/kurita
+          gh attestation verify kurita-@VERSION@.tgz --repo fedeam/kurita --bundle kurita-@VERSION@.intoto.jsonl --signer-workflow "$W" --source-ref refs/tags/@TAG@
+          ```
+          NOTES
+          } > dist/notes.tmpl
+          # The publish job's fill, with zero digests: nothing may be left over.
+          zero="sha256:$(printf '%064d' 0)"
+          sed -e "s/@INDEX@/$zero/g" -e "s/@AMD64@/$zero/g" -e "s/@ARM64@/$zero/g" \
+            -e "s/@CHART@/$zero/g" dist/notes.tmpl > /tmp/notes.md
+          if grep -qE '@(TAG|VERSION|INDEX|AMD64|ARM64|CHART)@' /tmp/notes.md; then
+            echo "::error::a placeholder is left in the notes"; exit 1
+          fi
+          cat /tmp/notes.md
+
+      - name: Hand the package over
+        id: handoff
+        run: |
+          set -eu
+          export LC_ALL=C
+          ls -l dist
+          echo "sha256=$(cd dist && sha256sum -- * | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: dist/
+          retention-days: 1
+
+  # Registry work and signatures: the only job that can push, sign or attest. Its `if` is the one
+  # guard of this workflow. A rehearsal (a pull request), a run on another server or in a fork,
+  # and a tag pushed while the repository is private all stop here, and the release job, which
+  # needs this one, is skipped with it. No contents: write: the release job creates the release.
+  publish:
+    needs: [version, build, sbom, package]
+    if: >-
+      github.server_url == 'https://github.com'
+      && github.repository == 'fedeam/kurita'
+      && github.event_name == 'push'
+      && startsWith(github.ref, 'refs/tags/v')
+      && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      handoff: ${{ steps.handoff.outputs.sha256 }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      # cosign: the checksums published with each release (cosign_checksums.txt and GitHub's asset
+      # digest), https://github.com/sigstore/cosign/releases. The same version as kausa's.
+      COSIGN_VERSION: v3.1.4
+      COSIGN_SHA256: 424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa
+      # helm: as in the package job.
+      HELM_VERSION: v3.16.1
+      HELM_SHA256: e57e826410269d72be3113333dbfaac0d8dfdd1b0cc4e9cb08bdf97722731ca9
+    steps:
+      # By exact name, each into its own directory: any job of the run can upload artifacts, so
+      # these files are claims, checked below against the outputs of the jobs that made them.
+      - name: Get the linux/amd64 image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-amd64
+          path: image-amd64
+
+      - name: Get the linux/arm64 image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-arm64
+          path: image-arm64
+
+      - name: Get the package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: dist
+
+      # A published release is final: its notes name the chart's digest. Before it exists, a rerun
+      # pushes the images and the chart again.
+      - name: Check the release and the inputs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_AMD64: ${{ needs.build.outputs.amd64 }}
+          IMAGE_ARM64: ${{ needs.build.outputs.arm64 }}
+          SBOM_AMD64: ${{ needs.sbom.outputs.amd64 }}
+          SBOM_ARM64: ${{ needs.sbom.outputs.arm64 }}
+          HANDOFF: ${{ needs.package.outputs.handoff }}
+        run: |
+          set -eu
+          export LC_ALL=C
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::$GITHUB_REF_NAME is already released: nothing is pushed or signed again"
+            exit 1
+          fi
+          if [ "$(cd dist && sha256sum -- * | sha256sum | cut -d' ' -f1)" != "$HANDOFF" ]; then
+            echo "::error::the package differs from what the package job handed over"; exit 1
+          fi
+          (cd dist && sha256sum -c SHA256SUMS)
+          for arch in amd64 arm64; do
+            img=$IMAGE_AMD64 sbom=$SBOM_AMD64
+            if [ "$arch" = arm64 ]; then img=$IMAGE_ARM64 sbom=$SBOM_ARM64; fi
+            tar="image-$arch/kurita-$arch.tar"
+            if [ -z "$img" ] || [ "$(sha256sum < "$tar" | cut -d' ' -f1)" != "$img" ]; then
+              echo "::error::image-$arch is not the image the build job saved"; exit 1
+            fi
+            file="kurita-$VERSION-linux-$arch.cdx.json"
+            if [ -z "$sbom" ] || [ "$(sha256sum < "dist/$file" | cut -d' ' -f1)" != "$sbom" ]; then
+              echo "::error::dist/$file is not the file the sbom job described"; exit 1
+            fi
+          done
+          test "$(wc -l < dist/SHA256SUMS)" = 3
+
+      - name: Install cosign and helm
+        run: |
+          set -eu
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 5 -o /tmp/cosign \
+            "https://github.com/sigstore/cosign/releases/download/$COSIGN_VERSION/cosign-linux-amd64"
+          echo "$COSIGN_SHA256  /tmp/cosign" | sha256sum -c -
+          sudo install -m 0755 /tmp/cosign /usr/local/bin/cosign
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 5 -o /tmp/helm.tar.gz \
+            "https://get.helm.sh/helm-$HELM_VERSION-linux-amd64.tar.gz"
+          echo "$HELM_SHA256  /tmp/helm.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/helm.tar.gz -C /tmp linux-amd64/helm
+          sudo install -m 0755 /tmp/linux-amd64/helm /usr/local/bin/helm
+          cosign version
+          helm version --short
+
+      # Each image is pushed from its checked archive, and the registry is asked what it holds: one
+      # platform's manifest whose config is the archive's. The digests come from the registry's
+      # answer, never from a file. The docker login also serves cosign, helm's fallback, docker
+      # buildx imagetools and the attest actions below.
+      - name: Push the image of each architecture
+        id: images
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for arch in amd64 arm64; do
+            tar="image-$arch/kurita-$arch.tar"
+            ref="$IMAGE:$VERSION-$arch"
+            config=$(tar -xOf "$tar" manifest.json \
+              | jq -r 'if length == 1 then .[0].Config else "" end' | grep -oE '[0-9a-f]{64}' | head -n 1)
+            test -n "$config" || { echo "::error::$tar holds no single image"; exit 1; }
+            docker load -i "$tar"
+            test "$(docker image inspect "$ref" --format '{{.Os}}/{{.Architecture}}')" = "linux/$arch"
+            docker push "$ref"
+            docker buildx imagetools inspect --raw "$ref" > "/tmp/manifest-$arch.json"
+            jq -e --arg config "sha256:$config" \
+              'has("layers") and (has("manifests") | not) and .config.digest == $config' \
+              "/tmp/manifest-$arch.json" > /dev/null \
+              || { echo "::error::$ref is not one platform's manifest of $tar"; exit 1; }
+            digest=$(sha256sum < "/tmp/manifest-$arch.json" | cut -d' ' -f1)
+            echo "$arch=sha256:$digest" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Publish the multi-architecture image
+        id: index
+        env:
+          AMD64: ${{ steps.images.outputs.amd64 }}
+          ARM64: ${{ steps.images.outputs.arm64 }}
+        run: |
+          set -eu
+          docker buildx imagetools create -t "$IMAGE:$VERSION" "$IMAGE@$AMD64" "$IMAGE@$ARM64"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' \
+            | jq -r .digest)
+          case "$digest" in sha256:*) ;; *) echo "::error::no digest for $IMAGE:$VERSION"; exit 1 ;; esac
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
+
+      - name: Sign the image
+        env:
+          DIGEST: ${{ steps.index.outputs.digest }}
+        # --recursive also signs the image of each architecture, for whoever verifies one of them.
+        run: cosign sign --yes --recursive "$IMAGE@$DIGEST"
+
+      - name: Attest the image's build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/fedeam/kurita
+          subject-digest: ${{ steps.index.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Attest the linux/amd64 image's SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/fedeam/kurita
+          subject-digest: ${{ steps.images.outputs.amd64 }}
+          sbom-path: dist/kurita-${{ needs.version.outputs.version }}-linux-amd64.cdx.json
+          push-to-registry: true
+          # Storage records exist only for organization-owned repositories (the action's README).
+          create-storage-record: false
+
+      - name: Attest the linux/arm64 image's SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/fedeam/kurita
+          subject-digest: ${{ steps.images.outputs.arm64 }}
+          sbom-path: dist/kurita-${{ needs.version.outputs.version }}-linux-arm64.cdx.json
+          push-to-registry: true
+          create-storage-record: false
+
+      # helm push appends the chart's name and tags its version: oci://ghcr.io/fedeam/charts
+      # becomes ghcr.io/fedeam/charts/kurita:X.Y.Z. The digest is the registry's answer, and its
+      # one layer must be the package's bytes.
+      - name: Push the chart
+        id: chart
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          tgz="dist/kurita-$VERSION.tgz"
+          echo "$TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          helm push "$tgz" oci://ghcr.io/fedeam/charts
+          docker buildx imagetools inspect --raw "$CHART:$VERSION" > /tmp/chart-manifest.json
+          jq -e --arg layer "sha256:$(sha256sum < "$tgz" | cut -d' ' -f1)" '
+            .config.mediaType == "application/vnd.cncf.helm.config.v1+json"
+            and (.layers | length) == 1
+            and .layers[0].mediaType == "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
+            and .layers[0].digest == $layer' /tmp/chart-manifest.json > /dev/null \
+            || { echo "::error::the chart on GHCR is not $tgz"; cat /tmp/chart-manifest.json; exit 1; }
+          digest=$(sha256sum < /tmp/chart-manifest.json | cut -d' ' -f1)
+          echo "digest=sha256:$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Sign the chart
+        env:
+          CHART_DIGEST: ${{ steps.chart.outputs.digest }}
+        run: cosign sign --yes "$CHART@$CHART_DIGEST"
+
+      - name: Attest the chart's build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/fedeam/charts/kurita
+          subject-digest: ${{ steps.chart.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Sign the checksums, fill the notes
+        env:
+          DIGEST: ${{ steps.index.outputs.digest }}
+          AMD64: ${{ steps.images.outputs.amd64 }}
+          ARM64: ${{ steps.images.outputs.arm64 }}
+          CHART_DIGEST: ${{ steps.chart.outputs.digest }}
+        run: |
+          set -eu
+          cosign sign-blob --yes --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS
+          sed -e "s/@INDEX@/$DIGEST/g" -e "s/@AMD64@/$AMD64/g" -e "s/@ARM64@/$ARM64/g" \
+            -e "s/@CHART@/$CHART_DIGEST/g" dist/notes.tmpl > dist/notes.md
+          rm dist/notes.tmpl
+          if grep -qE '@(TAG|VERSION|INDEX|AMD64|ARM64|CHART)@' dist/notes.md; then
+            echo "::error::a placeholder is left in the notes"; exit 1
+          fi
+          cat dist/notes.md
+
+      - name: Attest the chart's and the checksums' build provenance
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/kurita-*.tgz
+            dist/SHA256SUMS
+
+      - name: Keep the provenance as a release asset
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          set -eu
+          jq -c . "$BUNDLE" > "dist/kurita-$VERSION.intoto.jsonl"
+          test -s "dist/kurita-$VERSION.intoto.jsonl"
+
+      # The release job gets these files through artifact storage and this job's output, which
+      # travels outside it: it never publishes bytes this job did not hand over.
+      - name: Hand the release assets over
+        id: handoff
+        run: |
+          set -eu
+          export LC_ALL=C
+          ls -l dist
+          echo "sha256=$(cd dist && sha256sum -- * | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: dist/
+          retention-days: 1
+
+  # The only job that can write to the repository. It runs no downloaded tool: the runner's GitHub
+  # CLI and GitHub's own actions. It needs the publish job, so it never runs in a rehearsal.
+  release:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Get the release assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+
+      - name: Check the hand-off
+        env:
+          HANDOFF: ${{ needs.publish.outputs.handoff }}
+        run: |
+          set -eu
+          export LC_ALL=C
+          got=$(cd dist && sha256sum -- * | sha256sum | cut -d' ' -f1)
+          if [ "$got" != "$HANDOFF" ]; then
+            echo "::error::the release assets differ from what the publish job handed over"
+            exit 1
+          fi
+          (cd dist && sha256sum -c SHA256SUMS)
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          version=${GITHUB_REF_NAME#v}
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" \
+            --notes-file dist/notes.md --verify-tag \
+            "dist/kurita-$version.tgz" \
+            "dist/kurita-$version-linux-amd64.cdx.json" "dist/kurita-$version-linux-arm64.cdx.json" \
+            dist/SHA256SUMS dist/SHA256SUMS.sigstore.json "dist/kurita-$version.intoto.jsonl"
