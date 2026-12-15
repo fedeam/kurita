@@ -127,7 +127,10 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   [Availability of the name kurita](research/2026-11-24-name-availability.md),
   [Measurement of the decider against the labelled
   cases](research/2026-11-24-decider-measurement.md),
-  [Measurement of v0.1 in kind and on three Raspberry Pi 4](research/2026-11-30-v0.1-measurement.md).
+  [Measurement of v0.1 in kind and on three Raspberry Pi
+  4](research/2026-11-30-v0.1-measurement.md),
+  [Measurement of v0.1's decider against the labelled
+  cases](research/2026-12-15-v0.1-against-the-cases.md).
 - [2026-11-24 — Repository setup](journal/2026-11-24-repository-setup.md): what was set up first
   and what is pending.
 - [2026-11-25 — The Incident reader, metrics, election, requests, source, Event and Helm
@@ -140,3 +143,6 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   tests in kind with what they saw.
 - [2026-11-30 — The measurement harness](journal/2026-11-30-measurement-harness.md): the scripts
   that measure kurita for 0008's bars, what ran in kind and what did not.
+- [2026-12-15 — v0.1's decider against the labelled
+  cases](journal/2026-12-15-v0.1-against-the-cases.md): the run of the shipped decider against
+  the 104 cases, B1, B2 and E1, recorded only; and ADR 0009's release workflow, rehearsed.
