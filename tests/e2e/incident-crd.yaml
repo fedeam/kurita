@@ -1,5 +1,5 @@
-# The Incident CustomResourceDefinition as the sibling project's chart renders it at commit
-# d048b40efba4050c52d63d958076dfa2f294e13b (helm template, rbac.scope=cluster, incidents.enabled=true).
+# The Incident CustomResourceDefinition as the sibling project's chart renders it at v0.7.0, commit
+# fef1e3a52f7dca3b191ba1406cf5fca2451c86eb (helm template, rbac.scope=cluster, incidents.enabled=true).
 ---
 # Source: kausa/templates/incident-crd.yaml
 apiVersion: apiextensions.k8s.io/v1
@@ -9,9 +9,9 @@ metadata:
   labels:
     app.kubernetes.io/name: kausa
     app.kubernetes.io/instance: kausa
-    app.kubernetes.io/version: "0.6.3"
+    app.kubernetes.io/version: "0.7.0"
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: kausa-0.6.3
+    helm.sh/chart: kausa-0.7.0
 spec:
   group: kausa.fedeam.com
   scope: Namespaced
