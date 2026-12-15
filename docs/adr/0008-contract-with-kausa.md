@@ -1313,3 +1313,10 @@ and kurita's in [Measurement of v0.1 in kind and on three Raspberry Pi
   1.1 s of when it was due, a bound read from its log line, and restart 2's sweep found 500 and
   deleted none; in kurita's, the sweep deleted 500 1.177 s after it was due, and kurita created
   500 Remediations with no relist or watch restart.
+
+Update 2026-12-15: the minimum Kubernetes is now 1.33 (the chart's `kubeVersion`, `>=1.33.0-0`):
+kube 5 needs `k8s-openapi` 0.29, which has no feature older than `v1_33`, and Kubernetes 1.32 is
+past its end of support upstream. Bar 7 above held on k3s v1.32.0, then the oldest the chart
+allowed, and on kind's Kubernetes v1.36.4; it was not run again on 1.33. That both
+CustomResourceDefinitions are accepted within the CEL cost budget on 1.33 is a hypothesis,
+not measured.

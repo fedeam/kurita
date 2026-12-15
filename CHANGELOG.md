@@ -194,6 +194,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The minimum Kubernetes is now 1.33, with `kube` 5.3.0 and `k8s-openapi` 0.29.0 (`v1_33`).
 - `kube` gets its `rustls-tls` and `ring` features, as kausa's, so a client can reach an API
   server over HTTPS: rustls with ring, no OpenSSL and no aws-lc (`tests/dependencies.rs` checks
   `Cargo.lock`). 38 crates enter the lock; `deny.toml` allows `ISC` and `CDLA-Permissive-2.0`

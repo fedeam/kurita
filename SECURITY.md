@@ -54,8 +54,8 @@ surface today is the build and the supply chain:
   `signal`, for the timeouts, the metrics endpoint, the leader election's race against its
   deadline, and the loop's one-thread runtime, its `select!` and its SIGTERM and SIGINT; kube
   already enabled `rt` and `signal`, so `Cargo.lock` did not change), `http`,
-  `http-body`, `serde` and `serde_json` (also the record's and the Incident's JSON values), at the
-  versions kausa uses; 169 crates besides kurita in `Cargo.lock` (its `[[package]]` entries), the
+  `http-body`, `serde` and `serde_json` (also the record's and the Incident's JSON values); 156
+  crates besides kurita in `Cargo.lock` (its `[[package]]` entries), the
   test-only ones and the other platforms' included (`cap`, the memory test's heap counter, and
   the Windows and Android crates of the platform verifier among them). `deny.toml` admits crates
   only from crates.io, with permissive licenses (`ISC`, `BSD-3-Clause`, `Unicode-3.0` and

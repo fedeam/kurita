@@ -11,7 +11,7 @@ in `image.repository`. The chart renders with `helm template`; it is in the repo
 permissions and its record can be reviewed and tested before kurita runs.
 
 `rbac.scope` has no default: set it on every install and upgrade, to `cluster`, or to `namespaced`
-with `rbac.namespaces`. The chart requires Kubernetes 1.32 or later (`kubeVersion: ">=1.32.0-0"`),
+with `rbac.namespaces`. The chart requires Kubernetes 1.33 or later (`kubeVersion: ">=1.33.0-0"`),
 so `helm template` without a cluster needs `--kube-version`: Helm's default version can be older.
 
 ```sh
