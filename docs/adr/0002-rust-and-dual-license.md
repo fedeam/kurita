@@ -64,3 +64,9 @@ most of them the platform verifier's crates for other systems. `deny.toml` allow
 permissive licenses for them, the same entries as kausa's: `ISC` for `ring`, `rustls-webpki` and
 `untrusted`, and `CDLA-Permissive-2.0` for the root certificates of `webpki-root-certs`;
 `BSD-3-Clause` also covers `subtle`. Distributing kurita under `MIT OR Apache-2.0` does not change.
+
+Update 2026-12-15: `kube` is 5.3.0 and `k8s-openapi` 0.29.0, with its `v1_33` feature in place of
+`v1_32`. kube 5 needs `k8s-openapi` 0.29, which has no feature older than `v1_33`, and Kubernetes
+1.32 is past its end of support upstream. The feature is the oldest Kubernetes kurita supports, so
+the minimum is now 1.33 (the chart's `kubeVersion`, `>=1.33.0-0`). No source change; `deny.toml`
+does not change.
