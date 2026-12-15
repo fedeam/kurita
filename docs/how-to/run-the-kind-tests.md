@@ -236,7 +236,7 @@ What it checks, in order:
    naming kausa's next Incident, and one naming an Incident kausa never created; then kurita
    starts again. The check records what kausa sent and counted and what kurita did with the claim
    taken first, and decides nothing about it (0008's trust statement).
-9. **The closing:** kausa's `closed` message about `pull`, waited for until 1200 s after the fix on
+9. **The closing:** kausa's `closed` message about `pull`, waited for until 1800 s after the fix on
    the host's clock (the closings seen on a loaded host came up to 1,113 s after), with
    the keys of 0029 point 4 only, `stopped-observing` on the `state` basis, `closed.at` more than
    330 s after `closed.last_seen`, the last signal at most 6 s before the fix, `pods_now` `1`, and

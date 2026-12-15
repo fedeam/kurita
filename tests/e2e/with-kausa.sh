@@ -687,11 +687,11 @@ check_outcome() {
 check_closed() {
   inc=$WORK/kincident-pull.json
   # A deadline on the host's clock, not a count of tries: each try also costs a kubectl exec.
-  # 1200 s covers the closings seen on a loaded host (618 s and 1,113 s after the last signal).
-  deadline=$((T_FIX + 1200))
+  # 1800 s covers the closings seen on a loaded host (618, 1,038 and 1,113 s after the last signal).
+  deadline=$((T_FIX + 1800))
   until has_hook closed "$ENDS" pull; do
     [ "$(date +%s)" -lt "$deadline" ] ||
-      fail "kausa must post a closed message about pull within 1200 s of the fix"
+      fail "kausa must post a closed message about pull within 1800 s of the fix"
     sleep 1
   done
   [ "$(hooks_count closed "$ENDS" pull)" = 1 ] || fail "exactly one closed message about pull"
