@@ -229,14 +229,17 @@ after each sync, is linux/arm64.
   the image; while the repository is private its arm64 jobs are skipped. Gitea Actions
   (linux/arm64) checks `main` after each sync and once a week. Both run
   `docker build --target ci .`. The `e2e` workflow (`.github/workflows/e2e.yml`) runs the kind
-  tests in both scopes, started by hand only (`workflow_dispatch`); nothing requires it. There is
-  no fuzzing or release workflow yet.
+  tests in both scopes, started by hand only (`workflow_dispatch`); nothing requires it. The
+  `Release` workflow (`.github/workflows/release.yml`, [0009](docs/adr/0009-releases.md))
+  publishes a tag and rehearses on pull requests that touch it, the `Dockerfile`, the chart or
+  `Cargo.toml`; only its `publish` job's `if` lets a run push, sign or attest. There is no
+  fuzzing yet.
 - **Dependency updates** come from Dependabot on GitHub (`.github/dependabot.yml`), which moves
   the `rust` image and `rust-toolchain.toml` together. The tools pinned by `ARG` in the
-  `Dockerfile` and the digest of the distroless image of its `runtime` target are bumped by
-  hand. A Dependabot title can pass the 64 characters of the `pr title` check: the person who
-  merges shortens the title on GitHub before merging, and the check runs again on the edit. The
-  bot is not exempted from the check.
+  `Dockerfile`, the tools the release workflow downloads and the digest of the distroless image
+  of its `runtime` target are bumped by hand. A Dependabot title can pass the 64 characters of
+  the `pr title` check: the person who merges shortens the title on GitHub before merging, and the
+  check runs again on the edit. The bot is not exempted from the check.
 
 ## README badges
 
