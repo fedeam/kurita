@@ -138,3 +138,6 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   tests in kind with what they saw.
 - [2026-11-30 — The measurement harness](journal/2026-11-30-measurement-harness.md): the scripts
   that measure kurita for 0008's bars, what ran in kind and what did not.
+- [2026-12-15 — v0.1's decider against the labelled
+  cases](journal/2026-12-15-v0.1-against-the-cases.md): the run of the shipped decider against
+  the 104 cases, B1, B2 and E1, recorded only.
