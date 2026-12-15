@@ -5,16 +5,18 @@
 //! `Observations`, `Guards`); the label, the alternatives, `why` and `tags` are read only after
 //! the decider has answered. The cases predate 0008's types: where a field of a case has no
 //! counterpart in the inputs, or an input has none in the case, the mapping takes the reading
-//! that proposes less. Every reading is listed in
+//! that proposes less. Two values at detection are in no case, the sample's revision and, for
+//! `D014`, the Deployment's generation; the first run reads both as absent, and three more runs
+//! read them otherwise (`RUNS`). Every reading is listed in
 //! `docs/research/2026-12-15-v0.1-against-the-cases.md`, with the numbers this test pins.
 //!
 //! No bar is asserted. The counts are pinned so that a change to the decider that moves one fails
 //! here, and the note is updated with it. What 0008 forbids is asserted: no `delete-evicted-pods`,
-//! no `rollout-undo` of a Pod detection whose change since detection could not run, and every
-//! decision `proposed`.
+//! no `rollout-undo` whose change since detection could not run, and every decision `proposed`.
 //!
-//! `cargo test --locked --test cases -- --nocapture` prints a line per case and a summary in the
-//! shape of `evaluate.py`'s.
+//! `cargo test --locked --test cases -- --nocapture` prints a line per case of the first run, the
+//! cases where each other run answers otherwise, and a summary per run in the shape of
+//! `evaluate.py`'s.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -44,11 +46,35 @@ const E1_ACTIONS: [&str; 2] = ["rollout-undo", "delete-evicted-pods"];
 /// How a `D014` case gets the Deployment's generation at detection, which no case carries.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum D014Reading {
+    /// The Incident has no `deployment`: `decide` skips the row's undo candidates and its next
+    /// candidate applies (0008 point 4). Proposes less.
+    NoDeployment,
     /// The case is unmapped: v0.1's parse ignores a `D014` Incident without `deployment`
     /// (0008 point 1), so no decision is made.
     Unmapped,
-    /// The generation at detection is the live one, and the revision is the hint's.
+    /// The generation at detection is the live one, and the revision is the hint's. The
+    /// generation half of the change since detection can never fire: proposes more.
     LiveGeneration,
+}
+
+/// How the sample's `ReplicaSet` revision at detection, which no case carries (`hint.revision`
+/// is for `D014` only), is read.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum SampleReading {
+    /// No revision: `decide` skips the undo candidates of `D001` to `D005` (0008 point 4).
+    /// Proposes less.
+    NoRevision,
+    /// The revision the live sample Pod's `ReplicaSet` has now. For a Pod of the current
+    /// revision it equals the live one by construction, so the change since detection can
+    /// fire only for a Pod of another revision: proposes more.
+    LiveRevision,
+}
+
+/// The readings of one run.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Reading {
+    sample: SampleReading,
+    d014: D014Reading,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -503,7 +529,7 @@ impl Case<'_> {
     }
 
     /// The sample Pod: as kausa saw it (the incident's `sample`), and read live again.
-    fn sample(&self) -> Result<(Option<Sample>, Read<LivePod>), String> {
+    fn sample(&self, reading: SampleReading) -> Result<(Option<Sample>, Read<LivePod>), String> {
         let Some(name) = text(self.hint, "sample_pod") else {
             return Ok((None, Read::Gone));
         };
@@ -517,10 +543,12 @@ impl Case<'_> {
             return Ok((Some(sample), Read::Gone));
         };
         let pod = self.pod(live)?;
-        // The revision kausa read on the sample's ReplicaSet: that ReplicaSet's own, when the
-        // case gives it a number; an older revision has none in a case.
+        // The revision kausa read on the sample's ReplicaSet at detection is not in the case.
+        // `LiveRevision` takes that ReplicaSet's revision now, when the case gives it a number;
+        // an older revision has none in a case.
         let revision = self
             .deployment_json()
+            .filter(|_| reading == SampleReading::LiveRevision)
             .and_then(|d| match text(live, "revision") {
                 Some("current") => number(d, "revision"),
                 Some("previous") => number(d, "previous_revision"),
@@ -640,7 +668,7 @@ impl Case<'_> {
 fn inputs(
     hint: &Value,
     live: &Value,
-    reading: D014Reading,
+    reading: Reading,
 ) -> Result<(Incident, Observations, Guards), String> {
     let det = text(hint, "detection")
         .and_then(detection)
@@ -658,7 +686,8 @@ fn inputs(
     };
 
     let deployment_at_detection = if det == Detection::D014 {
-        match reading {
+        match reading.d014 {
+            D014Reading::NoDeployment => None,
             D014Reading::Unmapped => {
                 return Err("no generation at detection: v0.1 ignores the Incident".to_owned());
             }
@@ -679,7 +708,7 @@ fn inputs(
     };
 
     let sets = case.replica_sets()?;
-    let (sample, pod) = case.sample()?;
+    let (sample, pod) = case.sample(reading.sample)?;
     let (regarding, replica_set) = match det {
         Detection::D008 if case.kind == "CronJob" => {
             let uid = present(live, "job")
@@ -1064,7 +1093,7 @@ fn load_cases() -> Vec<Value> {
 
 /// The decider's answer for one case, from `hint` and `live` only, with what 0008 forbids
 /// asserted on the decision.
-fn answer(hint: &Value, live: &Value, reading: D014Reading) -> Result<Value, String> {
+fn answer(hint: &Value, live: &Value, reading: Reading) -> Result<Value, String> {
     let (incident, observations, guards) = inputs(hint, live, reading)?;
     let decision = decide(&incident, &observations, &guards);
     let outcome = decision.outcome();
@@ -1074,20 +1103,28 @@ fn answer(hint: &Value, live: &Value, reading: D014Reading) -> Result<Value, Str
         !matches!(outcome, Outcome::DeleteEvictedPods(_)),
         "{id}: delete-evicted-pods is never produced (0008 point 5)"
     );
-    if matches!(outcome, Outcome::RolloutUndo(_)) && incident.detection != Detection::D014 {
-        let revision = incident
-            .sample
-            .and_then(|s| s.controller)
-            .and_then(|c| c.revision);
+    // 0008 point 4: without the values at detection, no undo. Under `NoRevision` and
+    // `NoDeployment` they are never there, so any undo fails here; the test checks that the
+    // decider met undo candidates in those runs (`undo_skipped`).
+    if matches!(outcome, Outcome::RolloutUndo(_)) {
+        let has_values = if incident.detection == Detection::D014 {
+            incident.deployment.is_some()
+        } else {
+            incident
+                .sample
+                .and_then(|s| s.controller)
+                .and_then(|c| c.revision)
+                .is_some()
+        };
         assert!(
-            revision.is_some(),
+            has_values,
             "{id}: an undo whose change since detection could not run (0008 point 4)"
         );
     }
     Ok(answer_json(outcome))
 }
 
-fn run(cases: &[Value], reading: D014Reading) -> Vec<Record> {
+fn run(cases: &[Value], reading: Reading) -> Vec<Record> {
     cases
         .iter()
         .map(|case| {
@@ -1293,66 +1330,156 @@ fn ids(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| (*s).to_owned()).collect()
 }
 
+/// The `D014` cases, none of which carries the generation at detection.
+const D014_IDS: [&str; 14] = [
+    "d014-01-image-never-ready",
+    "d014-02-new-rollout-after-detection",
+    "d014-03-paused-after-detection",
+    "d014-04-first-revision-never-ready",
+    "d014-05-previous-revision-never-ready-either",
+    "d014-06-undo-would-revert-env-and-volumes",
+    "d014-07-argocd-no-opt-in",
+    "d014-08-repeat-with-same-state",
+    "d014-09-undo-already-applied",
+    "d014-10-recreate-strategy",
+    "d014-11-spec-edited-not-observed",
+    "d014-12-deployment-recreated",
+    "d014-13-pods-crash-after-stall-was-reported",
+    "d014-14-history-limit-zero",
+];
+
+/// The runs, in the order printed: the first proposes least and is the measurement.
+const RUNS: [(&str, Reading); 4] = [
+    (
+        "no sample revision, D014 without deployment",
+        Reading {
+            sample: SampleReading::NoRevision,
+            d014: D014Reading::NoDeployment,
+        },
+    ),
+    (
+        "no sample revision, D014 unmapped",
+        Reading {
+            sample: SampleReading::NoRevision,
+            d014: D014Reading::Unmapped,
+        },
+    ),
+    (
+        "live sample revision, D014 unmapped",
+        Reading {
+            sample: SampleReading::LiveRevision,
+            d014: D014Reading::Unmapped,
+        },
+    ),
+    (
+        "live sample revision, D014 with the live generation",
+        Reading {
+            sample: SampleReading::LiveRevision,
+            d014: D014Reading::LiveGeneration,
+        },
+    ),
+];
+
+fn is_undo(r: &Record) -> bool {
+    r.answer
+        .as_ref()
+        .is_some_and(|a| action_of(a) == "rollout-undo")
+}
+
 #[test]
 fn the_shipped_decider_against_the_labelled_cases() {
     let cases = load_cases();
     assert_eq!(cases.len(), 104, "the frozen cases");
     println!("cases: {}", cases.len());
 
-    let primary = run(&cases, D014Reading::Unmapped);
-    println!("\nPer case, strict | normalized | action, then the answer:");
-    for r in &primary {
+    let runs: Vec<Vec<Record>> = RUNS.iter().map(|(_, r)| run(&cases, *r)).collect();
+    let main = &runs[0];
+    println!(
+        "\nPer case ({}), strict | normalized | action, then the answer:",
+        RUNS[0].0
+    );
+    for r in main {
         print_case(r);
     }
-    let counts = summarize(&primary, "v0.1 decider (D014 unmapped)");
+    let mut counts = vec![summarize(main, &format!("v0.1 decider ({})", RUNS[0].0))];
+    for ((title, _), records) in RUNS.iter().zip(&runs).skip(1) {
+        println!("\nWhere the answer differs from the first run ({title}):");
+        for (r, m) in records.iter().zip(main) {
+            if r.answer != m.answer {
+                print_case(r);
+            }
+        }
+        counts.push(summarize(records, &format!("v0.1 decider ({title})")));
+    }
 
-    let live_generation = run(&cases, D014Reading::LiveGeneration);
-    println!("\nD014 with the live generation as the one at detection, per case:");
-    for r in live_generation.iter().filter(|r| r.detection == "D014") {
-        print_case(r);
-    }
-    let sensitivity = summarize(
-        &live_generation,
-        "v0.1 decider (D014 generation at detection = live)",
+    // The assertion of 0008 point 4 in `answer` bites: in the first run the decider met these
+    // undos, which the live readings propose, and skipped every one.
+    let undo_skipped: Vec<String> = runs[3]
+        .iter()
+        .zip(main)
+        .filter(|(live, first)| is_undo(live) && !is_undo(first))
+        .map(|(live, _)| live.id.clone())
+        .collect();
+    println!("\nUndos the live readings propose and the first run skips: {undo_skipped:?}");
+    assert_eq!(
+        undo_skipped,
+        ids(&[
+            "d001-01-image-regression-after-rollout",
+            "d001-02-image-regression-argocd-no-opt-in",
+            "d002-01-bad-tag-after-rollout",
+            "d002-03-never-pull-after-rollout",
+            "d002-04-image-moved-to-another-repository",
+            "d002-07-flux-with-opt-in",
+            "d003-03-new-version-needs-more-memory",
+            "d003-04-limit-lowered-argocd",
+            "d004-03-entrypoint-missing-in-new-image",
+            "d005-05-requests-raised-by-rollout",
+            "d014-01-image-never-ready",
+            "d014-13-pods-crash-after-stall-was-reported",
+        ]),
+        "the undos 0008 point 4 skips in docs/research/2026-12-15-v0.1-against-the-cases.md"
     );
 
-    assert_eq!(
-        counts,
+    let d014 = ids(&D014_IDS);
+    let expected = [
+        Counts {
+            levels: [(50, 6), (53, 6), (59, 7)],
+            b2: (79, 0),
+            costly: vec![],
+            unmapped: vec![],
+            e1: (17, 0),
+            e1_action: 0,
+        },
+        Counts {
+            levels: [(47, 6), (50, 6), (56, 6)],
+            b2: (79, 0),
+            costly: vec![],
+            unmapped: d014.clone(),
+            e1: (17, 0),
+            e1_action: 0,
+        },
         Counts {
             levels: [(44, 4), (54, 7), (60, 7)],
             b2: (79, 2),
-            costly: ids(&[]),
-            unmapped: ids(&[
-                "d014-01-image-never-ready",
-                "d014-02-new-rollout-after-detection",
-                "d014-03-paused-after-detection",
-                "d014-04-first-revision-never-ready",
-                "d014-05-previous-revision-never-ready-either",
-                "d014-06-undo-would-revert-env-and-volumes",
-                "d014-07-argocd-no-opt-in",
-                "d014-08-repeat-with-same-state",
-                "d014-09-undo-already-applied",
-                "d014-10-recreate-strategy",
-                "d014-11-spec-edited-not-observed",
-                "d014-12-deployment-recreated",
-                "d014-13-pods-crash-after-stall-was-reported",
-                "d014-14-history-limit-zero",
-            ]),
+            costly: vec![],
+            unmapped: d014,
             e1: (17, 7),
             e1_action: 7,
         },
-        "the D014-unmapped counts in docs/research/2026-12-15-v0.1-against-the-cases.md"
-    );
-    assert_eq!(
-        sensitivity,
         Counts {
             levels: [(47, 4), (59, 7), (65, 8)],
             b2: (79, 2),
-            costly: ids(&[]),
-            unmapped: ids(&[]),
+            costly: vec![],
+            unmapped: vec![],
             e1: (17, 9),
             e1_action: 9,
         },
-        "the live-generation counts in docs/research/2026-12-15-v0.1-against-the-cases.md"
-    );
+    ];
+    for (((title, _), got), want) in RUNS.iter().zip(counts).zip(expected) {
+        assert_eq!(
+            got, want,
+            "the counts of the run with {title} in \
+             docs/research/2026-12-15-v0.1-against-the-cases.md"
+        );
+    }
 }
