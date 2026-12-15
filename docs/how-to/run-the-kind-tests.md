@@ -236,10 +236,10 @@ What it checks, in order:
    naming kausa's next Incident, and one naming an Incident kausa never created; then kurita
    starts again. The check records what kausa sent and counted and what kurita did with the claim
    taken first, and decides nothing about it (0008's trust statement).
-9. **The closing:** kausa's `closed` message about `pull`, waited for until 420 s after the fix
-   (at least 30 s, when the check starts later), with the keys of 0029 point 4 only,
-   `stopped-observing` on the `state` basis, `closed.at` more than 330 s after
-   `closed.last_seen`, the last signal at most 6 s before the fix, `pods_now` `1`, and
+9. **The closing:** kausa's `closed` message about `pull`, waited for until 1200 s after the fix on
+   the host's clock (the closings seen on a loaded host came up to 1,113 s after), with
+   the keys of 0029 point 4 only, `stopped-observing` on the `state` basis, `closed.at` more than
+   330 s after `closed.last_seen`, the last signal at most 6 s before the fix, `pods_now` `1`, and
    `remediation` `recorded` `yes` with the record's action and time. 0029's "at most 335 s"
    assumes ticks 5 s apart, and a late tick moves the closing as late, so the gap is printed and
    not bounded above. kausa's counters of ends and of end messages are printed too.

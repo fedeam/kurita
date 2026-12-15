@@ -686,17 +686,22 @@ check_outcome() {
 # above.
 check_closed() {
   inc=$WORK/kincident-pull.json
-  limit=$((T_FIX + 420 - $(date +%s)))
-  [ "$limit" -ge 30 ] || limit=30
-  wait_for "$limit" has_hook closed "$ENDS" pull ||
-    fail "kausa must post a closed message about pull within 420 s of the fix"
+  # A deadline on the host's clock, not a count of tries: each try also costs a kubectl exec.
+  # 1200 s covers the closings seen on a loaded host (618 s and 1,113 s after the last signal).
+  deadline=$((T_FIX + 1200))
+  until has_hook closed "$ENDS" pull; do
+    [ "$(date +%s)" -lt "$deadline" ] ||
+      fail "kausa must post a closed message about pull within 1200 s of the fix"
+    sleep 1
+  done
   [ "$(hooks_count closed "$ENDS" pull)" = 1 ] || fail "exactly one closed message about pull"
   hooks_of closed "$ENDS" pull > "$WORK/closed-pull.json"
   # The host's lead over the cluster's clock again, as at the fix (check_outcome).
   t_now=$(date +%s)
   k -n "$ENDS" annotate deployment pull --field-manager=kurita-e2e-clock --overwrite \
     "kurita-e2e/clock=$t_now" > /dev/null
-  step=$((t_now - $(written_at kurita-e2e-clock) - (T_FIX - FIXED)))
+  clock=$(written_at kurita-e2e-clock) || fail "no time of the clock's annotation on pull"
+  step=$((t_now - clock - (T_FIX - FIXED)))
   [ "${step#-}" -le 15 ] ||
     fail "the cluster's clock stepped $((-step)) s against the host's between the fix and the" \
       "closing: kausa's times are not comparable; run again on a host less loaded"
