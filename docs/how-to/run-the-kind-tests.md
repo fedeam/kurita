@@ -188,10 +188,16 @@ What it installs, in a kind cluster `kurita-e2e-kausa-<scope>` it creates and de
   `kausa-notify`, never to the output.
 - **kausa,** from `charts/kausa` of the checkout, release `kausa` in `kurita-e2e-kausa`, in the
   run's `rbac.scope` (namespaced over the namespaces kurita watches), with
-  `incidents.enabled`, `incidents.reportRemediations`, json notifications to the receiver and
-  `settleSeconds=10`. The Incident resource comes from kausa's chart: `tests/e2e/incident-crd.yaml`
-  is not applied.
+  `incidents.enabled`, `incidents.reportRemediations`, `incidents.reportEnd` (kausa's ADR 0029:
+  the `closed` and `outcome` messages; the outcome window stays at its default, 60 minutes), json
+  notifications to the receiver and `settleSeconds=10`. The Incident resource comes from kausa's
+  chart: `tests/e2e/incident-crd.yaml` is not applied. `bar10` installs kausa without
+  `incidents.reportEnd`.
 - **kurita,** as in `run.sh`, with one replica.
+- **The Deployment `pull`,** in `kurita-e2e-ends`, right after kausa's install: one Pod whose
+  image no node holds, under `imagePullPolicy: Never`, so its container waits in
+  `ErrImageNeverPull` (kausa's `D002`). The image's host is under `.example`, so nothing is ever
+  pulled. It is replaced with no surge, so a change of its template leaves no old Pod.
 
 What it checks, in order:
 
@@ -215,12 +221,36 @@ What it checks, in order:
    and time are the record's, and whose result is `proposed`.
 6. **The same failure again:** the Pod replaced and crash-looping again within kausa's window:
    no second Incident, Remediation, Event, `remediation` or `detected` message.
-7. **A Remediation by hand:** the scenario's own service account, bound to `edit` in the
-   workload's namespace, cannot create a Remediation. Given `create` on `remediations` there
-   too, with kurita stopped, it writes a `needs-human` record naming kausa's next Incident, and
-   one naming an Incident kausa never created; then kurita starts again. The check records what
-   kausa sent and counted and what kurita did with the claim taken first, and decides nothing
-   about it (0008's trust statement).
+7. **The outcome:** kausa's `D002` Incident about `pull`; kurita's Remediation naming it,
+   `set-image-pull-policy`, the row's proposal when the Deployment has a single revision; kausa's
+   `remediation` message. Then the script makes the change by hand, as an operator acting on the
+   proposal would, since kurita executes nothing: the container's policy set to `IfNotPresent`.
+   kausa's `outcome` message must come within 120 s of it, with the keys of 0029 point 4 only, the
+   record's action and time, `result_of_record` `proposed`, the condition `pull-policy-not-never`,
+   a window of the chart's 60 minutes, and a result among the five; it must be `observed`, at or
+   after the change. kausa ends the check at the first tick its condition holds, so no 20-minute
+   wait is needed. Then the failure is fixed: the image set to one the node holds, and rolled out.
+8. **A Remediation by hand,** during the 330 s before the closing: the scenario's own service
+   account, bound to `edit` in the workload's namespace, cannot create a Remediation. Given
+   `create` on `remediations` there too, with kurita stopped, it writes a `needs-human` record
+   naming kausa's next Incident, and one naming an Incident kausa never created; then kurita
+   starts again. The check records what kausa sent and counted and what kurita did with the claim
+   taken first, and decides nothing about it (0008's trust statement).
+9. **The closing:** kausa's `closed` message about `pull`, waited for until 1800 s after the fix on
+   the host's clock (the closings seen on a loaded host came up to 1,113 s after), with
+   the keys of 0029 point 4 only, `stopped-observing` on the `state` basis, `closed.at` more than
+   330 s after `closed.last_seen`, the last signal at most 6 s before the fix, `pods_now` `1`, and
+   `remediation` `recorded` `yes` with the record's action and time. 0029's "at most 335 s"
+   assumes ticks 5 s apart, and a late tick moves the closing as late, so the gap is printed and
+   not bounded above. kausa's counters of ends and of end messages are printed too.
+
+kausa's times in 7 and 9 are compared with the API server's own record of each change by hand,
+the time of its field manager's entry in the Deployment's `managedFields`, never with the host's
+clock: on a loaded host the clock of Docker's VM, which kind's nodes share, drifted from the
+host's by up to 1,036 s and then stepped back. The host's lead over the cluster's clock is taken
+at the policy's change, at the fix and at the closing; if it moves by more than 15 s, kausa's
+times are not comparable and the run fails by name (see [If something
+fails](#if-something-fails)).
 
 `tests/e2e/with-kausa.sh bar10 [--jobs N] [--interval S]` is 0008's bar 10 (kausa's ADR 0028's
 bar 8), cluster scope only, in a cluster `kurita-e2e-kausa-bar10`: Jobs that fail at once with
@@ -262,6 +292,32 @@ checks taking 189 to 203 s after the cluster. The times are kind's:
   never created was counted as ignored, `incident-unknown`, and sent nothing. kurita, started
   again, skipped the Incident as `claimed`, sent no create for it and wrote no Event.
 
+### Seen on 2026-12-14 with kausa v0.7.0
+
+kausa's release v0.7.0, tag `v0.7.0` at commit `fef1e3a52f7dca3b191ba1406cf5fca2451c86eb`, its
+image loaded into kind; kind node image `kindest/node:v1.36.4`, on an arm64 Mac shared with other
+heavy work, its load average between 11 and 31. Both scopes passed at `cc78839`'s script: the
+cluster scope in 788 s, its checks 758 s after the cluster, and the namespaced scope in 3,000 s,
+its checks 2,907 s after the cluster: with the load near 15, 13 minutes of checks; near 30, 48.
+At least 330 s of them is the closing's wait after the fix, which the checks of the record by
+hand overlap. The times are kind's:
+
+- **The schema** of kausa's chart equals `tests/e2e/incident-crd.yaml`'s.
+- **The scenario:** kausa's Incident 20 s after the Deployment's create in the cluster scope and
+  631 s in the namespaced one; kurita's Remediation, `inspect` `previous-logs`, and its `Proposed`
+  Event within 1 s of it.
+- **The outcome:** kausa's `D002` Incident 13 to 19 s after `pull`'s create, kurita's
+  `set-image-pull-policy` within 1 s; kausa's `outcome` message 2 s after the policy's change, the
+  record's action, `pull-policy-not-never`, a window of 60 minutes, `observed`, ended 1 s after the
+  change.
+- **The closing:** `stopped-observing` on the `state` basis, `pods_now` `1`, `recorded` `yes`
+  with the record's action and time, the last signal 1 s before the fix; `closed.at` 618 s after
+  it in the cluster scope and 1,113 s in the namespaced one, past 0029's 335 s for ticks on time,
+  with no step of the cluster's clock seen. An earlier run of the cluster scope closed after
+  333 s, and one after 347 s.
+- **By hand:** as on 2026-11-30, except that kurita, started again, took the lease after 471 s in
+  the cluster scope.
+
 ## If something fails
 
 - **`a kind cluster named kurita-e2e-<scope> exists`** → a run was killed before its cleanup,
@@ -278,5 +334,8 @@ checks taking 189 to 203 s after the cluster. The times are kind's:
   checkout carries another Incident schema than `tests/e2e/incident-crd.yaml` → compare the
   paths printed above the line with kurita's bounds in [Reading
   incidents](../reference/reading-incidents.md) before changing either.
+- **`FAIL: the cluster's clock stepped N s against the host's`** → Docker's VM stepped its clock
+  during the checks with kausa, which happens on a host under heavy load → run again when the
+  host is less loaded; nothing in kurita or kausa is at fault.
 - **`kind create cluster` fails on the audit flags** → the node image's kubeadm does not take the
   `extraArgs` list form of `v1beta4` → use the pinned node image.

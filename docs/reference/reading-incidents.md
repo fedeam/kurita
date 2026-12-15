@@ -1,6 +1,6 @@
 # Reading incidents
 
-How kurita reads one of kausa's Incidents, as of 2026-12-07: which fields it takes, the bound of
+How kurita reads one of kausa's Incidents, as of 2026-12-14: which fields it takes, the bound of
 each and where the bound comes from, the rules across fields, the name rule, why an Incident is
 ignored, and the names of the counters and the log. The design is [0008. Read kausa's incidents
 from an immutable Incident that only kausa writes, and record every outcome in an immutable
@@ -15,7 +15,8 @@ watches nothing, logs nothing and counts nothing; the loop counts and logs
 ([The loop](loop.md#metrics-per-event)). No release has shipped it yet. The parse was
 checked against the text of kausa's ADR 0028 and kausa's code at commit `25e048d`; its bounds were
 compared again with kausa's schema file and code at `62cfcce`, and it took the Incidents a kausa
-of that commit wrote in kind ("Seen with kausa", below).
+of that commit wrote in kind ("Seen with kausa", below). kausa's release v0.7.0 (`fef1e3a`)
+carries the same schema file and fact reasons, and kurita took its Incidents in kind too.
 
 Cited lines are of `docs/adr/0008-contract-with-kausa.md` in this repository and of kausa's
 `docs/adr/0028-incident-resource-and-remediation-report.md` at `dcd209a`, where 0028 is accepted.
@@ -281,14 +282,28 @@ kind](../how-to/run-the-kind-tests.md#with-kausa)), in both of kurita's scopes:
 - **The fact reasons.** kausa's list at `62cfcce` (`src/fact.rs:28-68`) has the 32 reasons of
   `FACT_REASONS`, in the same order; `the_fact_reasons_copied_from_kausa` pins them.
 
+On 2026-12-14, kausa's release v0.7.0, tag `v0.7.0` at commit
+`fef1e3a52f7dca3b191ba1406cf5fca2451c86eb`, its published image, installed the same way with
+`incidents.reportEnd=true` too, in both of kurita's scopes:
+
+- **The schema.** `charts/kausa/files/incident-schema.json` and `src/fact.rs` are the same files
+  as at `62cfcce`, so each bound, rule and reason above holds as it is. The Incident resource
+  kausa's chart renders differs from the render at `d048b40` only in its version labels;
+  `tests/e2e/incident-crd.yaml` was updated to it.
+- **kausa's Incidents.** kurita took a `D001` Incident as before, and a `D002` Incident of a
+  Deployment whose container waits in `ErrImageNeverPull`: it proposed `set-image-pull-policy`,
+  the decision row's proposal for a Deployment with a single revision. kausa's end report
+  (its ADR 0029) reads kurita's Remediation as it is: its `outcome` and `closed` messages carry
+  the record's action and `proposedAt`.
+
 ## Not verified
 
-- **Against every detection.** kausa's Incidents were seen for `D001` and, in bar 10 of the
-  2026-11-30 measurement, for `D008`, of which kurita decided 500
-  ([Bar 10 in full](../research/2026-11-30-v0.1-measurement.md#bar-10-in-full)); the other
-  detections and a `deployment` were not written by kausa in a test cluster, and no run checked
-  the rules R2 to R9 one by one.
-- **A reason kausa adds after `62cfcce`** is `vocabulary` here until `FACT_REASONS` is updated;
-  the test that pins it fails only when kurita's copy changes.
+- **Against every detection.** kausa's Incidents were seen for `D001`, for `D002` on 2026-12-14,
+  and, in bar 10 of the 2026-11-30 measurement, for `D008`, of which kurita decided 500 ([Bar 10 in
+  full](../research/2026-11-30-v0.1-measurement.md#bar-10-in-full)); the other detections and a
+  `deployment` were not written by kausa in a test cluster, and no run checked the rules R2 to R9
+  one by one.
+- **A reason kausa adds after v0.7.0** (`fef1e3a`, the same list as `62cfcce`) is `vocabulary` here
+  until `FACT_REASONS` is updated; the test that pins it fails only when kurita's copy changes.
 - **How the API server writes integers.** The parse reads JSON integers only; that the API server
   writes `podsSeen`, `exitCode` and the revisions as integers, never as `1.0`, was not checked.
