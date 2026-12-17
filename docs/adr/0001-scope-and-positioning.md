@@ -61,6 +61,16 @@ as a possible decider.
   Robusta or StackStorm ship such a table for some detector was not checked. The survey was
   bounded, so this is an absence in what was read, not proof that none exists.
 
+Update 2026-12-17: the survey repeated before publication
+([2026-12-17 remediation landscape](../research/2026-12-17-remediation-landscape.md)) found one
+project with that combination, created on 2026-09-02 and missed on 2026-11-24:
+[nvsentinel-capi-remediator](https://github.com/petasus-ai/nvsentinel-capi-remediator) reads
+NVSentinel's records and maps each recommended action, with a table it ships, to Replace, Restart
+or Report. It remediates GPU nodes through Cluster API, not workloads, and it executes, dry-run by
+default. KubeResolve ships a table from cause categories to workload actions, but its input is its
+own diagnosis of alerts. Neither takes another tool's workload incidents as its only input. The
+decision stands; the README names both.
+
 ## Alternatives considered
 
 - **Remediate inside kausa.** It would break kausa's ADRs 0001 and 0026, give every kausa install
