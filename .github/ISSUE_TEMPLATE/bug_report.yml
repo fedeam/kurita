@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        As of 2026-12-17 kurita v0.1.0 is released (2026-12-17): it only proposes and applies
+        kurita v0.1.0 was released on 2026-12-17: it only proposes and applies
         nothing. The image is ghcr.io/fedeam/kurita and the chart
         oci://ghcr.io/fedeam/charts/kurita, both signed.
         A bug is in `kurita run`, the chart, the release's image, the build, the CI or the

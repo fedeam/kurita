@@ -77,6 +77,8 @@ kind](how-to/run-the-kind-tests.md) installs the chart in a kind cluster and che
 reads, decides and writes; it needs Docker and kind, and takes minutes. [Run the
 measurements](how-to/run-the-measurements.md) measures kurita for 0008's bars in kind, or on
 another cluster for the modes that allow it, one measurement a run.
+[Install kurita with Helm](how-to/install-with-helm.md) installs the released chart and verifies
+the release.
 [Set up a development environment and run the checks](how-to/develop.md) has the full list and the
 tools; [Command line](reference/command-line.md) lists every argument and exit status.
 

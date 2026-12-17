@@ -9,7 +9,7 @@ where this page and 0008 differ, 0008 holds. Each Incident read goes through the
 The code is a library, `src/source/`, that `kurita run` polls once a term's list gave its ledger
 ([The loop](loop.md#the-order-of-a-term)): it lists and watches only while polled. It counts
 nothing, logs nothing and decides nothing about an Incident's age, the cap or a claimed name: it
-hands closed events to the loop, which counts and logs them. No release has shipped it yet.
+hands closed events to the loop, which counts and logs them. v0.1.0 ships it.
 Nothing here ran against an API server: the tests feed a fake one, a function behind
 the Kubernetes client with no socket.
 

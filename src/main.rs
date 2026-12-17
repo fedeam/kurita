@@ -1,7 +1,7 @@
 //! kurita: a planned companion to kausa that proposes remediations for the Kubernetes incidents
 //! kausa detects.
 //!
-//! Pre-release. The binary prints its version or a short help, or runs `kurita run`, the loop
+//! In development. The binary prints its version or a short help, or runs `kurita run`, the loop
 //! that proposes Remediations for kausa's Incidents and applies nothing ([`kurita::run`]).
 
 use std::ffi::OsString;

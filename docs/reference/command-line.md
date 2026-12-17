@@ -1,7 +1,7 @@
 # Command line
 
 Every argument the `kurita` binary accepts, every exit status it returns and the signals it
-handles, as of 2026-11-28. No release has shipped `kurita run` yet;
+handles, as of 2026-11-28. v0.1.0, released on 2026-12-17, ships `kurita run`;
 [0008](../adr/0008-contract-with-kausa.md) was accepted on 2026-12-07.
 
 ## Usage

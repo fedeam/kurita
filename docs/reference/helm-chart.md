@@ -1,13 +1,14 @@
 # Helm chart
 
 The values of the chart in `charts/kurita`, what each one turns into, the objects it creates and
-the permissions it grants, as of 2026-11-28.
+the permissions it grants, as of 2026-12-17.
 
 **Released as v0.1.0 on 2026-12-17.** The Deployment runs `kurita run` ([Command
 line](command-line.md), [The loop](loop.md)). v0.1.0 publishes the default repository,
 `ghcr.io/fedeam/kurita`, and the chart at `oci://ghcr.io/fedeam/charts/kurita`, both signed
-([0009](../adr/0009-releases.md)). The chart is in the repository so that
-its permissions and its record can be reviewed and checked before kurita runs. It is checked by
+([0009](../adr/0009-releases.md)); [Install kurita with Helm](../how-to/install-with-helm.md)
+installs and verifies them. The chart is in the repository so that its permissions and its
+record can be reviewed and checked with the code. It is checked by
 `helm lint --strict` in both scopes, by `tests/chart/render.sh` and by `tests/chart.rs`, in the
 CI image ([Checks](#checks)), and installed by the end-to-end tests in kind, which are run by
 hand ([Checks](#checks)).

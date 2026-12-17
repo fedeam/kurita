@@ -27,8 +27,9 @@ each on the live objects, decides with the rules table and records a proposal an
 serves its metrics ([The loop](docs/reference/loop.md)). It has run against fake API servers and in
 the kind tests, run by hand; nothing is applied. The chart in `charts/kurita` renders the Deployment
 that runs `kurita run`, its permissions, the Lease and the Remediation's CustomResourceDefinition,
-and CI checks it with no cluster ([Helm chart](docs/reference/helm-chart.md)); only the kind tests
-install it. The release publishes the signed image `ghcr.io/fedeam/kurita` and the chart at
+and CI checks it with no cluster ([Helm chart](docs/reference/helm-chart.md)); the maintainer
+has installed it only in the kind tests. The release publishes the signed image
+`ghcr.io/fedeam/kurita` and the chart at
 `oci://ghcr.io/fedeam/charts/kurita` ([0009](docs/adr/0009-releases.md)); 0008 was accepted on
 2026-12-07.
 The scope and positioning are decided ([0001](docs/adr/0001-scope-and-positioning.md)), and so are

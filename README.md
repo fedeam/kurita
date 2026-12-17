@@ -14,8 +14,9 @@
 > objects, decides with the rules table and records a proposal and its Event, while it serves its
 > metrics. The release publishes a signed image, `ghcr.io/fedeam/kurita`, and the chart in
 > `charts/kurita` at `oci://ghcr.io/fedeam/charts/kurita` ([0009](docs/adr/0009-releases.md)); its
-> release notes carry the commands to install and verify them. Beyond fake API servers, it has run
-> only in the end-to-end tests in kind, run by hand, which install the chart; nothing is applied;
+> release notes and [Install kurita with Helm](docs/how-to/install-with-helm.md) carry the
+> commands to install and verify them. Beyond fake API servers, it has run only in the end-to-end
+> tests in kind, run by hand, which install the chart; nothing is applied;
 > [0008](docs/adr/0008-contract-with-kausa.md) was accepted on 2026-12-07.
 >
 > The `internet: no` badge means kurita is meant to run inside its users' clusters and serve
