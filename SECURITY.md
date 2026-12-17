@@ -13,8 +13,8 @@ No version has been released. Until 1.0, only the latest release will receive se
 ## Reporting a vulnerability
 
 Report it privately through GitHub private vulnerability reporting:
-<https://github.com/fedeam/kurita/security/advisories/new>. It is enabled right after the repository
-goes public, on 2026-12-17.
+<https://github.com/fedeam/kurita/security/advisories/new>. It is enabled since
+2026-12-17.
 
 Do not open a public issue, pull request or discussion for a vulnerability. Include the version
 or commit, a minimal sanitized reproduction (manifests with invented values), what kurita did and
