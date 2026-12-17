@@ -5,7 +5,8 @@ invariants no change may break. What kurita is meant to be, and the starting des
 [Architecture](docs/explanation/architecture.md); the decisions are in [`docs/adr/`](docs/adr/);
 how to work in this repository is in [AGENTS.md](AGENTS.md).
 
-Status as of 2026-11-28: not released. The binary prints its version or a short help, or runs
+Status as of 2026-12-17: v0.1.0 was released on 2026-12-17; it only proposes. The binary
+prints its version or a short help, or runs
 `kurita run`, the loop that wires the library: the leader election on one Lease and, while this
 replica holds it, one term's list of the Remediations, its sweeps, and for each of kausa's Incidents
 the live reads, the decision, the Remediation's create and the `Proposed` Event, one Incident at a
@@ -24,16 +25,17 @@ resource](docs/reference/remediation-resource.md#the-requests)), and the source 
 Incidents, a paged list and a watch into a bounded queue ([The Incident
 source](docs/reference/incident-source.md)). `kurita run` wires them, and the chart in
 `charts/kurita` runs it: CI lints and renders the chart with no cluster, but it is installed
-only by the kind tests, run by hand, and no image is published ([Helm
-chart](docs/reference/helm-chart.md)). No release
-has shipped `kurita run` yet; 0008 was accepted on 2026-12-07.
+only by the kind tests, run by hand ([Helm chart](docs/reference/helm-chart.md)). v0.1.0 ships
+`kurita run`, as the signed image `ghcr.io/fedeam/kurita` and the chart at
+`oci://ghcr.io/fedeam/charts/kurita` ([0009](docs/adr/0009-releases.md)); 0008 was accepted on
+2026-12-07.
 
 ## Codemap
 
 | File | What it does | Change it when |
 |---|---|---|
 | `src/main.rs` | The command line (no argument, `-V`/`--version`, `-h`/`--help`, and `run` with its arguments and `POD_NAME`, read only then, which runs the loop; anything else is a usage error, status `2`), the help with `RUN_HELP`, the write to stdout that treats a closed pipe as success, and the unit tests, among them the one that keeps `LICENSES/` equal to the root license files | A command or option is added or changed ([Command line](docs/reference/command-line.md)) |
-| `src/lib.rs` | The library target that holds the decision core, the parse of Incidents, the live reads, the record, the arguments of `run`, the metrics, the log, the leader election, the requests about the record, the source of Incidents, and the loop of `kurita run` that wires them. No release has wired or shipped these modules yet (ADR 0008 was accepted on 2026-12-07) | A module is added to the library |
+| `src/lib.rs` | The library target that holds the decision core, the parse of Incidents, the live reads, the record, the arguments of `run`, the metrics, the log, the leader election, the requests about the record, the source of Incidents, and the loop of `kurita run` that wires them, which v0.1.0 ships (ADR 0008 was accepted on 2026-12-07) | A module is added to the library |
 | `src/decision/mod.rs` | `decide`: one incident, its live observations and the guards to one `Decision`, in the order of ADR 0007 point 1 (live check, change since detection, budget, the row's candidates, `no-safe-action`), every rule as ADR 0008 (accepted) states it; the public re-exports. Its documentation says which rules of 0008 need a clock or a count and belong to the part that reads Incidents | The order of the guards or the dispatch of a detection changes (an ADR first) |
 | `src/decision/ids.rs` | The validated identifiers and numbers the core carries: UID, namespace, object and container names, revision, byte size | A new kind of identifier or bound is needed |
 | `src/decision/incident.rs` | The typed facts of one kausa incident: detection, owner, sample Pod, Deployment at detection, `regarding`, the missing-data flags. These types are what ADR 0008 point 1 (accepted on 2026-12-07) specifies, not what kausa sends today; the core was not measured (the numbers of [0007](docs/adr/0007-the-decider.md) are the prototype's) | 0008 changes the `Incident` spec |
@@ -118,7 +120,7 @@ join this list as the code that keeps each one lands.
    reads and writes there is what [0006. Propose from a closed, typed catalog checked again on
    live objects, and leave execution to a later ADR bounded by an admission
    policy](docs/adr/0006-security-model-and-action-catalog.md) point 11 and 0008 point 7 grant;
-   no release has shipped it yet (0008 was accepted on 2026-12-07).
+   v0.1.0 ships it (0008 was accepted on 2026-12-07).
 2. **No `unsafe` code** (`unsafe_code = "forbid"` in `Cargo.toml`).
 3. **Every dependency passes `deny.toml`**, and comes from crates.io, built with `--locked`.
 4. **The checks that run no crate code come first** in the `ci` target (secret scan, formatting,
@@ -128,7 +130,7 @@ join this list as the code that keeps each one lands.
    repository with at least one commit in the build context.
 6. **The decision core is pure and closed:** `src/decision/` does no I/O, reads no clock and takes
    no free text, and each row returns only the outcomes its row's type lists. No row returns
-   `delete-evicted-pods`, and no release has wired or shipped the core yet (ADR 0008 was accepted
+   `delete-evicted-pods`; `kurita run` wires the core and v0.1.0 ships it (ADR 0008 was accepted
    on 2026-12-07).
 7. **The live reads only read, only what 0006 §11 grants, and only in the incident's namespace:**
    `get` and `list` on the six resources of `src/live_reads/api.rs`, never `watch`, never a write.
@@ -146,8 +148,7 @@ join this list as the code that keeps each one lands.
 9. **The record is pure, and only the loop calls it:** `src/remediation/` does no I/O, reads no
    clock (`now` is a parameter) and puts no free text in any value or error; it never makes a
    body that fails a CEL rule of the schema. Only `src/run/` sends what it makes, each write
-   right after the term holds, and no release has wired or shipped it yet (ADR 0008 was accepted
-   on 2026-12-07).
+   right after the term holds; v0.1.0 ships it (ADR 0008 was accepted on 2026-12-07).
    The `Proposed` Event is made only from a record's body that parses back and passes the CEL
    mirror, only for an action that spends the budget, with a note of fixed text filled with
    validated values, one line of ASCII within `NOTE_BYTES`, and `inspect` commands that only
@@ -157,4 +158,4 @@ join this list as the code that keeps each one lands.
     ignored Incident gives only a reason of a closed list and, when both are names, its namespace
     and name. It reads no label or annotation, of `metadata` only `name`, `namespace`, `uid` and
     `creationTimestamp`, and maps `object` to the core's kind only through `Target::object_kind`.
-    No release has wired or shipped it yet (ADR 0008 was accepted on 2026-12-07).
+    `kurita run` wires it and v0.1.0 ships it (ADR 0008 was accepted on 2026-12-07).

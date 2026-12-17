@@ -3,8 +3,8 @@
 How the one replica that proposes is elected, on one Lease, as of 2026-12-07:
 [0006](../adr/0006-security-model-and-action-catalog.md) point 10 adopts kausa's election
 (kausa's ADR 0019), and kurita's follows it. The code is `src/leader/`; its tests pin everything
-listed here. `kurita run` runs it ([The loop](loop.md)); no release has shipped it yet;
-[0008](../adr/0008-contract-with-kausa.md) was accepted on 2026-12-07.
+listed here. `kurita run` runs it ([The loop](loop.md)); v0.1.0, released on 2026-12-17, ships
+it; [0008](../adr/0008-contract-with-kausa.md) was accepted on 2026-12-07.
 
 ## The Lease
 

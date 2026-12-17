@@ -20,14 +20,17 @@ again on the live objects and **propose** a remediation from a closed list (v0.1
 **apply** two of them, off by default and only for workloads that opt in (v0.2). Open source,
 `MIT OR Apache-2.0`. Maintainer: FedeAM (GitHub: `fedeam`).
 
-**Status as of 2026-11-28: not released.** The binary prints its version or a short help, or runs
+**Status as of 2026-12-17: v0.1.0 was released on 2026-12-17; it only proposes.** The binary
+prints its version or a short help, or runs
 `kurita run`: the loop that takes a Lease, lists the Remediations, reads kausa's Incidents, checks
 each on the live objects, decides with the rules table and records a proposal and its Event, and
 serves its metrics ([The loop](docs/reference/loop.md)). It has run against fake API servers and in
 the kind tests, run by hand; nothing is applied. The chart in `charts/kurita` renders the Deployment
 that runs `kurita run`, its permissions, the Lease and the Remediation's CustomResourceDefinition,
 and CI checks it with no cluster ([Helm chart](docs/reference/helm-chart.md)); only the kind tests
-install it. No image is published and no release exists yet; 0008 was accepted on 2026-12-07.
+install it. The release publishes the signed image `ghcr.io/fedeam/kurita` and the chart at
+`oci://ghcr.io/fedeam/charts/kurita` ([0009](docs/adr/0009-releases.md)); 0008 was accepted on
+2026-12-07.
 The scope and positioning are decided ([0001](docs/adr/0001-scope-and-positioning.md)), and so are
 the security model and action catalog of v0.1, which only proposes
 ([0006](docs/adr/0006-security-model-and-action-catalog.md)), and the decider, the rules table alone

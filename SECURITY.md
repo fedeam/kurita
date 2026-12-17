@@ -8,7 +8,8 @@ design commitments that every future change must keep.
 
 ## Supported versions
 
-No version has been released. Until 1.0, only the latest release will receive security fixes.
+The only release is v0.1.0, of 2026-12-17. Until 1.0, only the latest release will receive
+security fixes.
 
 ## Reporting a vulnerability
 
@@ -27,20 +28,22 @@ date with you. There is no bug bounty and no guaranteed time to a fix.
 
 ## Threat model
 
-**Status as of 2026-11-28: not released.** With no argument, `-V` or `-h` the binary prints
+**Status as of 2026-12-17: v0.1.0 was released on 2026-12-17; it only proposes and
+applies nothing.** With no argument, `-V` or `-h` the binary prints
 text and exits, reading nothing. `kurita run` runs the loop ([The loop](docs/reference/loop.md)):
 the leader election on one Lease ([Leader election](docs/reference/leader-election.md)), the
 list and watch of kausa's Incidents ([The Incident source](docs/reference/incident-source.md)),
 their strict parse ([Reading incidents](docs/reference/reading-incidents.md)), the reads of one
 incident's objects ([Live reads](docs/reference/live-reads.md)), the record of a decision and the
 requests about it ([The Remediation resource](docs/reference/remediation-resource.md)), and the
-`Proposed` Event ([The `Proposed` Event](docs/reference/proposed-event.md)). No release has
-shipped it yet, though 0008 was accepted on 2026-12-07, and no image is published. The chart in
-`charts/kurita` runs it and states the permissions v0.1 would request
-([Helm chart](docs/reference/helm-chart.md#permissions)), but it has been installed only by the
-end-to-end tests in kind, run by hand, in clusters they create and delete, so no lasting install
-runs it; what `kurita run` would expose once installed is below the supply chain. The attack
-surface today is the build and the supply chain:
+`Proposed` Event ([The `Proposed` Event](docs/reference/proposed-event.md)). v0.1.0 ships it,
+as the signed image `ghcr.io/fedeam/kurita` and the chart at `oci://ghcr.io/fedeam/charts/kurita`
+([0009](docs/adr/0009-releases.md)); 0008 was accepted on 2026-12-07. The chart runs it and
+states the permissions v0.1 requests
+([Helm chart](docs/reference/helm-chart.md#permissions)); the maintainer has installed it only
+in the end-to-end tests in kind, run by hand, in clusters they create and delete. The attack
+surface is the build and the supply chain, listed first, and what `kurita run` exposes once
+installed, listed after them. The build and the supply chain:
 
 - **Dependencies:** the Kubernetes client `kube` (its `client` feature, which also compiles in
   kube-client's kubeconfig reader with its exec-plugin authentication and tokio's runtime,
@@ -138,14 +141,14 @@ The permissions of v0.1, in short (the exact rules are in 0006, point 11):
   `0008`'s, accepted on 2026-12-07; the record's schema, the rules of its writer
   ([The Remediation resource](docs/reference/remediation-resource.md)) and the requests about it
   ([the table of the record's requests](docs/reference/remediation-resource.md#the-requests)) are
-  what `kurita run` sends, which no release has shipped yet. No verb that changes a
+  what `kurita run` sends, which v0.1.0 ships. No verb that changes a
   workload.
 - **Never reads:** Secrets, ConfigMaps, `pods/log`, Nodes or Events.
 
 ## Design commitments
 
-These are commitments of the design, not properties of code: `kurita run` exists, and no release
-has shipped it yet, so nothing installed reads a cluster. They are fixed: they come
+These are commitments of the design: `kurita run` exists, and v0.1.0 ships it. They are fixed:
+they come
 from invariants the maintainer approved with the plan that created the repository. For v0.1, which
 only proposes, the mechanisms are decided in
 [0006](docs/adr/0006-security-model-and-action-catalog.md) and, for the decider and what it

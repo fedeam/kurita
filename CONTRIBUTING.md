@@ -1,7 +1,8 @@
 # Contributing to kurita
 
-Thanks for your interest in kurita. Status as of 2026-12-17: the repository is public and not
-released; `kurita run` wires the parse of kausa's Incidents, the live reads, the decision library,
+Thanks for your interest in kurita. Status as of 2026-12-17: the repository is public and
+v0.1.0 was released on 2026-12-17, propose-only; `kurita run` wires the parse of kausa's
+Incidents, the live reads, the decision library,
 the record, the metrics, the log and the leader election into one loop, which has run only
 against fake API servers and in the end-to-end tests in kind ([The loop](docs/reference/loop.md)).
 This page describes how changes are made and how contributions work. Issues and ideas are
