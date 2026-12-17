@@ -198,10 +198,12 @@ after each sync, is linux/arm64.
   stated scope and period ([Contributing to kurita](CONTRIBUTING.md#issues-and-pull-requests)).
   Without such a delegation, agents do not merge pull requests or sync `main`.
 - **Checks before a merge:** `ci`, `ci-arm64`, `image (ubuntu-24.04)`,
-  `image (ubuntu-24.04-arm)` and `pr title` must be green. As of 2026-12-17 the repository has no
-  ruleset, so GitHub requires none of them and `--required` would show nothing: wait with
-  `gh pr checks <number> --watch --fail-fast`, which exits non-zero on the first failure. Once a
-  ruleset requires them, use `gh pr checks <number> --required --watch --fail-fast`.
+  `image (ubuntu-24.04-arm)` and `pr title` must be green. The ruleset on `main` (from
+  2026-12-17) requires all five: wait with `gh pr checks <number> --required --watch --fail-fast`,
+  which exits non-zero on the first failure. The admin role may bypass the ruleset for pull
+  requests (`gh pr merge --admin`, for the review a sole maintainer cannot give); a bypass merge
+  still waits for that command to pass
+  ([ADR 0005](docs/adr/0005-publication-checklist.md), step 21).
 - **Merge settings of the repository**, as in kausa: squash merges only, the squash commit takes
   the pull request title and description, and the branch is deleted on merge. Check them with:
 

@@ -191,6 +191,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The release workflow (`.github/workflows/release.yml`, ADR 0009): a `vX.Y.Z` tag publishes a
   signed multi-architecture image, the chart as a signed OCI artifact and an attested SBOM per
   architecture; pull requests rehearse it without publishing.
+- The repository is public (ADR 0005). CI and the release build on linux/arm64 as well, and a
+  ruleset on `main` requires the five checks.
 
 ### Changed
 

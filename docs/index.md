@@ -148,3 +148,5 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
 - [2026-12-15 — v0.1's decider against the labelled
   cases](journal/2026-12-15-v0.1-against-the-cases.md): the run of the shipped decider against
   the 104 cases, B1, B2 and E1, recorded only; and ADR 0009's release workflow, rehearsed.
+- [2026-12-17 — The repository goes public](journal/2026-12-17-publication.md): the checklist of
+  ADR 0005 before and after the change, the ruleset on `main`, and the first Scorecard result.
