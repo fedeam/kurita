@@ -38,13 +38,14 @@ decided, and the contract with kausa was accepted in
 [0008](docs/adr/0008-contract-with-kausa.md) on 2026-12-07, with kausa's ADR 0028.
 The map of the code: [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**Similar projects.** The pattern is not new outside workloads:
+**Similar projects.** Two projects are close:
 [nvsentinel-capi-remediator](https://github.com/petasus-ai/nvsentinel-capi-remediator) maps the
 records of another tool (NVSentinel) to a closed list of actions with a table it ships, for GPU
 nodes through Cluster API. [KubeResolve](https://github.com/silasfrancis/kube-resolve) maps cause
-categories to restart, scale or rollback, from its own diagnosis of alerts. As of 2026-12-17 no
-project was found that does this for another tool's workload incidents
-([2026-12-17 remediation landscape](docs/research/2026-12-17-remediation-landscape.md)).
+categories to restart, scale or rollback, from its own diagnosis of alerts. As of 2026-12-17, in a
+bounded search, no project was found that does this for another tool's workload incidents
+([Remediation landscape, repeated on
+2026-12-17](docs/research/2026-12-17-remediation-landscape.md)).
 
 ## Build
 
