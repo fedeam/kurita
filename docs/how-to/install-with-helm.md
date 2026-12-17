@@ -23,7 +23,8 @@ written.
 - **A scope.** `rbac.scope` has no default: `cluster`, or `namespaced` with `rbac.namespaces`, 1
   to 32 namespaces that must exist first. Set it on every install and upgrade: keep it in a
   values file, or upgrade with `--reuse-values`.
-- **Helm 3.8 or later**, for `oci://` charts, and nodes that reach `ghcr.io`.
+- **Helm 3** with `oci://` support; the chart is packaged and tested with Helm 3.16.1. Nodes that
+  reach `ghcr.io`.
 
 Every value, the objects and the permissions: [Helm chart](../reference/helm-chart.md).
 
