@@ -162,7 +162,7 @@ after each sync, is linux/arm64.
   fake values: `example.com`, the documentation ranges `192.0.2.0/24` and `2001:db8::/32`, AWS
   account `123456789012`, and token strings that are visibly fake.
 - **No internal hostnames, private IP addresses, the maintainer's usernames on their own systems,
-  the names of their clusters or personal data** in any file: the repository will be public. The
+  the names of their clusters or personal data** in any file: the repository is public. The
   only maintainer identity allowed is "FedeAM", the GitHub handle `fedeam`, and the public site
   `fedeam.com` (with its addresses meant to be public, such as `conduct@fedeam.com`). Commits use
   the GitHub noreply address.
@@ -197,9 +197,9 @@ after each sync, is linux/arm64.
 - **Merges.** The maintainer merges, or delegates the merge to someone, or to an agent, for a
   stated scope and period ([Contributing to kurita](CONTRIBUTING.md#issues-and-pull-requests)).
   Without such a delegation, agents do not merge pull requests or sync `main`.
-- **Checks before a merge:** `ci`, `image` (shown with its runner, `image (ubuntu-24.04)`) and
-  `pr title` must be green. As of 2026-11-24 the repository has no ruleset, so GitHub requires
-  none of them and `--required` would show nothing: wait with
+- **Checks before a merge:** `ci`, `ci-arm64`, `image (ubuntu-24.04)`,
+  `image (ubuntu-24.04-arm)` and `pr title` must be green. As of 2026-12-17 the repository has no
+  ruleset, so GitHub requires none of them and `--required` would show nothing: wait with
   `gh pr checks <number> --watch --fail-fast`, which exits non-zero on the first failure. Once a
   ruleset requires them, use `gh pr checks <number> --required --watch --fail-fast`.
 - **Merge settings of the repository**, as in kausa: squash merges only, the squash commit takes
