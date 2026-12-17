@@ -95,7 +95,8 @@ push a branch to your fork and open a pull request against `main`.
   (`ci-arm64` and `image (ubuntu-24.04-arm)`). As of 2026-12-17 no branch ruleset exists yet,
   and so no check is required by GitHub and nothing stops a merge with a red check. The person
   who merges waits until those four checks and `pr title` are green, with
-  `gh pr checks <number> --watch --fail-fast`, which exits non-zero on the first failure. Once a ruleset requires those checks, the command takes `--required`.
+  `gh pr checks <number> --watch --fail-fast`, which exits non-zero on the first failure. Once a
+  ruleset requires those checks, the command takes `--required`.
   Run the checks yourself first ([Build and test](#build-and-test)).
 - **After the merge** the maintainer copies `main` to a private Git server where the same build
   runs again on linux/arm64, as a backstop. If it fails there, the maintainer opens an issue on
