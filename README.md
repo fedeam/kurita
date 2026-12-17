@@ -1,6 +1,6 @@
 # kurita
 
-![repository: private](https://img.shields.io/badge/repository-private-0969da) ![internet: no](https://img.shields.io/badge/internet-no-0969da "kurita is meant to serve nothing on the internet") ![status: in development](https://img.shields.io/badge/status-in%20development-9a6700)
+![repository: public](https://img.shields.io/badge/repository-public-0969da) ![internet: no](https://img.shields.io/badge/internet-no-0969da "kurita is meant to serve nothing on the internet") ![status: in development](https://img.shields.io/badge/status-in%20development-9a6700)
 
 ![license: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-0969da) ![rust: 1.99+](https://img.shields.io/badge/rust-1.99%2B-0969da)
 
@@ -8,7 +8,7 @@
 > [kausa](https://github.com/fedeam/kausa) detects in a Kubernetes cluster, from a closed list of
 > actions, after checking the failure again on the live objects.
 >
-> **Status as of 2026-11-28: not released.** `kurita run` wires the modules into one loop: it
+> **Status as of 2026-12-17: not released.** `kurita run` wires the modules into one loop: it
 > takes a Lease, lists its Remediations, reads kausa's Incidents, checks each again on the live
 > objects, decides with the rules table and records a proposal and its Event, while it serves its
 > metrics. Beyond fake API servers, it has run only in the end-to-end tests in kind, run by hand,

@@ -36,15 +36,15 @@ work.
   `charts/kurita`, checked in CI with no cluster, and installed by the kind tests, run by hand
   ([Helm chart](reference/helm-chart.md)).
 - **URL:** none: kurita is meant to run in its users' clusters.
-- **Repository:** [`fedeam/kurita`](https://github.com/fedeam/kurita) on GitHub, private as of
-  2026-11-24. A private copy on the maintainer's Gitea instance runs the arm64 CI.
+- **Repository:** [`fedeam/kurita`](https://github.com/fedeam/kurita) on GitHub, public from
+  2026-12-17. A private copy on the maintainer's Gitea instance runs the arm64 CI.
 - **Contributions:** on GitHub, through pull requests, squash-merged, with a Conventional Commits
   title ([Contributing to kurita](../CONTRIBUTING.md)). The maintainer may delegate the merge.
 - **Maintainer:** FedeAM (GitHub: `fedeam`).
 - **License:** `MIT OR Apache-2.0` ([`LICENSE-MIT`](../LICENSE-MIT),
   [`LICENSE-APACHE`](../LICENSE-APACHE)).
 - **CI:** `docker build --target ci .` on two forges. GitHub Actions checks every pull request on
-  linux/amd64 (linux/arm64 too once the repository is public); Gitea Actions (linux/arm64) checks
+  linux/amd64 and linux/arm64; Gitea Actions (linux/arm64) checks
   `main` after each sync and once a week.
 - **Dependency updates:** Dependabot on GitHub, weekly, for Cargo, GitHub Actions, and the `rust`
   image together with `rust-toolchain.toml`. By hand: the six tools pinned by `ARG` in the
