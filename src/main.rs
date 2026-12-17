@@ -1,7 +1,7 @@
 //! kurita: a planned companion to kausa that proposes remediations for the Kubernetes incidents
 //! kausa detects.
 //!
-//! Pre-release. The binary prints its version or a short help, or runs `kurita run`, the loop
+//! In development. The binary prints its version or a short help, or runs `kurita run`, the loop
 //! that proposes Remediations for kausa's Incidents and applies nothing ([`kurita::run`]).
 
 use std::ffi::OsString;
@@ -21,8 +21,8 @@ const HELP_HEAD: &str = concat!(
     env!("CARGO_PKG_DESCRIPTION"),
     ".\n",
     "\n",
-    "Status: pre-release. kurita run proposes Remediations for kausa's Incidents\n",
-    "and applies nothing; no release has shipped it yet (ADR 0008 was accepted).\n",
+    "Status: in development. kurita run proposes Remediations for kausa's Incidents\n",
+    "and applies nothing.\n",
     "\n",
     "Usage:\n",
     "  kurita                 Print the version\n",

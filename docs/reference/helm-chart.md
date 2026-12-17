@@ -1,13 +1,14 @@
 # Helm chart
 
 The values of the chart in `charts/kurita`, what each one turns into, the objects it creates and
-the permissions it grants, as of 2026-11-28.
+the permissions it grants, as of 2026-12-17.
 
-**Installed only in kind, by hand.** The Deployment runs `kurita run` ([Command
-line](command-line.md), [The loop](loop.md)). No image is published:
-`ghcr.io/fedeam/kurita`, the default repository, does not exist until the first release, so an
-install needs `image.repository` set to your own build. The chart is in the repository so that
-its permissions and its record can be reviewed and checked before kurita runs. It is checked by
+**Released as v0.1.0 on 2026-12-17.** The Deployment runs `kurita run` ([Command
+line](command-line.md), [The loop](loop.md)). v0.1.0 publishes the default repository,
+`ghcr.io/fedeam/kurita`, and the chart at `oci://ghcr.io/fedeam/charts/kurita`, both signed
+([0009](../adr/0009-releases.md)); [Install kurita with Helm](../how-to/install-with-helm.md)
+installs and verifies them. The chart is in the repository so that its permissions and its
+record can be reviewed and checked with the code. It is checked by
 `helm lint --strict` in both scopes, by `tests/chart/render.sh` and by `tests/chart.rs`, in the
 CI image ([Checks](#checks)), and installed by the end-to-end tests in kind, which are run by
 hand ([Checks](#checks)).
@@ -88,7 +89,7 @@ setting `resources.requests` or `resources.limits` to `null` drops that one.
 | `replicaCount` | `1` | 1 or 2. With 2, a standby replica (0006 point 10), a PodDisruptionBudget and, unless `affinity` is set, a preferred anti-affinity on `kubernetes.io/hostname` |
 | `remediations.days` | `7` | `--remediation-days`: delete Remediations this many days old or more (0008 point 8). A whole number from 1 to 65535. Two other deletes reach younger records, by the same point: at the cap of 500 records, the sweep deletes the oldest record older than 6 hours to make room; and when a complete list holds more than 2,000 Remediations, it deletes the oldest records more than 6 hours old, at most 500, whatever `remediations.days` says. No delete reaches a record 6 hours old or younger |
 | `gitops.extraMarkers` | `[]` | One `--gitops-marker` argument each: a label or annotation key that marks an object as managed by GitOps, beside the built-in ones (0006 point 6). An optional DNS subdomain of at most 253 characters and `/`, then a name of at most 63 (letters, digits, `-`, `_` and `.`, starting and ending with a letter or digit); none twice; at most 16, the binary's bound (no ADR sets it). They only add markers |
-| `image.repository` | `ghcr.io/fedeam/kurita` | Required. Not published yet |
+| `image.repository` | `ghcr.io/fedeam/kurita` | Required. Published from v0.1.0, signed |
 | `image.tag` | `""` | The chart's `appVersion` when empty. A string (a number is refused: YAML reads `1.10` as `1.1`, so quote it or use `--set-string`): letters, digits, `_`, `.` and `-`, starting with a letter, digit or `_`, at most 128 |
 | `image.digest` | `""` | `sha256:` and 64 lowercase hexadecimal digits; takes precedence over the tag |
 | `image.pullPolicy` | `IfNotPresent` | `Always`, `IfNotPresent` or `Never` |

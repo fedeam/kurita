@@ -16,8 +16,8 @@ and writes its Remediations and Events in every namespace of the cluster.
 
 kurita v0.1 only proposes: it changes no workload. It needs kausa with its Incidents turned on.
 
-No release of kurita exists yet, so no image is published: until one is, set image.repository
-and image.tag or image.digest to your own build, or the Pods do not start.
+The image defaults to ghcr.io/fedeam/kurita at the chart's appVersion, signed with cosign: the
+release notes of kurita on GitHub show how to verify it.
 
 kurita is installed in {{ .Release.Namespace }}. Only the replica that holds the Lease
 {{ .Release.Namespace }}/{{ $lease }} proposes.

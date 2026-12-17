@@ -6,7 +6,7 @@
 //! reads the incident's row in the core uses, in the core's order: a read the core would not reach,
 //! because an earlier one already decides the outcome, is not made. The read plan per detection is
 //! in `docs/reference/live-reads.md`; the `tests` module pins it request by request. The loop of
-//! `kurita run` ([`crate::run`]) makes these reads; no release has shipped them yet.
+//! `kurita run` ([`crate::run`]) makes these reads.
 //!
 //! The contract:
 //!

@@ -1,11 +1,14 @@
 # Architecture
 
 What kurita is meant to be, what it will not be, and how it is meant to work with kausa. Status as
-of 2026-11-28: **not released.** `kurita run` wires the parse of kausa's Incidents, the live reads,
+of 2026-12-17: **v0.1.0 was released on 2026-12-17; it only proposes.** `kurita run` wires the
+parse of kausa's Incidents, the live reads,
 the decision library, the record, the metrics, the log line and the leader election into one loop
 ([The loop](../reference/loop.md)), which has run against fake API servers and in the kind tests,
-run by hand ([Run the end-to-end tests in kind](../how-to/run-the-kind-tests.md)); no release has
-shipped it yet, and [0008](../adr/0008-contract-with-kausa.md) was accepted on 2026-12-07. The
+run by hand ([Run the end-to-end tests in kind](../how-to/run-the-kind-tests.md)); v0.1.0 ships
+it, as the signed image `ghcr.io/fedeam/kurita` and the chart at
+`oci://ghcr.io/fedeam/charts/kurita` ([0009](../adr/0009-releases.md)), and
+[0008](../adr/0008-contract-with-kausa.md) was accepted on 2026-12-07. The
 scope and positioning are decided in [0001. Remediate kausa's incidents in a separate controller
 that proposes first, from a fixed table](../adr/0001-scope-and-positioning.md); where this page and
 an ADR differ, the ADR holds. The rest of this page is the starting design, which later ADRs will
@@ -75,7 +78,8 @@ through kausa's webhook, travels in a resource that only the two controllers can
 Kubernetes Events stay as signals for people, because anyone allowed to create Events can forge
 one.
 
-**Written and wired, not released:** step 2 starts from a strict parse of the Incident, kurita's own
+**Written, wired and released in v0.1.0:** step 2 starts from a strict parse of the Incident,
+kurita's own
 copy of kausa's schema: a field whose shape or bounds differ, a name that does not follow from the
 `spec`, or a rule across fields that fails means the Incident is ignored whole and counted by a
 reason from a closed list, with nothing of its `spec` logged ([Reading
