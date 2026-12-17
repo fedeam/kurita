@@ -124,6 +124,8 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   [0009. Release from a tag through one workflow that rehearses on pull requests and publishes only
   from its publish job](adr/0009-releases.md).
 - Research: [Remediation landscape](research/2026-11-24-remediation-landscape.md),
+  [Remediation landscape, repeated on
+  2026-12-17](research/2026-12-17-remediation-landscape.md),
   [Availability of the name kurita](research/2026-11-24-name-availability.md),
   [Measurement of the decider against the labelled
   cases](research/2026-11-24-decider-measurement.md),
