@@ -30,7 +30,7 @@ visibility only when they pass, then enable what a public repository gets and re
   protection and Dependabot security updates enabled. The security link of the issue forms opens
   the reporting form.
 - **Step 20:** the CI run on `main` at the merge of #37 passed `ci`, `ci-arm64`,
-  `image (ubuntu-24.04)` and `image (ubuntu-24.04-arm)`, the first on arm64 runners.
+  `image (ubuntu-24.04)` and `image (ubuntu-24.04-arm)`, the first on `main` on arm64 runners.
 - **Step 21:** the ruleset on `main`, as ADR 0005 writes it: the five checks, one approving
   review, squash merges only, linear history, no deletion and no force push, with the admin role
   allowed to bypass it for pull requests. The merge settings print what `AGENTS.md` documents.
