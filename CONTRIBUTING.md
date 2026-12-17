@@ -67,8 +67,8 @@ push a branch to your fork and open a pull request against `main`.
 - **Who merges.** The maintainer merges, after reviewing the pull request. **The maintainer may
   delegate the merge**, to a person or to an agent, for a stated scope and period (for example,
   the pull requests with a given label until a given date). A delegated merge follows every rule
-  on this page: the `ci`, `image` and `pr title` checks green (see **CI** below), an accepted ADR
-  for a feature, a squash merge with a title that passes the `pr title` check. The delegation
+  on this page: the checks of **CI** below green, `pr title` among them, an accepted ADR for a
+  feature, a squash merge with a title that passes the `pr title` check. The delegation
   and its limits are written down by the maintainer before it is used, and it ends on its date.
 - **Squash merges.** Pull requests are merged with GitHub's squash button, the only merge method
   the repository allows. Your pull request becomes one commit on `main`: its header is the pull
