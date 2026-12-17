@@ -92,11 +92,10 @@ push a branch to your fork and open a pull request against `main`.
   pull request without tests says why (documentation, for example).
 - **CI.** For every pull request, GitHub Actions run the checks of `docker build --target ci .`
   and build the image, on linux/amd64 (`ci` and `image (ubuntu-24.04)` checks) and on linux/arm64
-  (`ci-arm64` and `image (ubuntu-24.04-arm)`). As of 2026-12-17 no branch ruleset exists yet,
-  and so no check is required by GitHub and nothing stops a merge with a red check. The person
-  who merges waits until those four checks and `pr title` are green, with
-  `gh pr checks <number> --watch --fail-fast`, which exits non-zero on the first failure. Once a
-  ruleset requires those checks, the command takes `--required`.
+  (`ci-arm64` and `image (ubuntu-24.04-arm)`). From 2026-12-17 a ruleset on `main` requires those
+  four checks and `pr title`, one approving review and squash merges. The person who merges waits
+  until they are green, with `gh pr checks <number> --required --watch --fail-fast`, which exits
+  non-zero on the first failure.
   Run the checks yourself first ([Build and test](#build-and-test)).
 - **After the merge** the maintainer copies `main` to a private Git server where the same build
   runs again on linux/arm64, as a backstop. If it fails there, the maintainer opens an issue on

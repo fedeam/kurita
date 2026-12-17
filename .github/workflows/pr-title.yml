@@ -3,9 +3,8 @@ name: PR title
 # Checks the pull request title, which becomes the commit header on main when the pull request is
 # squash-merged: Conventional Commits with a required scope, `type(scope): subject`, lowercase
 # start, no trailing period, at most 64 characters (CONTRIBUTING.md, "Issues and pull requests").
-# The check is "pr title". As of 2026-12-17 the repository has no ruleset, so GitHub requires no
-# check: whoever merges waits for ci, ci-arm64, both image checks and pr title with
-# `gh pr checks <number> --watch --fail-fast` (with --required once a ruleset exists).
+# The check is "pr title". The ruleset on main requires it, with ci, ci-arm64 and both image
+# checks: whoever merges waits for them with `gh pr checks <number> --required --watch --fail-fast`.
 # A Dependabot title longer than 64 characters is shortened by hand before merging; the edit runs
 # the check again (the `edited` type below). The bot is not exempted.
 # Plain shell and no checkout: nothing from the pull request runs here, and the job gets no token
