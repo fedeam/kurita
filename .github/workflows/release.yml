@@ -21,11 +21,6 @@ name: Release
 # publish job, so it is skipped with it. Gitea does not run this file: it reads .github/workflows
 # only when .gitea/workflows does not exist, and here it does.
 #
-# While the repository is private (as of 2026-12-15 it is), only linux/amd64 is built: GitHub
-# documents its arm64 hosted runners as free for public repositories (ci.yml, and ADR 0005 step
-# 18, which removes these conditions after the visibility change). A tag pushed while private
-# builds amd64 and publishes nothing.
-#
 # Each job holds only what it needs. The build, sbom and package jobs have a contents: read token
 # and no registry login or OIDC token: the images travel as `docker save` archives, checked by
 # digest. Only the publish job can push, sign and attest, and only the release job, which runs no
@@ -55,9 +50,8 @@ concurrency:
 env:
   IMAGE: ghcr.io/fedeam/kurita
   CHART: ghcr.io/fedeam/charts/kurita
-  # The architectures built, as in the build job's matrix: amd64 only while the repository is
-  # private.
-  ARCHES: ${{ github.event.repository.private && 'amd64' || 'amd64 arm64' }}
+  # The architectures built, as in the build job's matrix.
+  ARCHES: amd64 arm64
 
 jobs:
   # The version of this run. On a tag: the tag is on main, and Cargo.toml, the chart's version and
@@ -121,9 +115,7 @@ jobs:
     needs: version
     strategy:
       matrix:
-        # amd64 only while the repository is private (see the top of this file). A job-level `if`
-        # cannot read the matrix, so the list itself depends on the visibility.
-        arch: ${{ github.event.repository.private && fromJSON('["amd64"]') || fromJSON('["amd64", "arm64"]') }}
+        arch: [amd64, arm64]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     permissions:
@@ -398,7 +390,7 @@ jobs:
 
   # Registry work and signatures: the only job that can push, sign or attest. Its `if` is the one
   # guard of this workflow. A rehearsal (a pull request), a run on another server or in a fork,
-  # and a tag pushed while the repository is private all stop here, and the release job, which
+  # and a tag pushed while the repository is not public all stop here, and the release job, which
   # needs this one, is skipped with it. No contents: write: the release job creates the release.
   publish:
     needs: [version, build, sbom, package]

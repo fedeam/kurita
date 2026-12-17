@@ -1,12 +1,8 @@
 name: CI
 
 # The same build as .gitea/workflows/ci.yml, on GitHub's hosted runners. Pull requests are merged
-# on GitHub (CONTRIBUTING.md). Every check lives in the Dockerfile's ci target.
-#
-# While the repository is private (as of 2026-11-24 it is), the arm64 jobs are skipped: GitHub
-# documents its arm64 hosted runners as free for public repositories, and the Gitea job already
-# builds the ci target on arm64 after each merge. They run, unchanged, once the repository is
-# public.
+# on GitHub (CONTRIBUTING.md). Every check lives in the Dockerfile's ci target, on linux/amd64
+# and linux/arm64.
 on:
   push:
     branches: [main]
@@ -40,7 +36,6 @@ jobs:
   # instead of on the Gitea runner after the merge. A job of its own rather than a matrix, so that
   # the `ci` check keeps its name.
   ci-arm64:
-    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
@@ -60,9 +55,7 @@ jobs:
     needs: ci
     strategy:
       matrix:
-        # amd64 only while the repository is private (see the top of this file). A job-level `if`
-        # cannot read the matrix, so the list itself depends on the visibility.
-        runner: ${{ github.event.repository.private && fromJSON('["ubuntu-24.04"]') || fromJSON('["ubuntu-24.04", "ubuntu-24.04-arm"]') }}
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:

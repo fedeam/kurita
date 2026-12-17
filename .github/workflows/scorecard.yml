@@ -2,10 +2,8 @@ name: Scorecard
 
 # OpenSSF Scorecard (https://github.com/ossf/scorecard-action): checks the repository's security
 # practices and publishes the result, which can feed a badge in README.md. Publishing works only on
-# a public repository, and code scanning on a private one needs GitHub Advanced Security, so the
-# job is skipped while the repository is private (as of 2026-11-24 it is): it runs, unchanged, once
-# the repository is made public. The action's README lists push and schedule as the supported
-# triggers. Actions are pinned by full commit SHA.
+# a public repository, which this one is from 2026-12-17. The action's README lists push and
+# schedule as the supported triggers. Actions are pinned by full commit SHA.
 on:
   push:
     branches: [main]
@@ -17,7 +15,6 @@ permissions:
 
 jobs:
   analysis:
-    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
