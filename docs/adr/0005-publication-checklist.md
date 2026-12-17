@@ -148,6 +148,11 @@ patterns file matches nothing.
    `git -C "$MIRROR" log --all --format=%B | grep -n -i -E '^co-authored-by:|generated (with|by)'`
    prints nothing. A co-author trailer that names a person is the one accepted exception, and the
    maintainer reads each such line.
+
+   **Update, 2026-12-17.** GitHub writes `Co-authored-by: dependabot[bot]` with its noreply
+   address into the squash commit of a Dependabot pull request. That trailer names GitHub's
+   dependency bot, not an AI assistant, and is accepted as a person's is. On 2026-12-17 the
+   command printed four lines, all of them that trailer.
 10. **The licenses are in place**, in a working copy of the commit to publish:
 
     ```sh
@@ -183,6 +188,10 @@ patterns file matches nothing.
     `plan-complemento` is the one exception: it is the maintainer's temporary label for tracking
     the work that creates the repository. It keeps its English description until that work ends,
     and is deleted then, not renamed or deleted at publication.
+
+    **Update, 2026-12-17.** The second command prints a fourth label,
+    `rust_toolchain_package_manager`, which Dependabot created for its pull requests that update
+    `rust-toolchain.toml`; its name and description are in English.
 13. **The Actions token is read-only by default, cannot approve pull requests, and every action is
     pinned by commit SHA**, as the [Security policy](../../SECURITY.md) says:
 
@@ -238,6 +247,10 @@ patterns file matches nothing.
     bug report form among them. The README's "Status as of" paragraph says what the binary does at
     that commit and nothing more. ADRs, journals and research notes are history and keep what was
     true on their dates.
+
+    **Update, 2026-12-17.** The second command also prints a doc comment of
+    `src/live_reads/mod.rs` about a Rust field that is private, which is not about the repository
+    and stays.
 
 ### At publication
 

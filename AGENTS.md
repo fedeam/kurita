@@ -185,9 +185,9 @@ after each sync, is linux/arm64.
 ## Remotes, merges and CI
 
 - **GitHub is where changes land.** Issues, pull requests, reviews and merges happen on
-  [`fedeam/kurita`](https://github.com/fedeam/kurita). Pull requests are squash-merged there. As of
-  2026-11-24 the repository is private.
-- **In a fork** (contributors, once the repository is public): one remote is enough. Branch from
+  [`fedeam/kurita`](https://github.com/fedeam/kurita). Pull requests are squash-merged there. The
+  repository is public from 2026-12-17.
+- **In a fork** (contributors): one remote is enough. Branch from
   your fork's `main`, push the branch to your fork and open a pull request against
   `fedeam/kurita`'s `main` ([Contributing to kurita](CONTRIBUTING.md)). The rest of this section
   describes the maintainer's clone; it does not apply to yours.
@@ -226,7 +226,7 @@ after each sync, is linux/arm64.
 - **Never write the Gitea hostname** (or any internal URL) in a file, a badge or a commit. The
   Gitea workflow reads the clone URL from a repository variable.
 - **CI:** the `CI` workflow on GitHub Actions checks every pull request on linux/amd64 and builds
-  the image; while the repository is private its arm64 jobs are skipped. Gitea Actions
+  the image, on linux/arm64 too (`ci-arm64`, `image (ubuntu-24.04-arm)`). Gitea Actions
   (linux/arm64) checks `main` after each sync and once a week. Both run
   `docker build --target ci .`. The `e2e` workflow (`.github/workflows/e2e.yml`) runs the kind
   tests in both scopes, started by hand only (`workflow_dispatch`); nothing requires it. The
