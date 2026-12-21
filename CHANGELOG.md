@@ -7,13 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-21
+
+The first release. `kurita run` proposes Remediations for kausa's Incidents and applies nothing;
+a signed image for linux/amd64 and linux/arm64, and the Helm chart.
+
 ### Added
 
 - The `ci` image pins `promtool`, the release kausa pins, and runs `promtool check metrics` on
   `tests/golden/metrics.prom`.
 - Repository skeleton: a binary that printed only its version until `kurita run` (below), the CI
-  checks in the `Dockerfile`, the community files and the first decision records. Nothing is
-  released.
+  checks in the `Dockerfile`, the community files and the first decision records.
 - The decider of v0.1, decided in [ADR 0007](docs/adr/0007-the-decider.md): the rules table
   alone, with no model and no action marked for execution, after a measurement against 104
   labelled cases (`tests/cases/`, with the prototype and evaluator in `proto/`).
@@ -113,7 +117,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ADR 0008 point 10 says the Event is a core `v1` Event whose `involvedObject` is the target, and
   that `none` and `needs-human` get none, with the cost: a person who watches only Events does not
   see a `needs-human`.
-- `kurita run`, the loop that wires the modules (`src/run/`), which no release has shipped yet
+- `kurita run`, the loop that wires the modules (`src/run/`)
   ([ADR 0008](docs/adr/0008-contract-with-kausa.md) was accepted on 2026-12-07): in one task of its
   own on a `current_thread` runtime, it handles SIGTERM and SIGINT, reads the in-cluster
   configuration or a kubeconfig, builds one client, serves `/metrics`, `/healthz` and `/readyz`, and
@@ -248,3 +252,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from a `Map` skipped validation, and a crafted `"$serde_json::private::RawValue"` key let a
   `Value` bypass the nesting limit of 128. Both go through `RawValue`; kurita builds `serde_json`
   without its `raw_value` feature. `pin-project-lite` 0.2.19, because 0.2.17 was yanked.
+
+[0.1.0]: https://github.com/fedeam/kurita/releases/tag/v0.1.0

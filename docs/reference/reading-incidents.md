@@ -12,7 +12,7 @@ The code is a library, `src/incidents/`, that `kurita run` calls through
 [The Incident source](incident-source.md), the list and the watch that feed it: it parses one
 Incident as a watch or a list delivers it, and decides which ignored Incidents are logged, but it
 watches nothing, logs nothing and counts nothing; the loop counts and logs
-([The loop](loop.md#metrics-per-event)). No release has shipped it yet. The parse was
+([The loop](loop.md#metrics-per-event)). v0.1.0 ships it. The parse was
 checked against the text of kausa's ADR 0028 and kausa's code at commit `25e048d`; its bounds were
 compared again with kausa's schema file and code at `62cfcce`, and it took the Incidents a kausa
 of that commit wrote in kind ("Seen with kausa", below). kausa's release v0.7.0 (`fef1e3a`)

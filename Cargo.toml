@@ -1,8 +1,8 @@
 [package]
 name = "kurita"
-# Pre-release of the planned v0.1: an Incident parse, a decision library, its live reads, a
-# Remediation record library, and `kurita run`, the loop that wires them; no release yet.
-version = "0.1.0-dev"
+# v0.1: an Incident parse, a decision library, its live reads, a Remediation record library, and
+# `kurita run`, the loop that wires them; it only proposes.
+version = "0.1.0"
 edition = "2024"
 # Minimum supported Rust version: the toolchain pinned in rust-toolchain.toml when this was
 # written. It can stay behind when the toolchain moves on (clippy's incompatible_msrv lint, part

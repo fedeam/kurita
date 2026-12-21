@@ -39,7 +39,7 @@
 //!   decisions, the Incident source, the endpoint and the signals, in one task of its own on a
 //!   `current_thread` runtime.
 //!
-//! The binary runs [`run`] for `kurita run`. No release has wired or shipped these modules yet;
+//! The binary runs [`run`] for `kurita run`, and v0.1.0 ships these modules;
 //! [0008](https://github.com/fedeam/kurita/blob/main/docs/adr/0008-contract-with-kausa.md) was
 //! accepted on 2026-12-07.
 //!

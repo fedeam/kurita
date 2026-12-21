@@ -7,7 +7,7 @@ the arguments of `kurita run`, as of 2026-11-28. This page fixes the names that
 `tests/golden/metrics.prom` holds a whole exposition. `kurita run` serves the endpoint and writes
 the log on stdout ([Command line](command-line.md)); the leader election counts and sets the three
 metrics of the Lease and readiness ([Leader election](leader-election.md)), and the loop all the
-others ([The loop](loop.md#metrics-per-event)). No release has shipped it yet.
+others ([The loop](loop.md#metrics-per-event)). v0.1.0 ships it.
 
 ## Metrics
 

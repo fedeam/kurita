@@ -2,8 +2,9 @@
 # docs/reference/helm-chart.md. Every value is checked when the chart renders; a value it refuses
 # fails helm install, helm upgrade and helm template with the reason.
 #
-# Status as of 2026-11-28: the Deployment runs `kurita run`, and no image is published. The chart
-# is installed only by the kind tests: until a release, set image.repository to your build.
+# Status as of 2026-12-21: the Deployment runs `kurita run`. v0.1.0, released on 2026-12-21,
+# publishes the signed image ghcr.io/fedeam/kurita and this chart at
+# oci://ghcr.io/fedeam/charts/kurita.
 
 # 1 runs kurita alone. 2 adds a standby: only the replica that holds the Lease <fullname>-leader
 # proposes, and the other takes over if it stops
@@ -12,8 +13,7 @@
 replicaCount: 1
 
 image:
-  # Not published yet: no release of kurita exists. To run your own build, set the repository and
-  # the tag.
+  # Published from v0.1.0, signed. To run your own build, set the repository and the tag.
   repository: ghcr.io/fedeam/kurita
   # Defaults to the chart's appVersion. A string, quoted: YAML reads 1.10 as the number 1.1, which
   # the chart refuses. Letters, digits, '_', '.' and '-', at most 128.

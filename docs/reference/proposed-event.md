@@ -14,8 +14,8 @@ answer ([The loop](loop.md#the-order-of-a-term)); it is never sent again. When t
 begun, or the term was lost, between the `Created` answer and that second ask, the Event is not
 sent, and the record stays with no Event: kurita keeps nothing across terms and reads no Events,
 and the next term finds the record and writes nothing for it ([Dropped
-futures](loop.md#dropped-futures)). The Remediation, not the Event, is the proposal of record. No
-release has shipped the Event yet.
+futures](loop.md#dropped-futures)). The Remediation, not the Event, is the proposal of record.
+v0.1.0, released on 2026-12-21, ships the Event.
 
 ## The functions
 

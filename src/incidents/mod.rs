@@ -4,7 +4,7 @@
 //!
 //! Pure like the decision core: no I/O, no clock (`now` is always a parameter), and no free text
 //! in any value or error. The Incident source ([`crate::source`]) calls it on every Incident it
-//! reads, in the loop of `kurita run`; no release has shipped it yet.
+//! reads, in the loop of `kurita run`.
 //!
 //! - [`parse`] is kurita's own copy of the Incident's schema (kausa's ADR 0028, point 2): every
 //!   bound a named constant, every vocabulary a closed table. A good Incident gives a [`Parsed`]:
