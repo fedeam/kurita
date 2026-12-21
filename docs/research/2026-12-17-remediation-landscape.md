@@ -199,8 +199,8 @@ Apache-2.0, 4,750 stars. v1.0.2 (2026-12-11, backports: a UI nginx bump, gRPC fo
 bring-your-own agents, request headers kept out of stored session state); pre-releases
 v1.1.0-alpha1 (2026-12-07), v1.1.0-beta1 (2026-12-11) and v1.1.0-beta2 (2026-12-14, per-harness
 CPU and memory limits). The approval model is unchanged in what was read. Issue #3244
-(second approval request in a sub-agent run never surfaced) is still open; its fix pull request
-#3655 was merged on 2026-12-08. Issue #3329 ("Lighter Roles for watched namespaces") is still
+(second approval request in a sub-agent run never surfaced) is still open; its fix pull
+request #3655 was merged on 2026-12-08. Issue #3329 ("Lighter Roles for watched namespaces") is still
 open. No repository security advisory is published.
 
 ### Datadog Bits AI
