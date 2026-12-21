@@ -10,8 +10,9 @@ the repository is installed in both scopes by the end-to-end tests in kind, run 
 hand-made Incidents and, on 2026-12-14, with kausa v0.7.0 ([Run the end-to-end tests in
 kind](run-the-kind-tests.md)). That run was at `cc78839`, a commit on the branch of #24, later
 squash-merged as `95c16d4`, before the move to kube 5 and Kubernetes 1.33 (#34): v0.1.0 as
-released has not been run with kausa. At the tag `v0.1.0`, the end-to-end workflow with hand-made Incidents passed in both scopes
-on 2026-12-21 (run [50854282801](https://github.com/fedeam/kurita/actions/runs/50854282801)).
+released has not been run with kausa. At the tag `v0.1.0`, the end-to-end workflow with hand-made
+Incidents passed in both scopes on 2026-12-21 (run
+[50854282801](https://github.com/fedeam/kurita/actions/runs/50854282801)).
 The published chart and the commands below were not run from the registry when this page was
 written.
 
