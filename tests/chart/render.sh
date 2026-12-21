@@ -307,7 +307,7 @@ check_render() {
       "readinessProbe", "resources", "securityContext"]'
   same "$name: the container" "$(printf '%s' "$container" | jq -c '{name, image, imagePullPolicy,
       ports, livenessProbe, readinessProbe, securityContext, resources}')" \
-    '{"name": "kurita", "image": "ghcr.io/fedeam/kurita:0.1.0-dev",
+    '{"name": "kurita", "image": "ghcr.io/fedeam/kurita:0.1.0",
       "imagePullPolicy": "IfNotPresent",
       "ports": [{"name": "metrics", "containerPort": 9090, "protocol": "TCP"}],
       "livenessProbe": {"httpGet": {"path": "/healthz", "port": "metrics"}, "periodSeconds": 20,
@@ -588,7 +588,7 @@ HOSTILE='[.[] | select(.kind == "ServiceAccount")][0].metadata.annotations.x
   inert service-account-annotation \
   --set-json "serviceAccount.annotations={\"x\": \"$HOSTILE_TEXT\"}"
 HOSTILE='[.[] | select(.kind == "Deployment")][0].spec.template.spec.containers[0].image
-  == "a\"b\n---\nkind: Secret\nmetadata:\n  name: s\n{{ .Release.Name }}:0.1.0-dev"' \
+  == "a\"b\n---\nkind: Secret\nmetadata:\n  name: s\n{{ .Release.Name }}:0.1.0"' \
   inert image-repository --set-json "image.repository=\"$HOSTILE_TEXT\""
 HOSTILE='[.[] | select(.kind == "Deployment")][0].spec.template.spec.nodeSelector.x
   == "a\"b\n---\nkind: Secret\nmetadata:\n  name: s\n{{ .Release.Name }}"' \
@@ -632,8 +632,8 @@ has_line() {
 # The lines over 100 characters, built in pieces.
 SCOPE_CLUSTER="Scope: cluster (rbac.scope=cluster). kurita reads kausa's Incidents,"
 SCOPE_CLUSTER+=" the workloads they name,"
-NO_IMAGE="No release of kurita exists yet, so no image is published:"
-NO_IMAGE+=" until one is, set image.repository"
+IMAGE="The image defaults to ghcr.io/fedeam/kurita at the chart's appVersion,"
+IMAGE+=" signed with cosign: the"
 SCOPE_NAMESPACED="Scope: namespaced (rbac.scope=namespaced). kurita reads kausa's Incidents,"
 SCOPE_NAMESPACED+=" the workloads they"
 STANDBY="$NAMESPACE/kurita-leader proposes. The other is a standby that takes over if it stops."
@@ -647,7 +647,7 @@ has_line notes/cluster "$WORK/notes-cluster" \
   "  kubectl -n $NAMESPACE get lease kurita-leader -o jsonpath='{.spec.holderIdentity}'" \
   "$NAMESPACE/kurita-leader proposes. See the holder with:" \
   '7 days old or more (remediations.days):' \
-  "$NO_IMAGE"
+  "$IMAGE"
 grep -q 'standby' "$WORK/notes-cluster" && fail "notes/cluster: names a standby with one replica"
 grep -q -- '-n team' "$WORK/notes-cluster" && fail "notes/cluster: names a namespace"
 check_text notes/cluster "$WORK/notes-cluster"

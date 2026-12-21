@@ -9,7 +9,7 @@ kurita writes, whose create is the claim](../adr/0008-contract-with-kausa.md), p
 The code is two libraries that `kurita run` calls ([The loop](loop.md)): `src/remediation/`
 makes the create body, checks it, counts the budget and selects what to delete, but sends no
 request; `src/record_requests/` sends the list, create and delete requests and the `Proposed`
-Event's create ([The requests](#the-requests)). No release has shipped them yet.
+Event's create ([The requests](#the-requests)). v0.1.0 ships them.
 The schema is a file, `charts/kurita/files/remediation-schema.json`, that the chart's
 CustomResourceDefinition includes as it is ([Helm chart](helm-chart.md), installed in kind).
 

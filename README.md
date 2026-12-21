@@ -8,13 +8,16 @@
 > [kausa](https://github.com/fedeam/kausa) detects in a Kubernetes cluster, from a closed list of
 > actions, after checking the failure again on the live objects.
 >
-> **Status as of 2026-12-17: not released.** `kurita run` wires the modules into one loop: it
+> **Status as of 2026-12-21: [v0.1.0](https://github.com/fedeam/kurita/releases/tag/v0.1.0)
+> was released on 2026-12-21; it only proposes.** `kurita run` wires the modules into one loop: it
 > takes a Lease, lists its Remediations, reads kausa's Incidents, checks each again on the live
 > objects, decides with the rules table and records a proposal and its Event, while it serves its
-> metrics. Beyond fake API servers, it has run only in the end-to-end tests in kind, run by hand,
-> which install the chart in `charts/kurita`; no image is published, nothing is applied, and no
-> release has shipped it yet; [0008](docs/adr/0008-contract-with-kausa.md) was accepted on
-> 2026-12-07.
+> metrics. The release publishes a signed image, `ghcr.io/fedeam/kurita`, and the chart in
+> `charts/kurita` at `oci://ghcr.io/fedeam/charts/kurita` ([0009](docs/adr/0009-releases.md)); its
+> release notes and [Install kurita with Helm](docs/how-to/install-with-helm.md) carry the
+> commands to install and verify them. Beyond fake API servers, it has run only in the end-to-end
+> tests in kind, run by hand, which install the chart; nothing is applied;
+> [0008](docs/adr/0008-contract-with-kausa.md) was accepted on 2026-12-07.
 >
 > The `internet: no` badge means kurita is meant to run inside its users' clusters and serve
 > nothing on the internet.

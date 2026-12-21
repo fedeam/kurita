@@ -4,7 +4,7 @@
 //!
 //! Pure like the decision core: no I/O, no clock (`now` is always a parameter), and no free text
 //! in any value or error. The loop of `kurita run` ([`crate::run`]) calls it, and sends its list,
-//! create and delete through [`crate::record_requests`]; no release has shipped it yet.
+//! create and delete through [`crate::record_requests`].
 //!
 //! - [`RecordContext`] holds what the record needs and the [`Decision`](crate::decision::Decision)
 //!   does not carry: the Incident's name, UID and fingerprint, the namespace, the target and
