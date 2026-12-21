@@ -155,3 +155,5 @@ tools; [Command line](reference/command-line.md) lists every argument and exit s
   the 104 cases, B1, B2 and E1, recorded only; and ADR 0009's release workflow, rehearsed.
 - [2026-12-17 — The repository goes public](journal/2026-12-17-publication.md): the checklist of
   ADR 0005 before and after the change, the ruleset on `main`, and the first Scorecard result.
+- [2026-12-21 — v0.1.0, the first release](journal/2026-12-21-release-v0.1.0.md): the last steps
+  of ADR 0005, the tag, and the logged-out verification of the image, the chart and the SBOMs.
