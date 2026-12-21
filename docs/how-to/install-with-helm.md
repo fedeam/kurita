@@ -7,8 +7,11 @@ Status as of 2026-12-21: v0.1.0, released on 2026-12-21, publishes the chart at
 `oci://ghcr.io/fedeam/charts/kurita` and the image `ghcr.io/fedeam/kurita`, both signed
 ([0009](../adr/0009-releases.md)). kurita v0.1 only proposes: it changes no workload. The chart in
 the repository is installed in both scopes by the end-to-end tests in kind, run by hand, with
-hand-made Incidents and with kausa v0.7.0 ([Run the end-to-end tests in
-kind](run-the-kind-tests.md)).
+hand-made Incidents and, on 2026-12-14, with kausa v0.7.0 ([Run the end-to-end tests in
+kind](run-the-kind-tests.md)). That run was at `cc78839`, the branch of #24, merged as `95c16d4`,
+before the move to kube 5 and Kubernetes 1.33 (#34): v0.1.0 as released has not been run with
+kausa. At the tag `v0.1.0`, the end-to-end workflow with hand-made Incidents passed in both scopes
+on 2026-12-21 (run [50854282801](https://github.com/fedeam/kurita/actions/runs/50854282801)).
 The published chart and the commands below were not run from the registry when this page was
 written.
 
