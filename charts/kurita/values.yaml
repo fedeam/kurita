@@ -2,7 +2,7 @@
 # docs/reference/helm-chart.md. Every value is checked when the chart renders; a value it refuses
 # fails helm install, helm upgrade and helm template with the reason.
 #
-# Status as of 2026-12-17: the Deployment runs `kurita run`. v0.1.0, released on 2026-12-17,
+# Status as of 2026-12-21: the Deployment runs `kurita run`. v0.1.0, released on 2026-12-21,
 # publishes the signed image ghcr.io/fedeam/kurita and this chart at
 # oci://ghcr.io/fedeam/charts/kurita.
 

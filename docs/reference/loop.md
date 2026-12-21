@@ -5,7 +5,7 @@ wait, timeout and bound, what is never retried, the shutdown, what a dropped fut
 and which metric each event moves. The code is `src/run/`: the planner of one term
 (`src/run/term.rs`) and the driver (`src/run/driver.rs`); its tests pin everything listed here
 against scripted answers, a fake API server behind the client and, for the process, one on a
-loopback port. v0.1.0, released on 2026-12-17, ships it;
+loopback port. v0.1.0, released on 2026-12-21, ships it;
 [0008](../adr/0008-contract-with-kausa.md) was
 accepted on 2026-12-07.
 

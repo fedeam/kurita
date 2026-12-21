@@ -1,7 +1,7 @@
 # Architecture
 
 What kurita is meant to be, what it will not be, and how it is meant to work with kausa. Status as
-of 2026-12-17: **v0.1.0 was released on 2026-12-17; it only proposes.** `kurita run` wires the
+of 2026-12-21: **v0.1.0 was released on 2026-12-21; it only proposes.** `kurita run` wires the
 parse of kausa's Incidents, the live reads,
 the decision library, the record, the metrics, the log line and the leader election into one loop
 ([The loop](../reference/loop.md)), which has run against fake API servers and in the kind tests,

@@ -20,7 +20,7 @@ again on the live objects and **propose** a remediation from a closed list (v0.1
 **apply** two of them, off by default and only for workloads that opt in (v0.2). Open source,
 `MIT OR Apache-2.0`. Maintainer: FedeAM (GitHub: `fedeam`).
 
-**Status as of 2026-12-17: v0.1.0 was released on 2026-12-17; it only proposes.** The binary
+**Status as of 2026-12-21: v0.1.0 was released on 2026-12-21; it only proposes.** The binary
 prints its version or a short help, or runs
 `kurita run`: the loop that takes a Lease, lists the Remediations, reads kausa's Incidents, checks
 each on the live objects, decides with the rules table and records a proposal and its Event, and

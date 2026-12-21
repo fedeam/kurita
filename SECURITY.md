@@ -8,7 +8,7 @@ design commitments that every future change must keep.
 
 ## Supported versions
 
-The only release is v0.1.0, of 2026-12-17. Until 1.0, only the latest release will receive
+The only release is v0.1.0, of 2026-12-21. Until 1.0, only the latest release will receive
 security fixes.
 
 ## Reporting a vulnerability
@@ -28,7 +28,7 @@ date with you. There is no bug bounty and no guaranteed time to a fix.
 
 ## Threat model
 
-**Status as of 2026-12-17: v0.1.0 was released on 2026-12-17; it only proposes and
+**Status as of 2026-12-21: v0.1.0 was released on 2026-12-21; it only proposes and
 applies nothing.** With no argument, `-V` or `-h` the binary prints
 text and exits, reading nothing. `kurita run` runs the loop ([The loop](docs/reference/loop.md)):
 the leader election on one Lease ([Leader election](docs/reference/leader-election.md)), the

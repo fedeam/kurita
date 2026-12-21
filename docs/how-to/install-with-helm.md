@@ -3,7 +3,7 @@
 Install the released chart, which runs the published image, next to kausa, then check what it
 proposes, and verify the release before you trust it.
 
-Status as of 2026-12-17: v0.1.0, released on 2026-12-17, publishes the chart at
+Status as of 2026-12-21: v0.1.0, released on 2026-12-21, publishes the chart at
 `oci://ghcr.io/fedeam/charts/kurita` and the image `ghcr.io/fedeam/kurita`, both signed
 ([0009](../adr/0009-releases.md)). kurita v0.1 only proposes: it changes no workload. The chart in
 the repository is installed in both scopes by the end-to-end tests in kind, run by hand, with

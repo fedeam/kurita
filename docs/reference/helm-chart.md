@@ -1,9 +1,9 @@
 # Helm chart
 
 The values of the chart in `charts/kurita`, what each one turns into, the objects it creates and
-the permissions it grants, as of 2026-12-17.
+the permissions it grants, as of 2026-12-21.
 
-**Released as v0.1.0 on 2026-12-17.** The Deployment runs `kurita run` ([Command
+**Released as v0.1.0 on 2026-12-21.** The Deployment runs `kurita run` ([Command
 line](command-line.md), [The loop](loop.md)). v0.1.0 publishes the default repository,
 `ghcr.io/fedeam/kurita`, and the chart at `oci://ghcr.io/fedeam/charts/kurita`, both signed
 ([0009](../adr/0009-releases.md)); [Install kurita with Helm](../how-to/install-with-helm.md)

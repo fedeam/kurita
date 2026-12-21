@@ -4,7 +4,7 @@ A companion to [kausa](https://github.com/fedeam/kausa): it reads the Incidents 
 checks each failure again on the live objects and records a remediation it proposes, from a closed
 list, in a Remediation object. v0.1 only proposes: it changes no workload. Status: pre-alpha.
 
-**Released as v0.1.0 on 2026-12-17.** As of 2026-12-17 the chart's Deployment runs `kurita run`,
+**Released as v0.1.0 on 2026-12-21.** As of 2026-12-21 the chart's Deployment runs `kurita run`,
 and the end-to-end tests install it in kind in each scope, run by hand. The chart is published at
 `oci://ghcr.io/fedeam/charts/kurita` and the image at `ghcr.io/fedeam/kurita`, both signed; the
 release notes on GitHub carry the commands to install and verify them, and so does [Install

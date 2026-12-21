@@ -4,7 +4,7 @@ What the live reads of one incident request from the Kubernetes API, in which or
 bounds, and what each answer becomes for the decision core, as of 2026-12-07. The code is
 `src/live_reads/`; its `tests` module pins every request listed here. `kurita run` makes them
 for each Incident it decides, within the loop's order ([The loop](loop.md#the-order-of-a-term));
-v0.1.0, released on 2026-12-17, ships them; [0008](../adr/0008-contract-with-kausa.md) was
+v0.1.0, released on 2026-12-21, ships them; [0008](../adr/0008-contract-with-kausa.md) was
 accepted on 2026-12-07.
 
 `live_reads::read` takes one typed incident, the names the incident carries (`Names`: the object,

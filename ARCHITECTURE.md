@@ -5,7 +5,7 @@ invariants no change may break. What kurita is meant to be, and the starting des
 [Architecture](docs/explanation/architecture.md); the decisions are in [`docs/adr/`](docs/adr/);
 how to work in this repository is in [AGENTS.md](AGENTS.md).
 
-Status as of 2026-12-17: v0.1.0 was released on 2026-12-17; it only proposes. The binary
+Status as of 2026-12-21: v0.1.0 was released on 2026-12-21; it only proposes. The binary
 prints its version or a short help, or runs
 `kurita run`, the loop that wires the library: the leader election on one Lease and, while this
 replica holds it, one term's list of the Remediations, its sweeps, and for each of kausa's Incidents

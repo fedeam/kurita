@@ -8,8 +8,8 @@
 > [kausa](https://github.com/fedeam/kausa) detects in a Kubernetes cluster, from a closed list of
 > actions, after checking the failure again on the live objects.
 >
-> **Status as of 2026-12-17: [v0.1.0](https://github.com/fedeam/kurita/releases/tag/v0.1.0)
-> was released on 2026-12-17; it only proposes.** `kurita run` wires the modules into one loop: it
+> **Status as of 2026-12-21: [v0.1.0](https://github.com/fedeam/kurita/releases/tag/v0.1.0)
+> was released on 2026-12-21; it only proposes.** `kurita run` wires the modules into one loop: it
 > takes a Lease, lists its Remediations, reads kausa's Incidents, checks each again on the live
 > objects, decides with the rules table and records a proposal and its Event, while it serves its
 > metrics. The release publishes a signed image, `ghcr.io/fedeam/kurita`, and the chart in

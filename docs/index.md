@@ -5,7 +5,7 @@ controller that detects failing workloads: it is meant to take the incidents kau
 them again on the live objects, and propose one remediation from a closed list (v0.1), and later
 apply two of them, off by default and only for workloads that opt in (v0.2).
 
-Status as of 2026-12-17: **in development; v0.1.0 was released on 2026-12-17 and only
+Status as of 2026-12-21: **in development; v0.1.0 was released on 2026-12-21 and only
 proposes.** The repository holds a binary whose
 `kurita run` wires the modules into one loop ([The loop](reference/loop.md)): the leader election
 on one Lease, the list of the Remediations, the source of Incidents (a paged list and a watch)
@@ -34,7 +34,7 @@ work.
   `Dockerfile` builds a minimal non-root image of it. A tag publishes the image and the chart,
   signed, through the release workflow ([0009](adr/0009-releases.md)), which rehearses on pull
   requests: v0.1.0 published `ghcr.io/fedeam/kurita` and `oci://ghcr.io/fedeam/charts/kurita` on
-  2026-12-17, and its [release notes](https://github.com/fedeam/kurita/releases/tag/v0.1.0) carry
+  2026-12-21, and its [release notes](https://github.com/fedeam/kurita/releases/tag/v0.1.0) carry
   the commands to install and verify them. A Helm chart in
   `charts/kurita`, checked in CI with no cluster, and installed by the kind tests, run by hand
   ([Helm chart](reference/helm-chart.md)).

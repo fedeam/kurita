@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-17
+## [0.1.0] - 2026-12-21
 
 The first release. `kurita run` proposes Remediations for kausa's Incidents and applies nothing;
 a signed image for linux/amd64 and linux/arm64, and the Helm chart.
